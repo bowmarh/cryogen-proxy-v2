@@ -2,6 +2,22 @@
 // Members: the AI coach. A yes is asked for once; the conversation lives in this page only (the last few turns are sent with each question) and a
 // FIT file of the rider's own ride is read here in the browser and explained, never stored.
 (function () {
+  // Coming back from Stripe (?supporter=thanks or =cancelled): say so once, in plain words, then tidy the address.
+  try {
+    const q = new URLSearchParams(location.search), v = q.get('supporter');
+    if (v === 'thanks' || v === 'cancelled') { sessionStorage.setItem('cg:supporter:note', v); q.delete('supporter'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
+  } catch (e) { /* the page still works without the note */ }
+  function supporterNote() {
+    let v = ''; try { v = sessionStorage.getItem('cg:supporter:note') || ''; } catch (e) { return true; }
+    if (!v) return true;
+    if (!(window.role || sessionStorage.getItem('role')) || !document.getElementById('main')) return false;
+    try { sessionStorage.removeItem('cg:supporter:note'); } catch (e) { /* shown anyway */ }
+    const b = document.createElement('div'); b.setAttribute('role', 'status');
+    b.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:9996;max-width:92vw;padding:10px 14px;border-radius:10px;font-size:13px;box-shadow:0 6px 24px rgba(0,0,0,.4);background:' + (v === 'thanks' ? '#065f46' : '#1f2937') + ';color:#fff;border:1px solid rgba(255,255,255,.2)';
+    b.innerHTML = (v === 'thanks' ? '⭐ <b>Thank you for supporting the club!</b> Your star and bigger coach allowance can take a minute to appear.' : 'No payment was taken. You can become a supporter any time from the AI Coach page.') + ' <button type="button" style="margin-left:8px;background:transparent;border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:6px;cursor:pointer;padding:1px 8px">OK</button>';
+    b.querySelector('button').onclick = () => b.remove(); document.body.appendChild(b); setTimeout(() => b.remove(), 15000); return true;
+  }
+  { let n = 0; const t = setInterval(() => { if (supporterNote() || ++n > 40) clearInterval(t); }, 1000); }
   let st = null, chat = [], busy = false, ride = null, mode = 'coach', rideMode = 'training', plan = null;
   const E = s => (typeof esc === 'function' ? esc(s) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
   const root = () => document.getElementById('coach-content');
@@ -50,7 +66,7 @@
   }
   // A gentle note, never a wall: open by itself only when the free allowance has run out.
   function support() {
-    if (st.tier === 'supporter') return `<div class="card" style="padding:12px 16px;margin-top:12px;font-size:13px">⭐ Thank you for supporting the club. You are helping keep the coach running for everyone.</div>${cost()}`;
+    if (st.tier === 'supporter') return `<div class="card" style="padding:12px 16px;margin-top:12px;font-size:13px">⭐ Thank you for supporting the club. You are helping keep the coach running for everyone.${st.checkout ? ` <button type="button" class="btn" style="font-size:12px;padding:3px 10px;margin-left:6px" onclick="coachPortal()">Manage my subscription</button>` : ''}</div>${cost()}`;
     const out = st.remaining === 0 || st.ridesLeft === 0, link = st.checkout ? `<button type="button" class="btn-cyan" style="width:auto;padding:8px 18px;font-size:13px;margin-top:8px" onclick="coachSupport()">⭐ Become a supporter${st.price ? ' · £' + E(st.price) + ' a month' : ''}</button>` : st.payUrl ? `<a href="${E(st.payUrl)}" target="_blank" rel="noopener" class="btn-cyan" style="display:inline-block;width:auto;padding:8px 18px;font-size:13px;text-decoration:none;margin-top:8px">⭐ Become a supporter${st.price ? ' · £' + E(st.price) + ' a month' : ''}</a>` : '';
     return `<details class="card" ${out ? 'open' : ''} style="padding:12px 16px;margin-top:12px"><summary style="cursor:pointer;font-size:13px">⭐ Keep the coach going</summary><div style="font-size:13px;color:#d1d5db;margin-top:8px">The racing tools, results and the club wall are free for everyone, and always will be. The coach is the one thing that costs the club money each time it is used, so it has a free allowance and a bigger one for supporters.</div>
       <ul style="margin:8px 0 0 18px;font-size:13px;color:#d1d5db"><li>Free: ${E(st.limit)} questions a week and one ride explained a month</li><li>Supporters: up to ${E(st.supporterDaily)} questions a day, any number of rides explained, and a ⭐ by their name</li></ul>${link || '<div style="font-size:12px;color:#8b95a5;margin-top:8px">Supporter membership opens soon.</div>'}</details>${cost()}`;
@@ -68,6 +84,8 @@
     catch (e) { chat.push({ role: 'assistant', content: '⚠️ ' + e.message }); }
     busy = false; render();
   }
+  // Stripe's own page for changing the card or cancelling; it brings the rider back here.
+  window.coachPortal = async () => { try { const d = await api('/api/support/portal', {}); if (d.url) location.href = d.url; } catch (e) { alert(e.message); } };
   window.coachSupport = async () => { try { const d = await api('/api/support/checkout', {}); if (d.url) location.href = d.url; } catch (e) { alert(e.message); } };
   window.coachMode = v => { mode = v === 'club' ? 'club' : 'coach'; render(); };
   window.coachRideMode = v => { rideMode = v === 'debrief' ? 'debrief' : 'training'; };
