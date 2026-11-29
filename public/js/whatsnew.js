@@ -5,6 +5,8 @@
   const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const KEY = 'cg:whatsnew:seen';
   const NOTES = [
+    { id: '2026-12-04', title: "What's new", all: ['Supporters can manage or cancel their subscription from the AI Coach page, and coming back from checkout now says thank you.'],
+      staff: ['Admin → Supporters now shows whether supporter income covers this month\'s coach cost.'] },
     { id: '2026-12-03', title: "What's new", all: ['💪 Ride On: after a social ride, tap the riders you shared it with on the Social Rides page to say Ride On. You can see how many you got.'],
       staff: [] },
     { id: '2026-12-02', title: "What's new", all: ['Social rides now have a real waitlist: once a ride is full, new RSVPs wait their turn and move up automatically when someone cancels (the club channel says who).'],
