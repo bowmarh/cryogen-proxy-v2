@@ -5,6 +5,8 @@
   const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const KEY = 'cg:whatsnew:seen';
   const NOTES = [
+    { id: '2026-12-05', title: "What's new", all: ['If you are on no team yet, "Join a team" is now at the top of the ZRL page, and TTT and Ladder show a prompt at the top too.'],
+      staff: ['DIRT scoring plan: a new "Auto-pick the strongest" button ticks the riders the app suggests.'] },
     { id: '2026-12-04', title: "What's new", all: ['Supporters can manage or cancel their subscription from the AI Coach page, and coming back from checkout now says thank you.'],
       staff: ['Admin → Supporters now shows whether supporter income covers this month\'s coach cost.'] },
     { id: '2026-12-03', title: "What's new", all: ['💪 Ride On: after a social ride, tap the riders you shared it with on the Social Rides page to say Ride On. You can see how many you got.'],
