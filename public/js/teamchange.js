@@ -19,7 +19,15 @@
     } else if (mine) h += '<div style="font-size:13px;color:#8b95a5">There is no ZRL round at the moment.</div>';
     else h += '<div style="font-size:13px;color:#8b95a5">Sign in with your cryogen.team account to ask for a team change.</div>';
     if (pending && pending.requests.length) h += `<div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08)"><b style="font-size:13px">Waiting for your decision</b>${pending.requests.map(r => `<div style="font-size:13px;margin-top:6px"><b>${E(r.name)}</b> ${r.fromName ? `from ${E(r.fromName)} ` : ''}to <b>${E(r.toName)}</b>${r.note ? ` <span style="color:#9ca3af">"${E(r.note)}"</span>` : ''}<div style="margin-top:4px"><button type="button" class="btn-cyan" style="width:auto;padding:4px 12px;font-size:12px" onclick="teamChangeDecide('${E(r.id)}','approve')">Approve</button> <button type="button" style="padding:4px 12px;font-size:12px;background:rgba(255,255,255,.05);color:#e5e7eb;border:1px solid rgba(255,255,255,.18);border-radius:6px" onclick="teamChangeDecide('${E(r.id)}','decline')">Decline</button></div></div>`).join('')}</div>`;
-    el.innerHTML = h;
+    el.innerHTML = h; place();
+  }
+  // A rider who has signed up but is on no team yet sees this at the top of the page, open, because it is the next thing for them to do;
+  // everyone else finds it, closed, under the page as before.
+  function place() {
+    const c = document.getElementById('teamchange'), root = document.getElementById('zrl-root'); if (!c || !root) return;
+    const noTeam = !!(mine && mine.round && mine.signedUp && !(mine.current || []).length);
+    if (noTeam && !c.dataset.top) { c.dataset.top = '1'; root.insertAdjacentElement('beforebegin', c); c.open = true; c.style.borderColor = 'rgba(var(--accent-rgb),0.5)'; const sm = c.querySelector('summary'); if (sm) sm.textContent = '🙋 Join a team'; }
+    else if (!noTeam && c.dataset.top) { delete c.dataset.top; root.insertAdjacentElement('afterend', c); c.open = false; c.style.borderColor = ''; const sm = c.querySelector('summary'); if (sm) sm.textContent = '🔁 Ask to change team'; }
   }
   async function load() {
     msg = '';
@@ -37,5 +45,13 @@
     c.addEventListener('toggle', () => { if (c.open) load(); });
     root.insertAdjacentElement('afterend', c);
   }
+  // Look once each time the ZRL page is opened (members only), so the panel can move itself to the top when it matters.
+  let seen = 0;
+  function watch() {
+    const m = document.getElementById('main'); if (!m) return; let was = false;
+    const check = () => { const on = !!document.querySelector('#page-zrl.active'), member = (window.role || sessionStorage.getItem('role')) === 'member'; if (on && !was && member && Date.now() - seen > 60000) { seen = Date.now(); mount(); load(); } was = on; };
+    new MutationObserver(check).observe(m, { attributes: true, subtree: true, attributeFilter: ['class'] }); check();
+  }
   document.addEventListener('DOMContentLoaded', mount);
+  window.addEventListener('load', () => setTimeout(watch, 900));
 })();

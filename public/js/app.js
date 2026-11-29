@@ -2047,7 +2047,7 @@ async function tttSaveResults(weekId){
 function tttMyStatus(d){
   if(role!=='member'||!memberRider||!d.week.published)return '';
   const k=tttKey(memberRider.name); const me=d.signups.find(s=>tttKey(s.name)===k);
-  if(!me)return '';
+  if(!me)return `<div class="card" style="padding:14px 16px;margin-bottom:16px;border-color:rgba(var(--accent-rgb),0.5);font-size:14px">🙋 <b>You are not on a TTT team yet.</b> Sign up for this week and you will be placed on one. <button type="button" class="btn" style="font-size:13px;padding:4px 12px;margin-left:6px" onclick="var e=document.getElementById('ttt-name');if(e){e.scrollIntoView({behavior:'smooth',block:'center'});e.focus();}">Join a team</button></div>`;
   const teams=(d.assign[k]||[]).map(id=>(d.week.teams.find(t=>t.id===id)||{name:id}).name);
   const pos=(d.waitlist||[]).findIndex(n=>tttKey(n)===k)+1;
   const box=(c,t)=>`<div class="card" style="padding:14px 16px;margin-bottom:16px;border-color:${c}55;font-size:14px">${t}</div>`;
@@ -2627,6 +2627,19 @@ function ladderHelpCard(){
     <li><b>Here:</b> open the challenge, call for riders, pick the line-up (the page checks the three-rank rule and can suggest the strongest legal five), add the private event link, then post the line-up to Discord.</li>
     <li><b>Race:</b> 10 points for 1st down to 1 for 10th; the higher team total wins. Expect an all-out sprint from the start (the "Chilly"), and use steering.</li></ol></details>`;
 }
+function ladderJoinPrompt(){
+  if(role!=='member'||typeof memberRider==='undefined'||!memberRider||!ladder||!Array.isArray(ladder.roster)) return '';
+  if((ladder.teams||[]).length>1) return '';   // with several squads this page cannot tell which one they are on
+  if(ladder.roster.some(r=>String(r.zwid)===String(memberRider.id))) return '';
+  let asked=false; try{ asked=!!sessionStorage.getItem('cg:ladder:ask'); }catch(e){}
+  return `<div class="card" style="padding:14px 16px;margin-bottom:14px;border-color:rgba(var(--accent-rgb),0.5);font-size:14px">🪜 <b>You are not on the Ladder squad yet.</b> ${asked?'We have told the staff. Someone will add you.':`Staff pick the squad. <button type="button" class="btn" style="font-size:13px;padding:4px 12px;margin-left:6px" onclick="ladderAskJoin(this)">Ask to join</button>`}</div>`;
+}
+async function ladderAskJoin(b){
+  b.disabled=true;
+  try{ const r=await fetch('/api/feedback',{method:'POST',headers:{...tttHeaders(),'Content-Type':'application/json'},body:JSON.stringify({text:'Please add me to the Ladder squad. '+memberRider.name+' (Zwift ID '+memberRider.id+')',page:'ladder'})}); const d=await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.error||('HTTP '+r.status));
+    try{ sessionStorage.setItem('cg:ladder:ask','1'); }catch(e){} renderLadder(); }
+  catch(e){ alert(e.message); b.disabled=false; }
+}
 function renderLadder(){
   const el=document.getElementById('ladder-root'); if(!el) return;
   if(ladderErr==='signin'){ el.innerHTML='<div class="card" style="padding:16px;font-size:13px;color:#9ca3af">Sign in with your cryogen.team account to see the ladder.</div>'; return; }
@@ -2634,7 +2647,7 @@ function renderLadder(){
   if(!ladder){ return; }
   const staff=ladderStaff(), rec=ladder.record, up=ladder.matches.filter(m=>m.upcoming).sort((a,b)=>(a.at||9e15)-(b.at||9e15)), past=ladder.matches.filter(m=>!m.upcoming);
   const btn='padding:8px 16px;font-size:13px;font-weight:700;border-radius:8px;cursor:pointer;background:rgba(var(--accent-rgb),0.12);color:var(--accent);border:1px solid rgba(var(--accent-rgb),0.4)';
-  el.innerHTML=`${teamBar('ladder')}<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px"><div><h2 style="font-size:20px;font-weight:900;margin-bottom:4px;border-left:5px solid ${window.uiTeamColor&&ladder.team?uiTeamColor(ladder.team.id):'transparent'};padding-left:10px">🪜 Zwift Club Ladder${ladder.teams.length>1?' · '+esc(ladder.team.name):''}</h2>
+  el.innerHTML=`${ladderJoinPrompt()}${teamBar('ladder')}<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px"><div><h2 style="font-size:20px;font-weight:900;margin-bottom:4px;border-left:5px solid ${window.uiTeamColor&&ladder.team?uiTeamColor(ladder.team.id):'transparent'};padding-left:10px">🪜 Zwift Club Ladder${ladder.teams.length>1?' · '+esc(ladder.team.name):''}</h2>
       <p style="font-size:13px;color:#8b95a5">5v5 head-to-head on ZwiftRacing.app · ${rec.played?`${rec.won} won, ${rec.lost} lost · points ${rec.pointsFor}–${rec.pointsAgainst}`:'no matches played yet'}${ladder.meta&&ladder.meta.rung?` · rung ${ladder.meta.rung}`:''}${staff?` <a href="#" onclick="event.preventDefault();ladderSetRung()" style="color:var(--accent);font-size:12px">set rung</a>`:''}</p></div>
     ${staff?`<div style="display:flex;gap:8px;flex-wrap:wrap"> <button onclick="ladderSetCaptains()" title="Riders who manage this team's line-ups" style="${btn};background:rgba(255,255,255,0.05);color:#e5e7eb;border-color:rgba(255,255,255,0.18)">👑 Captains</button><button onclick="recognitionPost('/api/ladder',ladderTeam)" title="Preview and post the end-of-season thank-you" style="${btn};background:rgba(255,255,255,0.05);color:#e5e7eb;border-color:rgba(255,255,255,0.18)">🎉 Recognition</button><button onclick="ladderPlan()" title="Rungs you may challenge, whether a legal five exists, and dates to propose" style="${btn};background:rgba(255,255,255,0.05);color:#e5e7eb;border-color:rgba(255,255,255,0.18)">🎯 Plan a challenge</button><button onclick="ladderCloseSeason()" title="Keeps this team's record and roster in the archive" style="${btn};background:rgba(255,255,255,0.05);color:#e5e7eb;border-color:rgba(255,255,255,0.18)">🏁 Close season</button><button onclick="ladderFormOpen('new')" style="${btn}">+ New challenge</button></div>`:''}</div>
     ${ladder.challengeRange?`<div style="font-size:12px;color:#9ca3af;margin:-6px 0 10px">🎯 You can challenge rungs <b style="color:#e5e7eb">${ladder.challengeRange.from}${ladder.challengeRange.to>ladder.challengeRange.from?' to '+ladder.challengeRange.to:''}</b> (up to seven above you). ${esc(ladder.challengeRange.note)}</div>`:''}
@@ -2764,12 +2777,13 @@ async function drsSetCaptains(){
 async function drsAutoRoles(id){ if(await drsPost('roles',{ stage:id, auto:true })){ drsOpen.add(id); renderDrs(); } }
 async function drsAutoSet(on){ await drsPost('auto',{ on }); }
 function drsRolesOpen(id){ const st=drs.stages.find(x=>x.id===id), has=Object.values(st.roles||{}).includes('scorer'); drsRoles={ stage:id, picked:new Set(has?Object.keys(st.roles).filter(z=>st.roles[z]==='scorer'):st.suggestedScorers) }; drsResult=null; drsOpen.add(id); renderDrs(); }
+function drsRoleSuggest(id){ const st=drs.stages.find(x=>x.id===id); if(!st||!drsRoles) return; drsRoles={ stage:id, picked:new Set(st.suggestedScorers||[]) }; renderDrs(); }
 function drsRolesForm(st){
   const s=drs.season, picked=drsRoles.picked, btn='padding:5px 12px;font-size:12px;background:rgba(255,255,255,0.05);color:#e5e7eb;border:1px solid rgba(255,255,255,0.15);border-radius:6px;cursor:pointer';
   return `<div style="margin-top:12px;padding:12px;border:1px solid rgba(var(--accent-rgb),0.3);border-radius:10px"><div style="font-size:13px;font-weight:800;margin-bottom:4px">Scoring ${s.scorers} <span style="font-weight:400;color:#9ca3af">${picked.size} picked</span></div>
     <div style="font-size:12px;color:#9ca3af;margin-bottom:8px">Only the best ${s.scorers} of our finishers score, so the others work for them: closing gaps, pacing climbs and leading out. Suggested: the ${s.scorers} highest vELO.</div>
     ${drs.squad.map(r=>{ const on=picked.has(r.zwid), blocked=!on&&picked.size>=s.scorers; return `<label style="display:flex;gap:8px;align-items:center;padding:4px 6px;${blocked?'opacity:.4':''}"><input type="checkbox" ${on?'checked':''} ${blocked?'disabled':''} onchange="drsRoleTick('${esc(r.zwid)}',this.checked)"/><span style="flex:1;font-size:13px;font-weight:600">${rn(r.name,r.zwid,'',true)}</span>${['danger','breach','entry-over'].includes(r.state)?'<span title="Close to the vELO cap: a big finish could force an upgrade" style="font-size:11px;color:#FBBF24">⚠️ near cap</span>':''}<span style="font-size:11px;color:#8b95a5">${r.rating||''}</span><span title="Their answer" style="font-size:12px">${{yes:'✅',maybe:'🤔',no:'❌','':'·'}[((st.availability||{})[r.zwid])||'']}</span></label>`; }).join('')}
-    <div style="display:flex;gap:6px;margin-top:8px"><button onclick="drsRolesSave('${esc(st.id)}')" style="${btn};background:rgba(16,185,129,0.14);color:#10B981;border-color:rgba(16,185,129,0.4)">Save the plan</button><button onclick="drsRoles=null;renderDrs()" style="${btn}">Close</button></div></div>`;
+    <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button onclick="drsRoleSuggest('${esc(st.id)}')" title="Tick the riders the app suggests" style="${btn};background:rgba(0,212,255,0.12);color:#00D4FF;border-color:rgba(0,212,255,0.4)">✨ Auto-pick the strongest ${s.scorers}</button><button onclick="drsRolesSave('${esc(st.id)}')" style="${btn};background:rgba(16,185,129,0.14);color:#10B981;border-color:rgba(16,185,129,0.4)">Save the plan</button><button onclick="drsRoles=null;renderDrs()" style="${btn}">Close</button></div></div>`;
 }
 function drsRoleTick(z,on){ if(on) drsRoles.picked.add(z); else drsRoles.picked.delete(z); renderDrs(); }
 async function drsRolesSave(id){ if(await drsPost('roles',{ stage:id, scorers:[...drsRoles.picked] })) drsRoles=null, renderDrs(); }
