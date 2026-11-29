@@ -113,3 +113,19 @@ test('Racing: the # is the real vELO place and does not change when you sort; ri
   expect([...rows].sort()).toEqual(['1:Zed', '2:Mia', '3:Abe']);   // whatever the order on screen, the places are the vELO places
   await expect(page.locator('#racing-body tr', { hasText: 'Mia' })).toContainText('—');   // no scores: no phenotype claimed
 });
+
+test('Members: the "Something wrong?" button never sits on top of the page arrows at the bottom of the table', async ({ page, baseURL }) => {
+  for (const vp of [{ width: 1280, height: 700 }, { width: 390, height: 780 }]) {
+    await page.setViewportSize(vp);
+    await admin(page, baseURL);
+    await page.evaluate(() => showTab('members', document.getElementById('nav-members')));
+    await page.waitForFunction(() => typeof riders !== 'undefined' && riders.length >= 3, null, { timeout: 15000 });
+    await page.waitForLoadState('networkidle');
+    // Scroll to the very bottom, and again after anything that loaded late has changed the page height (the page or the main area scrolls, depending on the screen).
+    for (let i = 0; i < 4; i++) { await page.evaluate(() => { const m = document.getElementById('main'); m.scrollTop = m.scrollHeight; window.scrollTo(0, document.documentElement.scrollHeight); }); await page.waitForTimeout(250); }
+    for (const name of ['Previous page', 'Next page']) {
+      const hit = await page.evaluate(n => { const b = document.querySelector(`#page-members button[aria-label="${n}"]`); const r = b.getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { ok: el === b || b.contains(el), on_top: el ? `${el.tagName}#${el.id}.${String(el.className).slice(0, 40)} "${(el.textContent || '').trim().slice(0, 40)}"` : 'nothing (off screen)', y: Math.round(r.top), vh: innerHeight }; }, name);
+      expect(hit.ok, `${name} is reachable at ${vp.width}px wide (on top of it: ${hit.on_top}; its top is at ${hit.y}px of ${hit.vh}px)`).toBe(true);
+    }
+  }
+});

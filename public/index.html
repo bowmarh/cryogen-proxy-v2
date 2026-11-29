@@ -3,8 +3,10 @@
 <head>
 <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
 <title>CRYO-GEN Club</title>
+<meta name="description" content="Team CRYO-GEN is a friendly Zwift cycling club. Members sign up for Zwift Racing League (ZRL) races, team time trials, the club Ladder, the DIRT series and weekly social rides here."/><meta property="og:type" content="website"/><meta property="og:site_name" content="Team CRYO-GEN"/><meta property="og:title" content="CRYO-GEN Club: Zwift cycling club member portal"/><meta property="og:description" content="Team CRYO-GEN is a friendly Zwift cycling club. Members sign up for Zwift Racing League (ZRL) races, team time trials, the club Ladder, the DIRT series and weekly social rides here."/><meta property="og:image" content="/icon-512.png"/><meta name="twitter:card" content="summary"/><script type="application/ld+json">{"@context":"https://schema.org","@type":"SportsTeam","name":"Team CRYO-GEN","alternateName":"CRYO-GEN","sport":"Cycling","description":"A friendly Zwift cycling club that races the Zwift Racing League (ZRL), weekly team time trials, a club Ladder and a DIRT series, and rides together on weekly social rides.","logo":"/logo.png","sameAs":["https://cryogen.team/"]}</script>
 <link rel="manifest" href="/manifest.json"/><meta name="theme-color" content="#060a14"/><link rel="apple-touch-icon" href="/apple-touch-icon.png"/><meta name="mobile-web-app-capable" content="yes"/><meta name="apple-mobile-web-app-capable" content="yes"/><meta name="apple-mobile-web-app-title" content="CRYO-GEN"/>
 <style>
+.skel{border-radius:6px;background:linear-gradient(90deg,rgba(255,255,255,.06),rgba(255,255,255,.14),rgba(255,255,255,.06));background-size:200% 100%;animation:skel 1.2s ease-in-out infinite}@keyframes skel{0%{background-position:200% 0}100%{background-position:-200% 0}}@media (prefers-reduced-motion:reduce){.skel{animation:none}}
 :root{--accent:#00D4FF;--accent-rgb:0,212,255}
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#060a14;color:white;font-family:system-ui,sans-serif;min-height:100vh}
@@ -25,6 +27,8 @@ select option{background:#0f1623}::-webkit-scrollbar{width:6px}::-webkit-scrollb
   #tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;color:#9aa3b2;font-size:11px;padding:6px 2px;min-height:48px;border-radius:10px;cursor:pointer}
   #tabbar button span:first-child{font-size:19px;line-height:1}
   #tabbar button.on{color:var(--accent);background:rgba(var(--accent-rgb),0.12);font-weight:700}
+  /* offers and prompts sit at the TOP on a phone, under the header: the bottom belongs to the browser's own back/forward controls and our bar */
+  #install-bar,#stay-banner,#stale-banner{top:calc(66px + env(safe-area-inset-top))!important;bottom:auto!important}
   /* floating things that sat in the bottom corner now sit above the bar, not on top of it */
   #fb-btn{bottom:calc(68px + env(safe-area-inset-bottom))!important;right:10px!important}
   #whatsnew{bottom:calc(74px + env(safe-area-inset-bottom))!important}
@@ -116,6 +120,8 @@ html[data-density="compact"] th{padding:6px 10px!important}
 html[data-theme="light"]{filter:invert(.93) hue-rotate(180deg);background:#fff}
 html[data-theme="light"] img,html[data-theme="light"] video,html[data-theme="light"] canvas{filter:invert(1) hue-rotate(180deg)}
 html[data-theme="light"] input,html[data-theme="light"] select{color-scheme:light}
+/* Room at the bottom of every page, so the floating "Something wrong?" button (bottom right) never sits on top of the last row or the page arrows of a table. */
+main{padding-bottom:88px!important}
 </style>
 <script>
 // Applied before the page paints so there is no flash: the saved choice, else the device's setting.
@@ -126,6 +132,7 @@ html[data-theme="light"] input,html[data-theme="light"] select{color-scheme:ligh
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
+<noscript><p style="padding:16px;color:#e5e7eb;max-width:640px;margin:0 auto;line-height:1.5">Team CRYO-GEN is a friendly Zwift cycling club: Zwift Racing League (ZRL) teams, weekly team time trials, a club Ladder, a DIRT series and social rides. This is the members' app. See the <a href="/club.html" style="color:#00D4FF">public results and next races</a>, or <a href="/join.html" style="color:#00D4FF">ask to join the club</a>.</p></noscript>
 
 <div id="login-screen" style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#060a14;position:relative"><div style="position:absolute;inset:0;background:rgba(6,10,20,0.82)"></div><div style="position:relative;z-index:1;width:100%;max-width:420px;padding:24px">
   <div style="width:100%;max-width:420px;padding:24px">
@@ -276,8 +283,10 @@ html[data-theme="light"] input,html[data-theme="light"] select{color-scheme:ligh
     <div id="cockpit-card"></div>
     <div id="onboard-card"></div>
     <div id="recap-card"></div>
+    <div id="myplace-card"></div><div id="milestones-card"></div>
     <div id="badges-card"></div>
     <div id="wrapped-card"></div>
+    <div id="today-card"></div>
     <div id="myweek-card"></div>
     <h2 style="font-size:20px;font-weight:900;margin-bottom:4px">Team Overview</h2>
     <p style="font-size:13px;color:#8b95a5;margin-bottom:20px">ZwiftPower · ZwiftRacing.app</p>
@@ -408,8 +417,8 @@ html[data-theme="light"] input,html[data-theme="light"] select{color-scheme:ligh
     <div style="padding:10px 14px;border-top:1px solid rgba(255,255,255,0.07);display:flex;justify-content:space-between;align-items:center">
       <span id="m-page-info" style="font-size:12px;color:#9aa3b2"></span>
       <div style="display:flex;gap:6px">
-        <button onclick="changeMPage(-1)" style="padding:5px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:6px;color:#9ca3af">←</button>
-        <button onclick="changeMPage(1)" style="padding:5px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:6px;color:#9ca3af">→</button>
+        <button onclick="changeMPage(-1)" aria-label="Previous page" style="padding:5px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:6px;color:#9ca3af">←</button>
+        <button onclick="changeMPage(1)" aria-label="Next page" style="padding:5px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:6px;color:#9ca3af">→</button>
       </div>
     </div></div>
   </div>
@@ -542,6 +551,7 @@ html[data-theme="light"] input,html[data-theme="light"] select{color-scheme:ligh
 <script src="/js/zrllinks.js"></script>
 <script src="/js/bell.js"></script>
 <script src="/js/streamsui.js"></script>
+<script src="/js/milestones.js"></script><script src="/js/today.js"></script><script src="/js/shortcuts.js"></script><script src="/js/myplace.js"></script>
 <script src="/js/fit.js"></script>
 <script src="/js/pairfit.js"></script>
 <script src="/js/pairui.js"></script>
