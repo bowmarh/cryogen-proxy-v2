@@ -593,7 +593,7 @@ function weekGo(go){
 }
 async function loadWeek(){
   const el=document.getElementById('week-content'); if(!el) return;
-  if(!weekData) el.innerHTML='<div class="card" style="padding:20px;color:#9ca3af">Loading…</div>';
+  if(!weekData) el.innerHTML='<div class="card" style="padding:20px" role="status" aria-label="Loading"><div class="skel" style="height:18px;width:40%;margin-bottom:12px"></div><div class="skel" style="height:12px;width:90%;margin-bottom:8px"></div><div class="skel" style="height:12px;width:75%;margin-bottom:8px"></div><div class="skel" style="height:12px;width:60%"></div></div>';
   try{
     const r=await fetch('/api/week',{headers:tttHeaders()}); const d=await r.json().catch(()=>({}));
     if(!r.ok) throw new Error(d.error||('HTTP '+r.status));
@@ -1174,6 +1174,7 @@ async function applyAccessBadge(){
 
 // ── Navigation ─────────────────────────────────────────────
 function showTab(id,btn){
+  try{ if(window.QuickFind&&QuickFind.note) QuickFind.note(id); }catch(e){}
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.navbtn').forEach(b=>b.classList.remove('active'));
   document.getElementById('page-'+id).classList.add('active');
@@ -2494,7 +2495,7 @@ function tableImportRender(body){
   const m=document.getElementById('tableModal'); if(!m||!tableCfg) return;
   const btn='padding:6px 14px;font-size:12px;background:rgba(255,255,255,0.05);color:#e5e7eb;border:1px solid rgba(255,255,255,0.15);border-radius:6px;cursor:pointer';
   m.innerHTML=`<div class="card" style="max-width:640px;width:94%;max-height:90vh;overflow:auto;padding:18px 20px"><div style="font-size:16px;font-weight:800;margin-bottom:6px">${esc(tableCfg.title)}</div>
-    <div style="font-size:12px;color:#9ca3af;margin-bottom:8px">${esc(tableCfg.hint)} The first row should name the columns. Nothing is saved until you press Save.</div>
+    <div style="font-size:12px;color:#9ca3af;margin-bottom:8px">${esc(tableCfg.hint)}${tableCfg.loose?'':' The first row should name the columns.'} Nothing is saved until you press Save.</div>
     <textarea id="table-text" class="inp" style="width:100%;min-height:150px;font-family:monospace;font-size:12px" placeholder="Paste the table here">${esc((document.getElementById('table-text')||{}).value||'')}</textarea>
     <div style="margin:8px 0;display:flex;gap:8px"><button onclick="tableImportRun(false)" style="${btn}">Preview</button><button onclick="tableImportClose()" style="${btn}">Close</button></div>${body}</div>`;
 }
@@ -2869,8 +2870,9 @@ function renderRides(){
   const allRides = everyRide.filter(r=>String(r.date)>=todayStr), pastRides = everyRide.filter(r=>String(r.date)<todayStr).reverse();
   const xb=document.getElementById('rides-export-btn'); if(xb) xb.style.display=(role==='admin'||role==='mod')?'inline-block':'none';
   renderMyRides();
+  loadRideOn();
   document.getElementById('rides-list').innerHTML=(sharedError?`<div class="card" style="padding:12px 16px;margin-bottom:16px;border-color:rgba(251,191,36,0.3);color:#FBBF24;font-size:13px">⚠️ ${esc(sharedError)}</div>`:'')+allRides.map(ride=>{
-    const att=rsvps[ride.id]||[];const max=parseInt(ride.max)||25;const left=max-att.length;const rid=esc(ride.id);const pct=Math.min(att.length/max*100,100);
+    const all=rsvps[ride.id]||[];const max=parseInt(ride.max)||25;const att=all.slice(0,max),wait=all.slice(max);const left=max-att.length;const rid=esc(ride.id);const pct=Math.min(att.length/max*100,100);
     return`<div class="card" style="padding:20px;margin-bottom:16px">
       <div style="display:flex;justify-content:space-between;gap:12px;margin-bottom:10px;flex-wrap:wrap">
         <div style="flex:1">
@@ -2890,12 +2892,12 @@ function renderRides(){
         </div>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:10px;font-size:11px;color:#8b95a5">
-        <span>📍 ${esc(ride.route)}</span><span>📏 ${esc(ride.dist)}</span><span>⚡ ${esc(ride.pace)}</span><span>👥 ${att.length}/${max}</span>
+        <span>📍 ${esc(ride.route)}</span><span>📏 ${esc(ride.dist)}</span><span>⚡ ${esc(ride.pace)}</span><span>👥 ${att.length}/${max}${wait.length?` · ⏳ ${wait.length} waiting`:''}</span>
       </div>
       <div style="height:3px;background:rgba(255,255,255,0.07);border-radius:2px;margin-bottom:10px">
         <div style="width:${pct}%;height:100%;background:${pct>85?'#F87171':'var(--accent)'};border-radius:2px"></div>
       </div>
-      ${att.length?`<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px">${att.slice(0,8).map(r=>`<button data-ride="${rid}" data-name="${esc(r.name)}" onclick="cancelRsvp(this.dataset.ride,this.dataset.name)" title="Click to cancel" style="font-size:11px;background:rgba(255,255,255,0.05);color:#9ca3af;border:1px solid rgba(255,255,255,0.08);padding:2px 10px;border-radius:99px">${esc(r.name)}</button>`).join('')}${att.length>8?`<span style="font-size:11px;color:#9aa3b2;align-self:center">+${att.length-8} more</span>`:''}</div>`:''}
+      ${(att.length||wait.length)?`<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px">${att.slice(0,8).map(r=>`<button data-ride="${rid}" data-name="${esc(r.name)}" onclick="cancelRsvp(this.dataset.ride,this.dataset.name)" title="Click to cancel" style="font-size:11px;background:rgba(255,255,255,0.05);color:#9ca3af;border:1px solid rgba(255,255,255,0.08);padding:2px 10px;border-radius:99px">${esc(r.name)}</button>`).join('')}${att.length>8?`<span style="font-size:11px;color:#9aa3b2;align-self:center">+${att.length-8} more</span>`:''}${wait.map((r,i)=>`<button data-ride="${rid}" data-name="${esc(r.name)}" onclick="cancelRsvp(this.dataset.ride,this.dataset.name)" title="On the waitlist, place ${i+1}. Click to cancel" style="font-size:11px;background:rgba(251,191,36,0.08);color:#fbbf24;border:1px solid rgba(251,191,36,0.25);padding:2px 10px;border-radius:99px">⏳ ${i+1}. ${esc(r.name)}</button>`).join('')}</div>`:''}
       ${String(rsvpId)===String(ride.id)?
         `<div style="display:flex;gap:8px;flex-wrap:wrap">
           <input id="rsvp-${rid}" data-ride="${rid}" class="inp" placeholder="Your name" style="flex:1;min-width:150px;border-color:rgba(var(--accent-rgb),0.4)" onkeydown="if(event.key==='Enter')confirmRsvp(this.dataset.ride)"/>
@@ -2913,6 +2915,8 @@ async function ridesExport(){
   if(!res.ok){ alert(d.error||('Request failed ('+res.status+')')); return; }
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['﻿'+d.csv],{type:'text/csv;charset=utf-8'})); a.download=d.filename; document.body.appendChild(a); a.click(); a.remove();
 }
+// 1-based place on a ride's waitlist for any of these lower-case names, or 0 when going. The first `max` RSVPs are going; later ones wait.
+function waitPlace(r,names){const all=rsvps[r.id]||[],max=parseInt(r.max)||25;const i=all.slice(max).findIndex(x=>names.includes(x.name.toLowerCase()));return i<0?0:i+1;}
 function renderMyRides(){
   const el=document.getElementById('my-rides'); if(!el) return;
   const names=[(memberRider&&memberRider.name)||'', (function(){ try{ return sessionStorage.getItem('memberName')||''; }catch(e){ return ''; } })()].map(x=>x.toLowerCase()).filter(Boolean); if(!names.length){ el.innerHTML=''; return; }
@@ -2920,7 +2924,7 @@ function renderMyRides(){
   const mine=rides.filter(r=>(rsvps[r.id]||[]).some(x=>names.includes(x.name.toLowerCase()))).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
   const next=mine.filter(r=>r.date>=today), past=mine.length-next.length;
   el.innerHTML=`<div class="card" style="padding:16px"><div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#8b95a5;margin-bottom:10px">🚴 My rides</div>
-    ${next.length?next.map(r=>`<div style="display:flex;gap:10px;align-items:center;font-size:13px;padding:4px 0;border-top:1px solid rgba(255,255,255,0.05)"><div style="flex:1"><b>${esc(r.title)}</b> <span style="color:#9ca3af">· ${esc(new Date(r.date+'T00:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}))}${r.time?' · '+esc(r.time):''}</span></div>${safeUrl(r.link)?`<a href="${safeUrl(r.link)}" target="_blank" rel="noopener" style="font-size:11px;color:var(--accent)">Zwift event →</a>`:''}</div>`).join(''):'<div style="font-size:13px;color:#9ca3af">You have no rides coming up. <a href="#" onclick="showTab(\'rides\',[...document.querySelectorAll(\'#main-nav .navbtn\')].find(b=>/Social Rides/.test(b.textContent)));return false" style="color:var(--accent)">Find a ride →</a></div>'}
+    ${next.length?next.map(r=>`<div style="display:flex;gap:10px;align-items:center;font-size:13px;padding:4px 0;border-top:1px solid rgba(255,255,255,0.05)"><div style="flex:1"><b>${esc(r.title)}</b> <span style="color:#9ca3af">· ${esc(new Date(r.date+'T00:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}))}${r.time?' · '+esc(r.time):''}</span>${waitPlace(r,names)?` <span style="font-size:11px;color:#fbbf24">⏳ #${waitPlace(r,names)} on the waitlist</span>`:''}</div>${safeUrl(r.link)?`<a href="${safeUrl(r.link)}" target="_blank" rel="noopener" style="font-size:11px;color:var(--accent)">Zwift event →</a>`:''}</div>`).join(''):'<div style="font-size:13px;color:#9ca3af">You have no rides coming up. <a href="#" onclick="showTab(\'rides\',[...document.querySelectorAll(\'#main-nav .navbtn\')].find(b=>/Social Rides/.test(b.textContent)));return false" style="color:var(--accent)">Find a ride →</a></div>'}
     ${past?`<div style="font-size:11px;color:#8b95a5;margin-top:8px">${past} earlier ride${past===1?'':'s'} you RSVP'd to.</div>`:''}</div>`;
 }
 function confirmRsvp(id){
@@ -2928,7 +2932,8 @@ function confirmRsvp(id){
   if(!name)return;
   const cur=rsvps[id]||[];
   if(cur.find(r=>r.name.toLowerCase()===name.toLowerCase())){alert("Already RSVP'd!");return;}
-  sharedWrite('/api/rsvps',{rideId:id,name}).then(ok=>{if(ok){rsvpId=null;renderRides();}});
+  const ride=(rides||[]).find(x=>String(x.id)===String(id)),wasFull=cur.length>=((ride&&parseInt(ride.max))||25);
+  sharedWrite('/api/rsvps',{rideId:id,name}).then(ok=>{if(ok){rsvpId=null;renderRides();if(wasFull)setTimeout(()=>alert("This ride is full, so you're on the waitlist. If someone cancels you move up automatically and the club channel will say so."),50);}});
 }
 function cancelRsvp(id,name){if(confirm(`Cancel ${name}'s RSVP?`))sharedWrite('/api/rsvps/cancel',{rideId:id,name});}
 function createRide(){
@@ -2967,10 +2972,11 @@ function renderProfile(){
       <div style="width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,rgba(var(--accent-rgb),0.13),#0080FF22);border:2px solid rgba(var(--accent-rgb),0.4);display:flex;align-items:center;justify-content:center;font-size:28px">${toFlag(r.cc)}</div>
       <div>
         <div style="font-size:22px;font-weight:900">${esc(r.name)}</div>
+        <div style="font-size:13px;color:#9ca3af;margin-top:4px">Zwift ID <b style="color:#e5e7eb;font-family:monospace">${esc(String(r.id))}</b> · 🕒 Time zone <b style="color:#e5e7eb">${esc(tzPref==='device'?'my device ('+tzZone()+')':tzZone())}</b> <button type="button" onclick="openTz()" style="margin-left:4px;padding:2px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:none;color:var(--accent);cursor:pointer;font-size:12px">Change</button></div>
         <div style="display:flex;align-items:center;gap:10px;margin-top:6px;flex-wrap:wrap">
           ${catB(r.cat)}
           ${r.zraCat?`<span style="font-size:12px;color:${zraC};font-weight:700;background:${zraC}18;border:1px solid ${zraC}44;padding:2px 10px;border-radius:4px">${r.zraCat}</span>`:''}
-          <span style="font-size:12px;color:#8b95a5">${PH_EMOJI[r.ph]||'⭐'} ${r.ph}</span>
+          ${r.ph?`<span style="font-size:12px;color:#8b95a5">${PH_EMOJI[r.ph]||'⭐'} ${r.ph}</span>`:''}
           <span style="font-size:12px;font-family:monospace;color:var(--accent);font-weight:700">vELO ${r.velo}</span>
         </div>
         <div style="margin-top:6px;font-size:12px;color:#8b95a5">Membership: ${esc(r.tier==='full'?'Full':'Associate')} · ${esc(r.status||'active')}${sessionStorage.getItem('sso')?' · <span style="color:#10B981">✓ signed in with cryogen.team</span>':''}</div>
@@ -3847,7 +3853,7 @@ function zrlResultsTab(d,st){
       <td style="padding:5px 4px"><select class="inp rx" onchange="zrlResAuto(this)" style="width:auto"><option value="">Normal</option><option value="ineligible" ${en.flag==='ineligible'?'selected':''}>Ineligible rider (−50%)</option><option value="dnq" ${en.flag==='dnq'?'selected':''}>DNQ (0)</option></select></td>
       <td style="padding:5px 4px"><input class="inp rs" type="number" min="0" step="any" placeholder="Points" value="${esc(en.pts??'')}" style="width:80px"/></td>
       <td style="padding:5px 0 5px 4px"><input class="inp rn" maxlength="80" placeholder="Note (staff only)" value="${esc(en.note||'')}" style="width:100%;min-width:110px"/></td><td style="padding:5px 0 5px 4px"><button title="Work out the team's rider points" onclick="zrlCalcOpen('${esc(t.id)}')" style="${btn}">🧮</button></td></tr>`; }).join('')||`<tr><td style="padding:10px;color:#8b95a5;font-size:13px">No teams have riders yet.</td></tr>`}</tbody></table>
-    <button onclick="zrlResultsSave()" style="${btn};margin-top:10px;background:rgba(var(--accent-rgb),0.12);color:var(--accent);border-color:rgba(var(--accent-rgb),0.4)">Save race ${zrlResWeek+1}</button><button onclick="tableImportOpen({ title:'Team results for race '+(zrlResWeek+1), hint:'Paste the standings table (team, position and/or points, and how many teams started if you have it).', path:'/api/zrl/results-import', extra:{ week:zrlResWeek }, done:zrlStandLoad })" style="${btn};margin:10px 0 0 8px">📋 Paste a results table</button><button onclick="zrlPostRace()" style="${btn};margin:10px 0 0 8px">📣 Post race ${zrlResWeek+1} to Discord</button></div>${zrlCalcCard()}${zrlStandingsHtml()}${zrlStandings0()?zrlShareBar():''}${zrlRecogCard()}${zrlEvCard()}${zrlZrCard()}`;
+    <button onclick="zrlResultsSave()" style="${btn};margin-top:10px;background:rgba(var(--accent-rgb),0.12);color:var(--accent);border-color:rgba(var(--accent-rgb),0.4)">Save race ${zrlResWeek+1}</button><button onclick="tableImportOpen({ title:'Team results for race '+(zrlResWeek+1), hint:'On the WTRL results page, select the table, copy it and paste it here. No heading row is needed: your teams are found by name and the place beside each one (a heading row with Team, Position and/or Points also works).', loose:true, path:'/api/zrl/results-import', extra:{ week:zrlResWeek }, done:zrlStandLoad })" style="${btn};margin:10px 0 0 8px">📋 Paste a results table</button><button onclick="zrlPostRace()" style="${btn};margin:10px 0 0 8px">📣 Post race ${zrlResWeek+1} to Discord</button></div>${zrlCalcCard()}${zrlStandingsHtml()}${zrlStandings0()?zrlShareBar():''}${zrlRecogCard()}${zrlEvCard()}${zrlZrCard()}`;
 }
 let zrlCalc=null;
 function zrlCalcOpen(teamId){
@@ -4154,16 +4160,30 @@ function zrlMyCard(){
   }
   return out.join('');
 }
+function zrlTimeline(r){
+  const t0=Date.parse(String(r.start||'').slice(0,10)+'T00:00:00Z'); if(!(t0>0)||!(r.weeks>0)) return '';
+  const now=Date.now(), day=864e5, ends=i=>t0+i*7*day+day;
+  const next=Array.from({length:r.weeks},(_,i)=>i).find(i=>ends(i)>now);
+  const ords=n=>n+(n===1?'st':n===2?'nd':n===3?'rd':'th');
+  const best=i=>{ let b=null; try{ ((typeof zrlStand!=='undefined'&&zrlStand&&zrlStand.groups)||[]).forEach(g=>g.teams.forEach(t=>{ const w=t.weeks&&t.weeks[i]; if(w&&w.pos&&(b===null||w.pos<b)) b=w.pos; })); }catch(e){} return b; };
+  const dots=Array.from({length:r.weeks},(_,i)=>{
+    const done=ends(i)<=now, isNext=i===next, c=done?'#22c55e':isNext?'var(--accent)':'#4b5563';
+    const when=new Date(t0+i*7*day).toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'short'});
+    return `<div style="flex:1;min-width:46px;text-align:center"><div style="height:4px;background:${c};border-radius:2px;margin-bottom:6px"></div><div style="font-size:11px;font-weight:${isNext?800:600};color:${isNext?'var(--accent)':done?'#22c55e':'#9ca3af'}">${done?'✓ ':''}Race ${i+1}</div><div style="font-size:10px;color:#6b7280">${when}</div>${best(i)?`<div style="font-size:10px;color:#22c55e;margin-top:2px">🏁 best ${ords(best(i))}</div>`:''}</div>`;
+  }).join('');
+  const left=next===undefined?'Season complete':next===0&&now<t0?'First race '+Math.max(0,Math.ceil((t0-now)/day))+' days away':'Race '+(next+1)+' of '+r.weeks+' is next';
+  return `<div class="card" style="padding:12px 14px;margin-bottom:14px"><div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#9ca3af;margin-bottom:8px">Season timeline · ${esc(left)}</div><div style="display:flex;gap:4px;overflow-x:auto">${dots}</div></div>`;
+}
 function renderZrl(d){
   const staff=role==='admin'||role==='mod';
   if(!d.round) return `<div class="card" style="padding:20px;font-size:14px;color:#9ca3af">${window.uiEmpty?uiEmpty('🚀','No ZRL round yet',"We'll announce the next round in Discord when sign-ups open.",'Back to the dashboard',"showTab('dashboard',document.querySelector('.navbtn'))"):"No ZRL round is open right now. We'll announce it in Discord when the next one starts."}</div>${staff?zrlStaffPanel(d):''}`;
-  if(staff) return renderZrlStaff(d);
+  if(staff) return zrlTimeline(d.round)+renderZrlStaff(d);
   const r=d.round, dem=d.demand;
   const closes=r.closesAt?` · sign-ups close ${new Date(r.closesAt).toLocaleString('en-GB',{timeZone:tzZone(),weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})} ${tzLabel()}`:'';
   const h3=x=>`<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#9ca3af;margin:6px 0 8px">${x}</div>`;
   return `<div style="margin-bottom:16px"><div style="font-size:16px;font-weight:800">${esc(r.name)}</div>
       <div style="font-size:12px;color:#8b95a5">${r.weeks} races from ${esc(seasonDay(r.start))} · ${r.rosterSize} riders a team, ${r.racing} race each week${esc(closes)}</div></div>
-    ${zrlHelpCard(zrlMy&&zrlMy.captainOf&&zrlMy.captainOf.length?'captain':'rider')}${zrlMyCard()}<div id="zrl-standings">${zrlStandingsHtml()}</div>${zrlSignupCard(d)}
+    ${zrlTimeline(r)}${zrlHelpCard(zrlMy&&zrlMy.captainOf&&zrlMy.captainOf.length?'captain':'rider')}${zrlMyCard()}<div id="zrl-standings">${zrlStandingsHtml()}</div>${zrlSignupCard(d)}
     ${h3('Where we need riders')}<div class="stat4" style="grid-template-columns:repeat(3,1fr);margin-bottom:16px">${dem.regions.map(x=>zrlDemandCard(x,r)).join('')}</div>
     ${h3('Who is in ('+dem.riders+')'+(staff?' <button onclick="zrlEditStart(\'new\')" style="margin-left:8px;padding:2px 10px;font-size:11px;background:rgba(var(--accent-rgb),0.1);color:var(--accent);border:1px solid rgba(var(--accent-rgb),0.3);border-radius:6px;cursor:pointer;text-transform:none">+ Add a rider</button>':''))}${staff?zrlEditorCard(d):''}${zrlPoolTable(d,staff)}
     ${staff?zrlStaffPanel(d):''}`;
@@ -4444,8 +4464,8 @@ async function loadResults(){
     const staff=role==='admin'||role==='mod', canAdd=staff||d.canAdd;
     const fmtT=t=>{ if(t==null) return ''; const s=Math.round(Number(t)); return Math.floor(s/3600)?`${Math.floor(s/3600)}:${String(Math.floor(s%3600/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`:`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`; };
     const ev=d.events.map(e=>`<div style="padding:12px 18px;border-bottom:1px solid rgba(255,255,255,0.06)">
-        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b style="font-size:13px">${esc(e.title)}</b><span style="font-size:11px;color:#8b95a5">${e.time?new Date(e.time*1000).toISOString().slice(0,10):''} · ${e.riders.length} of ${e.field} ours</span></div>
-        ${e.riders.length?`<div style="margin-top:6px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px">${e.riders.map(x=>`<div style="font-size:12px"><span style="color:${catColor(x.cat)};font-weight:700">${x.catPos?('#'+x.catPos+' '+esc(x.cat||'')):x.pos?('#'+x.pos):'✓'}</span> ${esc(x.name)} <span style="color:#8b95a5">${fmtT(x.time)}</span></div>`).join('')}</div>`:'<div style="font-size:12px;color:#8b95a5;margin-top:4px">No CRYO-GEN finishers.</div>'}
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b style="font-size:13px">${esc(e.title)} <span title="Results read straight from ZwiftRacing.app, not typed in" style="font-size:10px;font-weight:700;color:#22c55e;border:1px solid rgba(34,197,94,0.4);border-radius:8px;padding:0 6px;margin-left:4px">✓ Verified</span></b><span style="font-size:11px;color:#8b95a5">${e.time?new Date(e.time*1000).toISOString().slice(0,10):''} · ${e.riders.length} of ${e.field} ours</span></div>
+        ${e.riders.length?`<div style="margin-top:6px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px">${e.riders.map(x=>`<div style="font-size:12px"><span style="color:${catColor(x.cat)};font-weight:700">${x.catPos?('#'+x.catPos+' '+esc(x.cat||'')):x.pos?('#'+x.pos):'✓'}</span> ${esc(x.name)} <span style="color:#8b95a5">${fmtT(x.time)}</span>${kudosBtn(e,x)}</div>`).join('')}</div>`:'<div style="font-size:12px;color:#8b95a5;margin-top:4px">No CRYO-GEN finishers.</div>'}
         <div style="font-size:11px;margin-top:4px"><a href="https://www.zwiftracing.app/events/${esc(e.id)}" target="_blank" rel="noopener">Full results ↗</a>${staff?` · <a href="#" onclick="resultsRemove('${esc(e.id)}');return false" style="color:#8b95a5">remove</a>`:''}</div></div>`).join('');
     const add=canAdd?`<div style="padding:12px 18px;border-top:1px solid rgba(255,255,255,0.07)">
         ${d.keySet?'':'<div style="font-size:12px;color:#f87171;margin-bottom:6px">ZWIFTRACING_API_KEY is not set in Vercel, so results cannot be fetched.</div>'}
@@ -4455,11 +4475,49 @@ async function loadResults(){
     let lb='';
     try{ const lr=await fetch('/api/results/leaderboard',{headers:tttHeaders()}); if(lr.ok){ const L=await lr.json();
       const col=(t,rows,k)=>`<div style="flex:1;min-width:160px"><div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#8b95a5;margin-bottom:4px">${t}</div>${rows.length?rows.slice(0,5).map((x,i)=>`<div style="font-size:12px">${i+1}. ${esc(x.name)} <b>${x[k]}</b></div>`).join(''):'<div style="font-size:12px;color:#8b95a5">–</div>'}</div>`;
-      if(L.riders) lb=`<div style="padding:12px 18px;border-bottom:1px solid rgba(255,255,255,0.07)"><div style="font-size:12px;font-weight:700;margin-bottom:6px">🏆 Season leaderboard <span style="font-weight:400;color:#8b95a5">since ${esc(L.since)} · ${L.riders} riders</span></div><div style="display:flex;gap:16px;flex-wrap:wrap">${col('Most races',L.races,'races')}${col('Podiums',L.podiums,'podiums')}${col('Wins',L.wins,'wins')}</div></div>`; } }catch(e){}
+      const mo=L.month&&L.month.length?`<div style="margin-bottom:10px"><div style="font-size:12px;font-weight:700;margin-bottom:4px">📅 ${esc(L.monthName||'This month')} points <span style="font-weight:400;color:#8b95a5">· 3 a finish, +1 top 10, +4/+6/+10 for a podium</span></div>${L.month.slice(0,10).map((x,i)=>`<div style="font-size:12px;${typeof memberRider!=='undefined'&&memberRider&&String(memberRider.id)===String(x.zwid)?'color:var(--accent);font-weight:700':''}">${i===0?'🥇':i===1?'🥈':i===2?'🥉':(i+1)+'.'} ${esc(x.name)} <b>${x.points}</b> <span style="color:#8b95a5">(${x.races} race${x.races===1?'':'s'})</span></div>`).join('')}</div>`:'';
+      if(L.riders) lb=`<div style="padding:12px 18px;border-bottom:1px solid rgba(255,255,255,0.07)"><div style="font-size:12px;font-weight:700;margin-bottom:6px">🏆 Season leaderboard <span style="font-weight:400;color:#8b95a5">since ${esc(L.since)} · ${L.riders} riders</span></div>${mo}<div style="display:flex;gap:16px;flex-wrap:wrap">${col('Most races',L.races,'races')}${col('Podiums',L.podiums,'podiums')}${col('Wins',L.wins,'wins')}</div></div>`; } }catch(e){}
     let me='';
     try{ const mr=await fetch('/api/me/results',{headers:tttHeaders()}); if(mr.ok){ const M=(await mr.json()).results; if(M.length) me=`<div style="padding:10px 18px;border-bottom:1px solid rgba(255,255,255,0.07);font-size:12px"><b>My results</b> · ${M.length} race${M.length===1?'':'s'}: ${M.slice(0,4).map(x=>`${x.catPos?('#'+x.catPos+' '+esc(x.cat||'')):x.pos?('#'+x.pos):'✓'} ${esc(x.title)}`).join(' · ')}</div>`; } }catch(e){}
     el.innerHTML=lb+me+(ev||'<div style="padding:14px 18px;font-size:13px;color:#8b95a5">No results yet.</div>')+add;
   }catch(e){ el.innerHTML=`<div style="padding:14px 18px;font-size:13px;color:#f87171">Could not load results: ${esc(e.message)}</div>`; }
+}
+function kudosBtn(e,x){ const k=(e.kudos||{})[x.zwid]||{n:0,mine:false}, me=typeof memberRider!=='undefined'&&memberRider&&String(memberRider.id)===String(x.zwid);
+  if(role!=='member'&&!k.n) return ''; if(role!=='member'||me) return k.n?` <span title="Kudos" style="font-size:11px">👏 ${k.n}</span>`:'';
+  return ` <button type="button" class="kudos-btn" data-e="${esc(e.id)}" data-z="${esc(x.zwid)}" aria-pressed="${k.mine}" title="${k.mine?'Take your kudos back':'Give kudos'}" onclick="kudosGive(this)" style="font-size:11px;padding:0 6px;border-radius:10px;border:1px solid ${k.mine?'var(--accent)':'rgba(255,255,255,0.15)'};background:${k.mine?'rgba(var(--accent-rgb),0.15)':'transparent'};color:inherit;cursor:pointer">👏 ${k.n||''}</button>`; }
+async function kudosGive(b){ b.disabled=true; try{ const r=await fetch('/api/results/kudos',{method:'POST',headers:{...tttHeaders(),'Content-Type':'application/json'},body:JSON.stringify({event:b.dataset.e,zwid:b.dataset.z})}); const d=await r.json(); if(!r.ok) throw new Error(d.error||('HTTP '+r.status));
+    b.setAttribute('aria-pressed',d.mine); b.textContent='👏 '+(d.n||''); b.style.borderColor=d.mine?'var(--accent)':'rgba(255,255,255,0.15)'; b.style.background=d.mine?'rgba(var(--accent-rgb),0.15)':'transparent'; b.title=d.mine?'Take your kudos back':'Give kudos'; }catch(e){ alert(e.message); } finally{ b.disabled=false; } }
+// 💪 Ride On: after a social ride, members cheer the riders they shared it with (like the 👏 kudos on results). The server decides who may
+// (you must have been going, within 30 days) and sends only counts and your own ticks, never anyone's Zwift ID.
+let rideOnData=null,rideOnLoading=false;
+async function loadRideOn(force){
+  if(role!=='member'){ rideOnData=null; renderRideOn(); return; }
+  if(rideOnData&&!force){ renderRideOn(); return; }
+  if(rideOnLoading) return; rideOnLoading=true;
+  try{ const r=await fetch('/api/rides/rideon',{headers:tttHeaders()}); if(r.ok) rideOnData=await r.json(); }catch(e){} finally{ rideOnLoading=false; }
+  renderRideOn();
+}
+function renderRideOn(){
+  const list=document.getElementById('rides-list'); if(!list) return;
+  let el=document.getElementById('rideon-card');
+  const d=rideOnData, ids=d?Object.keys(d.rides).sort((a,b)=>String(d.rides[b].date).localeCompare(String(d.rides[a].date))):[];
+  if(!ids.length){ if(el) el.remove(); return; }
+  if(!el){ el=document.createElement('div'); el.id='rideon-card'; list.parentNode.insertBefore(el,list); }
+  el.className='card'; el.style.cssText='padding:16px;margin-bottom:16px';
+  el.innerHTML=`<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline;margin-bottom:8px"><div style="font-size:14px;font-weight:700">💪 Ride On</div>${d.received?`<div style="font-size:12px;color:#8b95a5">You got <b>${d.received}</b> Ride On${d.received===1?'':'s'} in the last 30 days</div>`:''}</div>
+    <div style="font-size:12px;color:#8b95a5;margin-bottom:10px">Tap a rider you shared a ride with to say Ride On. Tap again to take it back.</div>`
+    +ids.map(id=>{ const r=d.rides[id]; return `<div style="margin-bottom:10px"><div style="font-size:12px;font-weight:700;margin-bottom:5px">${esc(r.title)} <span style="color:#8b95a5;font-weight:400">· ${esc(new Date(r.date+'T00:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}))}</span></div>
+      <div style="display:flex;flex-wrap:wrap;gap:5px">${r.riders.length?r.riders.map(x=>`<button type="button" class="rideon-btn" data-ride="${esc(id)}" data-name="${esc(x.name)}" aria-pressed="${x.mine}" title="${x.mine?'Take your Ride On back':'Give a Ride On'}" onclick="rideOnGive(this)" style="font-size:11px;padding:2px 10px;border-radius:99px;border:1px solid ${x.mine?'var(--accent)':'rgba(255,255,255,0.15)'};background:${x.mine?'rgba(var(--accent-rgb),0.15)':'transparent'};color:inherit;cursor:pointer">💪 ${esc(x.name)}${x.n?` · ${x.n}`:''}</button>`).join(''):'<span style="font-size:12px;color:#8b95a5">You were the only rider on this one.</span>'}</div></div>`; }).join('');
+}
+async function rideOnGive(b){
+  b.disabled=true;
+  try{
+    const r=await fetch('/api/rides/rideon',{method:'POST',headers:{...tttHeaders(),'Content-Type':'application/json'},body:JSON.stringify({rideId:b.dataset.ride,name:b.dataset.name})});
+    const d=await r.json(); if(!r.ok) throw new Error(d.error||('HTTP '+r.status));
+    const row=rideOnData&&rideOnData.rides[b.dataset.ride]&&rideOnData.rides[b.dataset.ride].riders.find(x=>x.name===b.dataset.name);
+    if(row){ row.n=d.n; row.mine=d.mine; }
+    renderRideOn();
+  }catch(e){ alert(e.message); b.disabled=false; }
 }
 async function resultsAdd(b){ const i=document.getElementById('results-add'), m=document.getElementById('results-msg'); b.disabled=true; m.textContent='Fetching…';
   try{ const r=await fetch('/api/results/add',{method:'POST',headers:{...tttHeaders(),'Content-Type':'application/json'},body:JSON.stringify({event:i.value})}); const d=await r.json(); if(!r.ok) throw new Error(d.error||('HTTP '+r.status)); if(d.fetched) await loadResults(); else m.textContent=d.note; }

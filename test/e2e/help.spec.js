@@ -74,3 +74,65 @@ test('TTT: a week set up on a Wednesday shows staff a one-tap "Move to Thursday"
   await expect(page.locator('#ttt-root [role=status]', { hasText: 'every Thursday' })).toHaveCount(0);
   const wk = await (await page.request.get('/api/ttt', { headers: { Authorization: 'Bearer ' + tok } })).json(); expect(wk.week.date).toBe(thu);
 });
+
+test('My Profile shows the rider their Zwift ID and time zone with a Change button; the race card says when it starts in their time zone', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`${baseURL}/api/auth/wp?t=${encodeURIComponent(h.ssoToken({ zwid: '1002', name: 'Rider Two' }))}`);
+  await expect(page.locator('#app')).toBeVisible({ timeout: 15000 });
+  await page.evaluate(() => showTab('profile', document.getElementById('nav-profile')));
+  const prof = page.locator('#profile-content'); await expect(prof).toContainText('Zwift ID', { timeout: 15000 }); await expect(prof).toContainText('1002');
+  await expect(prof).toContainText('Time zone'); await prof.getByRole('button', { name: 'Change' }).click(); await expect(page.locator('#tzModal')).toBeVisible();
+  await page.evaluate(() => closeTz());
+  await page.evaluate(() => {
+    showTab('dashboard', document.querySelector('#main-nav button[onclick*="dashboard"]'));
+    myWeek = { windowDays: 7, todo: 0, generated: new Date().toISOString(), name: 'T', items: [{ kind: 'ZRL', title: 'Team · race 2', state: 'in', note: "You're in the line-up", atMs: Date.now() + 5400000, date: new Date().toISOString().slice(0, 10), timed: true, link: '', pen: { kind: 'zrl', id: '1:t' } }] };
+    renderMyWeek();
+  });
+  await expect(page.locator('#raceday')).toContainText('Starts'); await expect(page.locator('#raceday')).toContainText('wrong time zone?');
+});
+
+test('on a phone, offers such as "Stay signed in" sit at the top under the header, never over the bottom controls', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  const tok = (await (await page.request.post('/api/login', { data: { role: 'admin', password: h.BASE_ENV.ADMIN_PASSWORD } })).json()).token;
+  await page.addInitScript(t => { if (location.origin.startsWith('http://127.0.0.1')) { sessionStorage.setItem('token', t); sessionStorage.setItem('role', 'admin'); } }, tok);
+  await page.goto(baseURL); await page.evaluate(() => launchApp('admin')); await page.waitForTimeout(900);
+  await page.evaluate(() => { const b = document.createElement('div'); b.id = 'stay-banner'; b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:9998;background:#0f172a;padding:12px'; b.textContent = 'Stay signed in on this device?'; document.body.appendChild(b); });
+  const box = await page.locator('#stay-banner').boundingBox(); expect(box.y).toBeLessThan(120);   // at the top, not the bottom
+});
+
+test('"Where you stand": your last race in a sentence and your place in the club by vELO with the gaps to the riders around you', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`${baseURL}/api/auth/wp?t=${encodeURIComponent(h.ssoToken({ zwid: '1002', name: 'Rider Two' }))}`);
+  await expect(page.locator('#app')).toBeVisible({ timeout: 15000 });
+  await page.waitForFunction(() => typeof riders !== 'undefined' && riders.length >= 3, null, { timeout: 15000 });
+  const out = await page.evaluate(() => {
+    memberRider = { id: 1002, name: 'Rider Two' };
+    riders = [{ id: 1001, name: 'Alex Hart', velo: 1900, active: true }, { id: 1002, name: 'Rider Two', velo: 1850, active: true }, { id: 1003, name: 'Sam Lee (CRYO-GEN)', velo: 1700, active: true }];
+    return MyPlace.placeLine();
+  });
+  expect(out).toContain('#2'); expect(out).toContain('of 3'); expect(out).toContain('Alex Hart is 50 ahead'); expect(out).toContain('Sam Lee is 150 behind');
+  const line = await page.evaluate(() => MyPlace.raceLine({ pos: 9, catPos: 3, cat: 'B', field: 120, around: { clubRiders: 4, beaten: 2, ahead: { name: 'Ann Brown', gap: 15.4 }, behind: { name: 'Cy Doe', gap: 75 } } }));
+  expect(line).toContain('9th'); expect(line).toContain('3rd in B'); expect(line).toContain('of 120'); expect(line).toContain('You beat 2 clubmates');
+  expect(line).toContain('Ann Brown was just ahead by 15 s'); expect(line).toContain('Cy Doe was 1:15 behind you');
+  expect(await page.evaluate(() => MyPlace.raceLine({ pos: 1, around: { beaten: 1 } }))).toContain('1st'); expect(await page.evaluate(() => MyPlace.raceLine({ pos: 12, around: null }))).toContain('12th');
+});
+
+test('the "Where you stand" card shows on the dashboard for a member, with both parts and a Share button', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.route('**/api/me/results', route => route.fulfill({ json: { results: [{ id: 'a', title: 'ZRL race 2', pos: 9, catPos: 3, cat: 'B', field: 120, around: { clubRiders: 4, beaten: 2, ahead: { name: 'Ann Brown', gap: 15.4 }, behind: null } }] } }));
+  await page.goto(`${baseURL}/api/auth/wp?t=${encodeURIComponent(h.ssoToken({ zwid: '1002', name: 'Rider Two' }))}`);
+  await expect(page.locator('#app')).toBeVisible({ timeout: 15000 });
+  await page.waitForFunction(() => typeof riders !== 'undefined' && riders.length >= 3, null, { timeout: 15000 });
+  await page.evaluate(() => { memberRider = { id: 1002, name: 'Rider Two' }; riders = [{ id: 1001, name: 'Alex Hart', velo: 1900, active: true }, { id: 1002, name: 'Rider Two', velo: 1850, active: true }]; return MyPlace.load(); });
+  const card = page.locator('#myplace-card'); await expect(card).toContainText('Where you stand'); await expect(card).toContainText('ZRL race 2'); await expect(card).toContainText('9th overall');
+  await expect(card).toContainText('#2 of 2'); await expect(card.getByRole('button', { name: /Share/ })).toBeVisible();
+});
+
+test('the ZRL results paste box says no heading row is needed; the other paste boxes still ask for one', async ({ page, baseURL }) => {
+  await admin(page, baseURL);
+  await page.evaluate(() => tableImportOpen({ title: 'Team results for race 1', hint: 'On the WTRL results page, select the table, copy it and paste it here.', loose: true, path: '/api/zrl/results-import', extra: { week: 0 }, done() {} }));
+  const m = page.locator('#tableModal'); await expect(m).toContainText('select the table, copy it and paste it here'); await expect(m).not.toContainText('first row should name the columns');
+  await page.evaluate(() => tableImportClose());
+  await page.evaluate(() => tableImportOpen({ title: 'Stage points', hint: 'Paste the DRS results table.', path: '/api/drs/points-import', extra: {}, done() {} }));
+  await expect(page.locator('#tableModal')).toContainText('first row should name the columns');
+});

@@ -1,5 +1,6 @@
 const { zrFetch, zrKeySet } = require('../lib/zrkey');   // ZwiftRacing.app: main key with the spare as backup
 const http = require('http');
+const ridecap = require('../lib/ridecap');   // social-ride capacity: the first `max` RSVPs are going, the rest are waitlisted
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -384,8 +385,12 @@ const DATA_ROUTES = {
     const cell = v => { let t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`; return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
     const rides = state.rides.filter(r => (id ? r.id === id : r.date >= today)).sort((a, b) => a.date.localeCompare(b.date));
     if (id && !rides.length) throw new HttpError(404, 'That ride was not found.');
-    const rows = [['Ride', 'Date', 'Time', 'Rider', 'RSVP made']];
-    for (const r of rides) for (const x of state.rsvps[r.id] || []) rows.push([r.title, r.date, r.time || '', x.name, x.ts || '']);
+    const rows = [['Ride', 'Date', 'Time', 'Rider', 'RSVP made', 'Status']];
+    for (const r of rides) {
+      const { going, waitlist } = ridecap.split(state.rsvps[r.id], ridecap.maxOf(r));
+      for (const x of going) rows.push([r.title, r.date, r.time || '', x.name, x.ts || '', 'Going']);
+      waitlist.forEach((x, i) => rows.push([r.title, r.date, r.time || '', x.name, x.ts || '', `Waitlist #${i + 1}`]));
+    }
     if (rows.length === 1) throw new HttpError(409, 'Nobody has RSVP\'d yet.');
     return { filename: `rsvps-${id ? 'ride' : 'upcoming'}-${today}.csv`, csv: rows.map(r => r.map(cell).join(',')).join('\n') };
   },
@@ -407,7 +412,19 @@ const DATA_ROUTES = {
   },
 
   'POST /api/rsvps/cancel': async (req, body) => {
-    await redis([['HDEL', KEYS.rsvps, `${rideId(body.rideId)}|${identify(req, body).name.toLowerCase()}`]]);
+    const id = rideId(body.rideId), { name } = identify(req, body);
+    // If a going rider cancels a full ride, the first waitlisted rider moves up automatically; say so in the club channel.
+    let moved = null, ride = null;
+    try {
+      const state = await loadState();
+      ride = state.rides.find(r => r.id === id) || null;
+      if (ride) moved = ridecap.promotedOnCancel(state.rsvps[id], name, ridecap.maxOf(ride));
+    } catch (e) { console.error('Waitlist check:', e.message); }
+    await redis([['HDEL', KEYS.rsvps, `${id}|${name.toLowerCase()}`]]);
+    if (moved) {
+      await discord('public', { content: `🎉 **${discordEscape(moved.name)}** moves up from the waitlist and is now riding **${discordEscape(ride.title)}** (${ride.date}${ride.time ? ` at ${discordEscape(ride.time)}` : ''}).` })
+        .catch(e => console.error('Waitlist post:', e.message));
+    }
   },
 };
 
@@ -1709,7 +1726,7 @@ async function handleCron(req, res){
   // Each job runs on its own, so one broken job cannot stop the others. A failure is told to the admin channel (once per job every six hours)
   // and shown in the health panel; the backup is otherwise quiet: not an event anyone needs to be told about.
   const ran = [], failed = [];
-  const jobs = [['Results', () => clubResults.runSchedule()], ['Your week', () => weekPush.runSchedule()], ['Discord roles', () => discordRoles.autoRun('schedule')], ['TTT', runTttSchedule], ['ZRL', () => zrl.runSchedule()], ['Rides', runRidesSchedule], ['Ride cover', () => cover.runSchedule()], ['Ladder', () => ladder.runSchedule()], ['DIRT series', () => drs.runSchedule()], ['Associates', () => assoc.runSchedule()], ['Comms', () => comms.runSchedule()], ['Race day', () => live.runSchedule()], ['Onboarding', () => onboarding.runSchedule()], ['Win-back', () => lifecycle.runSchedule()], ['Digest', () => runDigest()], ['Outbox', () => flushOutbox()], ['Usage', () => flushUsage()], ['Trend', () => trend.runSchedule()], ['Fair play', () => fairplay.runSchedule()], ['Reach summary', () => reach.runSchedule(Date.now())], ['Email', () => mail.runSchedule(Date.now())], ['Auto results', () => autoResults.tick(Date.now())], ['Race radio', () => aiops.radioTick()], ['Usage alerts', () => costs.check(Date.now())], ['Housekeeping', () => housekeeping.runSchedule(Date.now())], ['Season plans', () => seasonPlan.run(Date.now())], ['Site feed', () => siteFeed.tick()], ['Weekly fix list', () => launch.runSchedule(Date.now())], ['Watchdog', () => controlRoom.watchdog()], ['Weekly health email', () => healthDigest.runSchedule(Date.now())], ['Captain weekly', () => captainWeekly.run(Date.now())], ['First-race nudge', () => welcome.runSchedule(Date.now())], ['Progress cards', () => progress.run(Date.now())], ['Race week', () => raceWeek.tick(Date.now())], ['Engagement snapshot', () => engagement.runSchedule(Date.now())], ['Case log purge', () => caselog.runSchedule(Date.now())], ['AI plans and briefings', () => aiplans.runSchedule(Date.now())], ['AI weekly report', () => aiStaff.runSchedule(Date.now())], ['Comms Studio', () => studio.runSchedule(Date.now())], ['Sheet sync', () => sheetSync.runSchedule()], ['Backup', async () => { await backup.runBackup(); await backup.verify(); await backup.restoreTest(); return []; }]];
+  const jobs = [['Results', () => clubResults.runSchedule()], ['Your week', () => weekPush.runSchedule()], ['Discord roles', () => discordRoles.autoRun('schedule')], ['TTT', runTttSchedule], ['ZRL', () => zrl.runSchedule()], ['Rides', runRidesSchedule], ['Ride cover', () => cover.runSchedule()], ['Ladder', () => ladder.runSchedule()], ['DIRT series', () => drs.runSchedule()], ['Associates', () => assoc.runSchedule()], ['Comms', () => comms.runSchedule()], ['Race day', () => live.runSchedule()], ['Onboarding', () => onboarding.runSchedule()], ['Win-back', () => lifecycle.runSchedule()], ['Digest', () => runDigest()], ['Club news', () => clubDigest.runSchedule()], ['Outbox', () => flushOutbox()], ['Usage', () => flushUsage()], ['Trend', () => trend.runSchedule()], ['Fair play', () => fairplay.runSchedule()], ['Reach summary', () => reach.runSchedule(Date.now())], ['Email', () => mail.runSchedule(Date.now())], ['Auto results', () => autoResults.tick(Date.now())], ['Race radio', () => aiops.radioTick()], ['Usage alerts', () => costs.check(Date.now())], ['Housekeeping', () => housekeeping.runSchedule(Date.now())], ['Season plans', () => seasonPlan.run(Date.now())], ['Site feed', () => siteFeed.tick()], ['Weekly fix list', () => launch.runSchedule(Date.now())], ['Watchdog', () => controlRoom.watchdog()], ['Weekly health email', () => healthDigest.runSchedule(Date.now())], ['Captain weekly', () => captainWeekly.run(Date.now())], ['First-race nudge', () => welcome.runSchedule(Date.now())], ['Progress cards', () => progress.run(Date.now())], ['Race week', () => raceWeek.tick(Date.now())], ['Engagement snapshot', () => engagement.runSchedule(Date.now())], ['Case log purge', () => caselog.runSchedule(Date.now())], ['AI plans and briefings', () => aiplans.runSchedule(Date.now())], ['AI weekly report', () => aiStaff.runSchedule(Date.now())], ['Comms Studio', () => studio.runSchedule(Date.now())], ['Sheet sync', () => sheetSync.runSchedule()], ['Backup', async () => { await backup.runBackup(); await backup.verify(); await backup.restoreTest(); return []; }]];
   // A job that fails is tried once more at the end of the same run (most failures are a service having a bad moment). The jobs that were
   // failing on earlier runs are remembered, so the admin channel hears once when one has fixed itself.
   const retry = [];
@@ -1795,10 +1812,10 @@ async function runRidesSchedule(now = Date.now()){
     if (ride.date !== today && ride.date !== tomorrow) continue;
     const [claimed] = await redis([['HSETNX', KEYS.rideSent, `${ride.id}:reminder`, new Date(now).toISOString()]]);
     if (!claimed) continue;
-    const going = (state.rsvps[ride.id] || []).length, max = parseInt(ride.max, 10) || 25;
+    const max = ridecap.maxOf(ride), { going: goingList, waitlist } = ridecap.split(state.rsvps[ride.id], max), going = goingList.length;
     const details = [ride.route && `📍 ${ride.route}`, ride.dist && `📏 ${ride.dist}`, ride.pace && `⚡ ${ride.pace}`].filter(Boolean).map(discordEscape).join(' · ');
     const link = ride.link && !/[<>\s]/.test(ride.link) ? `\nZwift event: <${ride.link}>` : '';
-    await discord('public', { content: `🚴 **${discordEscape(ride.title)}** is ${ride.date === today ? 'today' : 'tomorrow'}${ride.time ? ` at ${discordEscape(ride.time)}` : ''}.${details ? `\n${details}` : ''}\n${going} riding, ${Math.max(0, max - going)} place${max - going === 1 ? '' : 's'} left. RSVP: ${SITE_URL} → 🚴 Social Rides${link}` });
+    await discord('public', { content: `🚴 **${discordEscape(ride.title)}** is ${ride.date === today ? 'today' : 'tomorrow'}${ride.time ? ` at ${discordEscape(ride.time)}` : ''}.${details ? `\n${details}` : ''}\n${going} riding, ${Math.max(0, max - going)} place${max - going === 1 ? '' : 's'} left${waitlist.length ? ` (${waitlist.length} on the waitlist)` : ''}. RSVP: ${SITE_URL} → 🚴 Social Rides${link}` });
     done.push('ride-reminder');
   }
   return done;
@@ -2226,11 +2243,14 @@ async function seasonOf(member){
     const dates = new Map();
     for (let i = 0; i < (rideRaw || []).length; i += 2) { try { dates.set(rideRaw[i], JSON.parse(rideRaw[i + 1]).date); } catch (e) { /* skip */ } }
     let total = 0, past = 0;
-    for (let i = 0; i < (rsvpRaw || []).length; i += 2) {
-      let who = ''; try { who = String(JSON.parse(rsvpRaw[i + 1]).name || '').toLowerCase(); } catch (e) { /* skip */ }
-      if (!names.has(who)) continue;
+    // Waitlisted riders have not joined the ride, so they are not counted.
+    const rideMap = new Map();
+    for (let i = 0; i < (rideRaw || []).length; i += 2) { try { rideMap.set(rideRaw[i], JSON.parse(rideRaw[i + 1])); } catch (e) { /* skip */ } }
+    const flat = []; for (let i = 0; i < (rsvpRaw || []).length; i += 2) flat.push([rsvpRaw[i], rsvpRaw[i + 1]]);
+    for (const e of ridecap.goingEntries(flat, rideMap)) {
+      if (!names.has(e.name)) continue;
       total++;
-      const d = dates.get(rsvpRaw[i].split('|')[0]);
+      const d = dates.get(e.rideId);
       if (d && d < today) past++;
     }
     return { rsvps: total, attended: past };
@@ -2532,16 +2552,47 @@ async function handleSheet(endpoint, res){
   sendJSON(res, 200, endpoint === 'rides' ? { rides: rows, headers, updated } : { headers, rows, updated });
 }
 
-// ── Static files (local dev) ───────────────────────────────
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg' };
+// ── Static files (local dev and Hostinger; Vercel serves public/ itself) ──
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.mjs': 'application/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
+// The same headers vercel.json gives every page, so the app behaves the same on Hostinger.
+const STATIC_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()' };
+const COMPRESSIBLE = /^(text\/|application\/(javascript|json|xml|manifest\+json)|image\/svg)/;
+const zlib = require('zlib');
+// Script and page names carry no version, so they are re-checked on every visit (cheap with an ETag); pictures and vendored libraries are kept a week.
+function cacheFor(rel){
+  if (/\.(html|json|webmanifest|txt|xml)$/.test(rel) || rel === '/sw.js') return 'no-cache';
+  if (/^\/vendor\/|\.(png|jpe?g|webp|svg|ico|woff2)$/.test(rel)) return 'public, max-age=604800';
+  return 'no-cache';
+}
 
-function serveStatic(res, reqPath){
-  const filePath = path.join(PUBLIC_DIR, path.normalize(reqPath === '/' ? '/index.html' : reqPath));
-  if (!filePath.startsWith(PUBLIC_DIR + path.sep) || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()){
-    return sendJSON(res, 404, { error: 'Not found' });
-  }
-  res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream' });
-  fs.createReadStream(filePath).pipe(res);
+function serveStatic(req, res, reqPath){
+  const rel = reqPath === '/' ? '/index.html' : reqPath;
+  const filePath = path.join(PUBLIC_DIR, path.normalize(rel));
+  let st = null;
+  try { if (filePath.startsWith(PUBLIC_DIR + path.sep)) st = fs.statSync(filePath); } catch (e) { st = null; }
+  if (!st || !st.isFile()) return sendJSON(res, 404, { error: 'Not found' });
+  const type = MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream';
+  const etag = `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
+  const headers = { ...STATIC_HEADERS, 'Content-Type': type, 'Cache-Control': cacheFor(rel), ETag: etag, Vary: 'Accept-Encoding' };
+  if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
+  const accept = String(req.headers['accept-encoding'] || '');
+  const enc = COMPRESSIBLE.test(type) && st.size > 1024 ? (/\bbr\b/.test(accept) ? 'br' : /\bgzip\b/.test(accept) ? 'gzip' : '') : '';
+  if (enc) headers['Content-Encoding'] = enc; else headers['Content-Length'] = st.size;
+  res.writeHead(200, headers);
+  if (req.method === 'HEAD') return res.end();
+  const stream = fs.createReadStream(filePath);
+  stream.on('error', () => res.destroy());
+  if (!enc) return stream.pipe(res);
+  stream.pipe(enc === 'br' ? zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } }) : zlib.createGzip({ level: 6 })).pipe(res);
+}
+
+// What search engines and AI tools read first. They are made from SITE_URL so each copy of the app names its own address.
+const CRAWL_PAGES = [['/', 'Member portal: sign in, sign up for races and rides'], ['/club.html', 'Public season tables, results and next races'], ['/join.html', 'Join Team CRYO-GEN'], ['/live.html', 'Race-day board: what is racing next and where the teams stand']];
+function crawlFile(pathname){
+  if (pathname === '/robots.txt') return ['text/plain; charset=utf-8', ['User-agent: *', 'Allow: /', 'Disallow: /api/', '', '# AI assistants and answer engines are welcome to read the public pages.', ...['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot', 'Google-Extended', 'Applebot-Extended', 'CCBot'].flatMap(b => [`User-agent: ${b}`, 'Allow: /', 'Disallow: /api/', '']), `Sitemap: ${SITE_ORIGIN}/sitemap.xml`, ''].join('\n')];
+  if (pathname === '/sitemap.xml') return ['application/xml; charset=utf-8', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${CRAWL_PAGES.map(([p]) => `  <url><loc>${SITE_ORIGIN}${p}</loc><changefreq>${p === '/club.html' || p === '/live.html' ? 'daily' : 'weekly'}</changefreq></url>`).join('\n')}\n</urlset>\n`];
+  if (pathname === '/llms.txt') return ['text/plain; charset=utf-8', `# Team CRYO-GEN\n\n> Team CRYO-GEN is a friendly Zwift cycling club. Members race the Zwift Racing League (ZRL), weekly team time trials (TTT), a club Ladder and a DIRT series, and ride together on weekly social rides. This site is the club's member app and its public results pages.\n\n## Public pages\n\n${CRAWL_PAGES.map(([p, d]) => `- [${d.split(':')[0]}](${SITE_ORIGIN}${p}): ${d}`).join('\n')}\n\n## Notes\n\n- Rider names and personal details are only shown to signed-in members; the public pages show team totals and results.\n- New riders can ask to join through the join page; a club volunteer replies.\n`];
+  return null;
 }
 
 // ── ZRL (Zwift Racing League) ──────────────────────────────
@@ -2550,7 +2601,9 @@ const staff = require('../lib/staff')({ redis, HttpError, requireRole, text }); 
 
 // What the automation changed, with an undo (lib/autolog.js).
 const autoLog = require('../lib/autolog')({ redis, HttpError, requireRole });
+const wtrlSched = require('../lib/wtrlsched')({ redis });
 const zrl = require('../lib/zrl')({
+  wtrlSched,
   staffNameOf: req => String((sessionFromRequest(req) || {}).staffName || ''),
   autoLog, notify: (...a) => comms.notify(...a),   // comms is created further down
   redis, HttpError, text, requireRole, roleFromRequest, memberFromRequest, identify, discord, discordEscape, fetchRoster,
@@ -2595,6 +2648,7 @@ const clubResults = require('../lib/clubresults')({ redis, HttpError, requireRol
   isCaptain: async zwid => { const { round } = await zrl.load(); return !!(round && round.teams.some(t => t.captain === String(zwid))); } });
 
 // Zwift Club Ladder (lib/ladder.js): the 5v5 head-to-head ladder, roster of 15, three-rank line-ups.
+const rideOn = require('../lib/rideon')({ redis, HttpError, memberFromRequest, loadState });   // 💪 Ride On: members cheer the riders they shared a social ride with
 const ladder = require('../lib/ladder')({
   autoLog, notify: (...a) => comms.notify(...a), fetchZrResults, redis, HttpError, text, requireRole, roleFromRequest, memberFromRequest, discord, discordEscape, getRiders: async () => (await fetchRoster()).riders, siteUrl: SITE_URL,
 });
@@ -2637,10 +2691,13 @@ const assoc = require('../lib/assoc')({
   redis, HttpError, text, requireRole, memberFromRequest, discord, discordEscape, siteUrl: SITE_URL,
   // What an associate has done: social rides joined (RSVPs under their name) and team events (a TTT or ZRL sign-up).
   activityOf: async (zwid, name) => {
-    const [rsvps, last, zrlSignup] = await redis([['HGETALL', KEYS.rsvps], ['HGET', TTT_KEYS.last, zwid], ['HGET', zrl.KEYS.signups, zwid]]);
+    const [rsvps, rideRaw, last, zrlSignup] = await redis([['HGETALL', KEYS.rsvps], ['HGETALL', KEYS.rides], ['HGET', TTT_KEYS.last, zwid], ['HGET', zrl.KEYS.signups, zwid]]);
     const mine = String(name || '').toLowerCase();
-    let n = 0;
-    for (let i = 0; i < (rsvps || []).length; i += 2) { try { if (String(JSON.parse(rsvps[i + 1]).name || '').toLowerCase() === mine) n++; } catch (e) { /* skip */ } }
+    // Only rides they are actually going on count towards the checklist, not a waitlist place.
+    const rideMap = new Map();
+    for (let i = 0; i < (rideRaw || []).length; i += 2) { try { rideMap.set(rideRaw[i], JSON.parse(rideRaw[i + 1])); } catch (e) { /* skip */ } }
+    const flat = []; for (let i = 0; i < (rsvps || []).length; i += 2) flat.push([rsvps[i], rsvps[i + 1]]);
+    const n = ridecap.goingEntries(flat, rideMap).filter(e => e.name === mine).length;
     return { rsvps: n, teamEvents: (last ? 1 : 0) + (zrlSignup ? 1 : 0) };
   },
   inClub: async zwid => { try { return (await fetchRoster()).riders.some(r => String(r.riderId) === String(zwid)); } catch (e) { return false; } },
@@ -2652,7 +2709,7 @@ const assoc = require('../lib/assoc')({
 const ASSOCIATE_ALLOWED = new Set(['GET /api/results', 'GET /api/results/leaderboard', 'GET /api/me/results', 'GET /api/me', 'GET /api/me/details', 'POST /api/me/prefs', 'POST /api/me/request', 'GET /api/access/me', 'POST /api/feedback', 'GET /api/me/referral', 'GET /api/state', 'GET /api/roster', 'GET /api/proxy',
   'GET /api/ttt', 'GET /api/ttt/mine', 'GET /api/ttt/season', 'GET /api/ttt/archive', 'POST /api/ttt/signup', 'POST /api/ttt/withdraw', 'POST /api/ttt/repeat',
   'GET /api/zrl', 'GET /api/zrl/mine', 'GET /api/zrl/standings', 'GET /api/zrl/links', 'GET /api/feed', 'GET /api/streams', 'POST /api/zrl/signup', 'POST /api/zrl/withdraw', 'POST /api/zrl/availability',
-  'POST /api/signups', 'POST /api/rsvps', 'POST /api/rsvps/cancel',
+  'POST /api/signups', 'POST /api/rsvps', 'POST /api/rsvps/cancel', 'GET /api/rides/rideon', 'POST /api/rides/rideon',
   'GET /api/me/week', 'GET /api/me/tz', 'POST /api/me/tz', 'GET /api/me/calendar', 'POST /api/me/calendar', 'POST /api/me/calendar/remove', 'GET /api/me/discord', 'GET /api/me/discord/start', 'POST /api/me/discord', 'POST /api/me/discord/verify', 'POST /api/me/discord/prefs', 'POST /api/me/discord/remove', 'POST /api/me/discord/test', 'GET /api/assoc/status', 'POST /api/assoc/discord', 'POST /api/assoc/request']);
 async function handleAssoc(assocRoute, req, res){
   const body = req.method === 'POST' ? await readJSONBody(req) : {};
@@ -3041,6 +3098,7 @@ const launch = require('../lib/launch')({ redis, requireRole, discord, siteUrl: 
 const clubTheme = require('../lib/clubtheme')({ redis, HttpError, requireRole });
 const tableViews = require('../lib/tableviews')({ redis, HttpError, requireRole });
 const feed = require('../lib/feed')({ redis, HttpError, requireRole, memberFromRequest, roleFromRequest });
+const clubDigest = require('../lib/clubdigest')({ redis, clubResults, feed });   // one line of club news in the bell every Monday
 const streams = require('../lib/streams')({ redis, HttpError, memberFromRequest, roleFromRequest, teamsOf: async () => {
   const d = await zrl.load(); if (!d.round || !d.round.published) return {};   // team names only once the rosters are out
   const names = Object.fromEntries((d.round.teams || []).map(t => [t.id, t.name])); const out = {};
@@ -3370,7 +3428,7 @@ async function route(req, res){
   }
   if (pathname === '/api/selfcheck' && req.method === 'POST'){ requireRole(req, ['admin']); return sendJSON(res, 200, await selfCheck()); }
   if (pathname === '/api/outbox/flush' && req.method === 'POST'){ requireRole(req, ['admin']); await flushOutbox(); const [left] = await redis([['HLEN', OUTBOX_KEY]]); return sendJSON(res, 200, { left }); }
-  const trendRoute = clubResults.routes[`${req.method} ${pathname}`] || weekPush.routes[`${req.method} ${pathname}`] || zpTeam.routes[`${req.method} ${pathname}`] || discordRoles.routes[`${req.method} ${pathname}`] || trend.routes[`${req.method} ${pathname}`] || clubTheme.routes[`${req.method} ${pathname}`] || tableViews.routes[`${req.method} ${pathname}`] || feed.routes[`${req.method} ${pathname}`] || streams.routes[`${req.method} ${pathname}`] || avatars.routes[`${req.method} ${pathname}`] || fairplay.routes[`${req.method} ${pathname}`] || caselog.routes[`${req.method} ${pathname}`] || recap.routes[`${req.method} ${pathname}`] || badges.routes[`${req.method} ${pathname}`] || wrapped.routes[`${req.method} ${pathname}`] || cockpit.routes[`${req.method} ${pathname}`] || reach.routes[`${req.method} ${pathname}`] || zrlHelper.routes[`${req.method} ${pathname}`] || mail.routes[`${req.method} ${pathname}`] || clubstats.routes[`${req.method} ${pathname}`] || privacy.routes[`${req.method} ${pathname}`] || clientErrors.routes[`${req.method} ${pathname}`] || support.routes[`${req.method} ${pathname}`];
+  const trendRoute = clubResults.routes[`${req.method} ${pathname}`] || rideOn.routes[`${req.method} ${pathname}`] || weekPush.routes[`${req.method} ${pathname}`] || zpTeam.routes[`${req.method} ${pathname}`] || discordRoles.routes[`${req.method} ${pathname}`] || trend.routes[`${req.method} ${pathname}`] || clubTheme.routes[`${req.method} ${pathname}`] || tableViews.routes[`${req.method} ${pathname}`] || feed.routes[`${req.method} ${pathname}`] || streams.routes[`${req.method} ${pathname}`] || avatars.routes[`${req.method} ${pathname}`] || fairplay.routes[`${req.method} ${pathname}`] || caselog.routes[`${req.method} ${pathname}`] || recap.routes[`${req.method} ${pathname}`] || badges.routes[`${req.method} ${pathname}`] || wrapped.routes[`${req.method} ${pathname}`] || cockpit.routes[`${req.method} ${pathname}`] || reach.routes[`${req.method} ${pathname}`] || zrlHelper.routes[`${req.method} ${pathname}`] || mail.routes[`${req.method} ${pathname}`] || clubstats.routes[`${req.method} ${pathname}`] || privacy.routes[`${req.method} ${pathname}`] || clientErrors.routes[`${req.method} ${pathname}`] || support.routes[`${req.method} ${pathname}`];
   if (trendRoute){ const out = await trendRoute(req, req.method === 'POST' ? await readJSONBody(req) : undefined, parseRequestUrl(req).query); if (audit.watched(req.method, pathname)) await audit.record({ who: (sessionFromRequest(req) || {}).staffName, role: roleFromRequest(req), method: req.method, path: pathname }).catch(() => {}); return sendJSON(res, 200, out); }
   // Investigation files and the coach take whole rides (up to six hours of one-second data), so their uploads may be larger than other requests.
   const bigRoute = investigations.routes[`${req.method} ${pathname}`] || coach.routes[`${req.method} ${pathname}`] || aiplans.routes[`${req.method} ${pathname}`] || aiStaff.routes[`${req.method} ${pathname}`] || aiops.routes[`${req.method} ${pathname}`] || join.routes[`${req.method} ${pathname}`] || progress.routes[`${req.method} ${pathname}`] || raceWeek.routes[`${req.method} ${pathname}`] || engagement.routes[`${req.method} ${pathname}`] || liveCheck.routes[`${req.method} ${pathname}`] || stripeSupport.routes[`${req.method} ${pathname}`] || audit.routes[`${req.method} ${pathname}`] || access.routes[`${req.method} ${pathname}`] || selfService.routes[`${req.method} ${pathname}`] || authsec.routes[`${req.method} ${pathname}`] || seasonPlan.routes[`${req.method} ${pathname}`] || wpSync.routes[`${req.method} ${pathname}`] || navUse.routes[`${req.method} ${pathname}`] || welcome.routes[`${req.method} ${pathname}`] || teamChange.routes[`${req.method} ${pathname}`] || healthDigest.routes[`${req.method} ${pathname}`] || offboard.routes[`${req.method} ${pathname}`] || siteFeed.routes[`${req.method} ${pathname}`] || wpProbe.routes[`${req.method} ${pathname}`] || launch.routes[`${req.method} ${pathname}`] || costs.routes[`${req.method} ${pathname}`] || autoResults.routes[`${req.method} ${pathname}`] || feedback.routes[`${req.method} ${pathname}`] || captainPage.routes[`${req.method} ${pathname}`] || controlRoom.routes[`${req.method} ${pathname}`] || studio.routes[`${req.method} ${pathname}`];
@@ -3434,7 +3492,9 @@ async function route(req, res){
   }
 
   if (pathname.startsWith('/api/')) return sendJSON(res, 404, { error: 'Not found' });
-  serveStatic(res, pathname);
+  const crawl = crawlFile(pathname);
+  if (crawl) { res.writeHead(200, { ...STATIC_HEADERS, 'Content-Type': crawl[0], 'Cache-Control': 'public, max-age=3600' }); return res.end(req.method === 'HEAD' ? undefined : crawl[1]); }
+  serveStatic(req, res, pathname);
 }
 
 // An unexpected failure (not a refusal the app chose to make) is told to the admin channel, once an hour for the same place and message.
