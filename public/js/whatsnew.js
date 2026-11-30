@@ -5,7 +5,9 @@
   const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const KEY = 'cg:whatsnew:seen';
   const NOTES = [
-    { id: '2026-12-06', title: "What's new", all: ['Home now tells you when clubmates give you a 💪 Ride On on your social rides.'],
+    { id: '2026-12-07', title: "What's new", all: ['Home now tells you when clubmates give you a 💪 Ride On on your social rides.'],
+      staff: [] },
+    { id: '2026-12-06', title: "What's new", all: ['On the home-screen app, pull down from the top of any page to refresh it.'],
       staff: [] },
     { id: '2026-12-05', title: "What's new", all: ['If you are on no team yet, "Join a team" is now at the top of the ZRL page, and TTT and Ladder show a prompt at the top too.'],
       staff: ['DIRT scoring plan: a new "Auto-pick the strongest" button ticks the riders the app suggests.'] },
