@@ -7,11 +7,19 @@ const totp = require('../lib/totp');
 h.setEnv({ HOSTINGER_MAIL_TOKEN: 'mail-token', HOSTINGER_MAIL_MAILBOX_ID: 'mbx_1' });
 let app, world, owner;
 before(async () => { world = h.createWorld(); app = await h.startApp(world); });
-after(() => { Date.now = realNow; return app.close(); });
+after(() => { global.Date = BaseDate; return app.close(); });
 beforeEach(async () => { app.world.db = {}; world.mails = []; world.mailFail = 0; delete process.env.OWNER_2FA_OFF; owner = (await app.post('/api/login', { role: 'owner', password: 'owner-pw' })).body.token; });
 const post = (p, b, t) => app.post(p, b, { token: t });
 const secretOf = s => s.replace(/\s/g, '');
-const realNow = Date.now; let skew = 0; Date.now = () => realNow() + skew;   // each call moves the clock one step on so a code is never the same as the last one used
+// The clock the tests move, one TOTP step at a time so a code is never the same as the last one used.
+// Both Date.now() and new Date() read it: a password change is stamped with new Date() and a session
+// with Date.now(), and the two must stay in the same order or a changed password would not end the old session.
+const BaseDate = Date; let skew = 0;
+class TestDate extends BaseDate {
+  constructor(...a) { super(...(a.length ? a : [TestDate.now()])); }
+  static now() { return BaseDate.now() + skew; }
+}
+global.Date = TestDate;
 const nextCode = secret => { skew += 30000; return totp.code(secret, Date.now()); };
 
 async function enrol(token, challenge) {

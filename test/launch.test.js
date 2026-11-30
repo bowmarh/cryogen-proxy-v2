@@ -27,13 +27,13 @@ test('the launch plan works out what is done, what is next and what is waiting, 
 test('"needs fixing" collects red systems, open bugs, recent browser errors and failed jobs; the Monday post is once a week and only when there is something to say', async () => {
   const now = Date.parse('2026-11-16T09:00:00Z'), k = launchKit({ systems: [{ name: 'Email service', level: 'bad', detail: 'A send is paused' }, { name: 'Storage', level: 'ok', detail: 'fine' }, { name: 'Housekeeping', level: 'warn', detail: 'late' }], feedback: [{ status: 'open', kind: 'bug', priority: 'high', summary: 'Cannot answer availability' }, { status: 'done', kind: 'bug', priority: 'high', summary: 'old' }, { status: 'open', kind: 'request', summary: 'dark mode' }],
     errors: [{ message: 'x is undefined', count: 4, file: 'app.js', last: new Date(now - 86400000).toISOString() }, { message: 'ancient', count: 1, file: '', last: new Date(now - 40 * 86400000).toISOString() }], requests: [{ status: 'open' }], last: [{ area: 'Automatic results', text: 'The results address answered HTTP 503.', where: 'Control room → Results' }] });
-  const real = Date.now; Date.now = () => now;
+  const real = Date.now; Date.now = () => now; process.env.LAUNCH_WEEKLY_AUTO = '1';
   try {
     const list = await k.l.issues(); assert.deepEqual(list.map(i => [i.level, i.area]), [['bad', 'Email service'], ['bad', 'Bug report'], ['warn', 'Housekeeping'], ['warn', 'Browser error'], ['warn', 'Automatic results'], ['info', 'Member requests']]); assert.match(list[3].text, /x is undefined \(4×, app\.js\)/);
     assert.deepEqual(await k.l.runSchedule(Date.parse('2026-11-17T09:00:00Z')), [], 'only on Monday'); assert.deepEqual(await k.l.runSchedule(Date.parse('2026-11-16T05:00:00Z')), [], 'not before 8'); await k.l.runSchedule(now); assert.equal(k.posts.length, 1); assert.match(k.posts[0], /Weekly: what needs fixing\*\* \(5\)[\s\S]*Email service: A send is paused[\s\S]*Next launch step: Set the owner password/);
     await k.l.runSchedule(now + 3600000); assert.equal(k.posts.length, 1, 'once a week');
     const quiet = launchKit(); await quiet.l.runSchedule(Date.parse('2026-11-23T09:00:00Z')); assert.equal(quiet.posts.length, 0, 'nothing to say, nothing posted');
-  } finally { Date.now = real; }
+  } finally { Date.now = real; delete process.env.LAUNCH_WEEKLY_AUTO; }
 });
 
 test('the plugin probe lists routes with methods and arguments and the member field names and types (never values), keeps the answer, and says when something is not available', async () => {

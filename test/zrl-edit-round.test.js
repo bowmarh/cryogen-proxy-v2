@@ -32,11 +32,11 @@ test('staff only, and the dates must be real', async () => {
 });
 
 test('new name and dates; sign-ups, teams and placements stay; nothing is announced', async () => {
-  const r = await edit({ name: 'Round 2: Team Tempo', start: '2026-11-17', closes: '2026-11-12', weeks: 6 });
+  const r = await edit({ name: 'Round 2: Team Tempo', start: h.ymd(17), closes: h.ymd(12), weeks: 6 });
   assert.equal(r.status, 200);
   const v = await view();
-  assert.deepEqual([v.round.name, v.round.start, v.round.id], ['Round 2: Team Tempo', '2026-11-17', '2026-11-17']);
-  assert.ok(v.round.closesAt.startsWith('2026-11-12T'), v.round.closesAt);
+  assert.deepEqual([v.round.name, v.round.start, v.round.id], ['Round 2: Team Tempo', h.ymd(17), h.ymd(17)]);
+  assert.ok(v.round.closesAt.startsWith(h.ymd(12) + 'T'), v.round.closesAt);
   assert.equal(v.round.open, true);
   assert.equal(v.signups.length, 1);
   assert.equal(v.round.teams.length, 1);
@@ -54,6 +54,6 @@ test('clearing the close date, and starting dates that clash with an archived ro
 
 test('new dates start the reminder and close clean', async () => {
   app.world.db['cg:zrl:sent'] = { '2026-10-27:reminder': 'x', '2026-10-27:close': 'x', '2026-10-27:published': 'x' };
-  await edit({ name: 'Round 2', start: '2026-11-17', closes: '2026-11-12' });
+  await edit({ name: 'Round 2', start: h.ymd(17), closes: h.ymd(12) });
   assert.deepEqual(Object.keys(app.world.db['cg:zrl:sent']), ['2026-10-27:published']);
 });
