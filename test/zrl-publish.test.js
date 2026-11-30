@@ -14,7 +14,7 @@ before(async () => {
 after(() => app.close());
 beforeEach(async () => {
   app.world.db = {}; app.world.discord.length = 0;
-  await app.post('/api/zrl/round', { name: 'Round 2 · Team Tempo', start: '2026-11-17', closes: h.ymd(10) }, { token: admin });
+  await app.post('/api/zrl/round', { name: 'Round 2 · Team Tempo', start: h.ymd(21), closes: h.ymd(10) }, { token: admin });
   await app.post('/api/zrl/teams', { teams: [
     { name: 'CRYO-GEN Alpha @everyone', region: 'eu', captain: '1002' }, { name: 'CRYO-GEN Beta', region: 'ap' },
   ] }, { token: admin });

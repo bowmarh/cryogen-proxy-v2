@@ -11,8 +11,8 @@ const mem = () => { const db = {}; return { db, redis: async cmds => cmds.map(c 
 const DAY = 86400000, iso = ms => new Date(ms).toISOString().slice(0, 10);
 
 test('race week: ask 6-5 days out, remind 4-3 days out, propose 2-1 days out; each step once per team, only when on; the captain approves with a tap and only the captain can', async () => {
-  const { db, redis } = mem(), asked = [], mails = [], dms = [], applied = [], posts = [], race = Date.parse('2026-11-10T00:00:00Z');
-  const round = { name: 'R2', start: '2026-11-10', weeks: 2, racing: 2, teams: [{ id: 't1', name: 'Alpha', captain: '1', captainName: 'Ann Lee' }] }, lineup = {};
+  const { db, redis } = mem(), asked = [], mails = [], dms = [], applied = [], posts = [], race = Date.parse(h.ymd(10) + 'T00:00:00Z');
+  const round = { name: 'R2', start: h.ymd(10), weeks: 2, racing: 2, teams: [{ id: 't1', name: 'Alpha', captain: '1', captainName: 'Ann Lee' }] }, lineup = {};
   const zrl = { load: async () => ({ round, signups: [], assign: {} }), loadWeekly: async () => ({ avail: {}, lineup }) };
   const aiops = { discordAsk: async b => { asked.push(b.step); return { unreachableZwids: ['3'] }; }, lineupSuggest: async () => ({ picks: [{ zwid: '2', name: 'Bo Dunn', why: 'Said yes' }, { zwid: '3', name: 'Cy Ray', why: 'Maybe' }], short: 0 }) };
   const rw = createRaceWeek({ redis, HttpError, requireRole: () => {}, zrl, aiops, mail: { autoSend: async b => { mails.push(b); return { sent: true }; } }, notify: async (z, t, o) => { dms.push([z, t, o]); return z !== '9'; }, lineupButtons: (w, t) => `buttons:${w}:${t}`, applyLineup: async (...a) => applied.push(a), discord: async (c, b) => { posts.push(b.content); return true; }, siteUrl: 'https://club.test' });

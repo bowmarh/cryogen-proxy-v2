@@ -24,7 +24,7 @@ function kit({ ai = null, segments = {}, onboarding = null, lifecycle = null, co
     lifecycle, onboarding, discord: async (ch, b) => { posts.push([ch, b.content]); return true; }, secret: () => 'test-secret', siteUrl: 'https://club.test' });
   return { m, db, sent, posts, state };
 }
-const admin = {}, NOW = Date.parse('2026-11-04T10:00:00Z');
+const admin = {}, NOW = Date.now();   // the clock the tests run on (pinned, or real): a fixed Wednesday would go stale on any other day
 const run = async (m, route, body, query) => m.routes[route](admin, body, query);
 const enable = (k, extra = {}) => run(k.m, 'POST /api/mail/settings', { enabled: true, perHour: 3, perDay: 100, ...extra });
 async function approved(k, { subject = 'Hello', body = 'Hi {first},\n\nSee [the app](https://club.test).', category = 'news', audience = { type: 'all' } } = {}) {
@@ -88,7 +88,7 @@ test('sending is spread over the hours to stay inside the mailbox limit, persona
 
 test('a full day limit stops sending until the next day; scheduled emails wait for their time', async () => {
   const k = kit(); await enable(k, { perHour: 50, perDay: 4 }); await approved(k);
-  await k.m.runSchedule(NOW); await k.m.runSchedule(NOW + 3600000); assert.equal(k.sent.length, 4, 'four a day, however many hours pass');
+  await k.m.runSchedule(NOW - 3600000); await k.m.runSchedule(NOW); assert.equal(k.sent.length, 4, 'four a day, however many hours pass');   // the first call is an hour earlier so both stay in the same day: a late-night clock would cross midnight and the daily limit would reset
   await k.m.runSchedule(NOW + 86400000 + 3600000); assert.equal(k.sent.length, 7, 'the next day carries on');
   const s = kit(); await enable(s); const { campaign } = await run(s.m, 'POST /api/mail/save', { subject: 'Later', body: 'Hi {first}', category: 'news', audience: { type: 'all' } }); await run(s.m, 'POST /api/mail/check', { id: campaign.id });
   const at = new Date(NOW + 5 * 3600000).toISOString(); assert.equal((await run(s.m, 'POST /api/mail/approve', { id: campaign.id, sendAt: at })).campaign.status, 'scheduled');

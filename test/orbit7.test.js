@@ -7,8 +7,8 @@ const createAutoResults = require('../lib/autoresults'), createFeedback = requir
 h.setEnv();
 const HttpError = class extends Error { constructor(s, m) { super(m); this.status = s; } };
 const mem = () => { const db = {}; return { db, redis: async cmds => cmds.map(c => h.redisRun(db, c)) }; };
-const DAY = 86400000, race = Date.parse('2026-11-10T00:00:00Z');
-const ROUND = { name: 'R2', start: '2026-11-10', weeks: 2, racing: 2, teams: [{ id: 't1', name: 'Alpha', captain: '1' }, { id: 't2', name: 'Bravo', captain: '2' }] };
+const DAY = 86400000, race = Date.parse(h.ymd(10) + 'T00:00:00Z');
+const ROUND = { name: 'R2', start: h.ymd(10), weeks: 2, racing: 2, teams: [{ id: 't1', name: 'Alpha', captain: '1' }, { id: 't2', name: 'Bravo', captain: '2' }] };
 const SIGN = [['1', 'Ann Lee'], ['2', 'Bo Dunn'], ['3', 'Cy Ray']].map(([zwid, name]) => ({ key: 'k' + zwid, zwid, name, in: true }));
 const zrlStub = (extra = {}) => ({ load: async () => ({ round: ROUND, signups: SIGN, assign: { k1: ['t1'], k2: ['t1'], k3: ['t2'] } }), loadWeekly: async () => ({ avail: { '0:1': 'yes' }, lineup: { '0:t1': ['1'] } }), loadResults: async () => ({}), availOf: (w, wk, z) => (z === '1' ? 'yes' : ''), standingsOf: () => ({ groups: [{ name: 'Div 1', teams: [{ id: 't1', rank: 1, total: 54 }, { id: 't2', rank: 2, total: 40 }] }] }), ...extra });
 

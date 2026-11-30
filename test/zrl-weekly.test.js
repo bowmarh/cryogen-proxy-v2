@@ -17,7 +17,7 @@ const ZW = ['1002', '4378027', '2436518'];
 let cap, ann, bob, outsider;
 beforeEach(async () => {
   app.world.db = {}; app.world.discord.length = 0;
-  await app.post('/api/zrl/round', { name: 'Round 2', start: '2026-11-17', closes: h.ymd(10), weeks: 3 }, { token: admin });
+  await app.post('/api/zrl/round', { name: 'Round 2', start: h.ymd(21), closes: h.ymd(10), weeks: 3 }, { token: admin });
   await app.post('/api/zrl/teams', { teams: [{ name: 'CRYO-GEN Alpha', region: 'eu', league: 'Mint' }, { name: 'CRYO-GEN Beta', region: 'eu', league: 'Pink' }] }, { token: admin });
   for (const [n, z] of [['Rider 2', '1002'], ['Ann Able', '4378027'], ['Bob Baker', '2436518']]) await app.post('/api/zrl/signup', { name: n, zwid: z, regions: ['eu'], cat: 'C' });
   await app.post('/api/zrl/assign', { key: '1002', team: 'cryo-gen-alpha' }, { token: admin });
@@ -40,7 +40,7 @@ test('a rider answers for themselves; others cannot answer for them, but the cap
   assert.equal((await avail({ week: 1, status: 'maybe', zwid: '4378027' }, cap)).status, 200, 'their captain');
   assert.equal((await avail({ week: 2, status: 'no', zwid: '4378027' }, admin)).status, 200, 'staff');
   const m = await mine(ann);
-  assert.deepEqual(m.weeks.map(w => [w.date, w.mine]), [['2026-11-17', 'yes'], ['2026-11-24', 'maybe'], ['2026-12-01', 'no']]);
+  assert.deepEqual(m.weeks.map(w => [w.date, w.mine]), [[h.ymd(21), 'yes'], [h.ymd(28), 'maybe'], [h.ymd(35), 'no']]);
   assert.equal((await avail({ week: 0, status: '' }, ann)).status, 200);
   assert.equal((await mine(ann)).weeks[0].mine, '', 'cleared');
 });
@@ -82,7 +82,7 @@ test('starting the next round archives the weekly answers and starts clean', asy
   const state = (await app.get('/api/zrl', { token: admin })).body;
   assert.equal(state.round.name, 'Round 3');
   assert.deepEqual(app.world.db['cg:zrl:weekly'] || {}, {}, 'cleared for the new round');
-  const archived = JSON.parse(app.world.db['cg:zrl:archive']['2026-11-17']);
+  const archived = JSON.parse(app.world.db['cg:zrl:archive'][h.ymd(21)]);
   assert.equal(archived.weekly.avail['0:4378027'], 'yes');
 });
 

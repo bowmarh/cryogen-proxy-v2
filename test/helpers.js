@@ -23,6 +23,7 @@ const BASE_ENV = {
   LOGIN_MAX_FAILS: '1000',
   REACH_SUMMARY_AUTO: '0',   // the monthly reach line goes to the admin channel, which would change post counts in tests; its own test turns it on
   WEEKLY_REPORT_AUTO: '0',   // the automatic Monday report posts to Discord, which would change counts in tests that run on a Monday; its own test turns it on
+  LAUNCH_WEEKLY_AUTO: '0',   // the Monday fix list posts to Discord, which would change counts in tests that run on a Monday; its own test turns it on
   REDIS_CACHE_MS: '0',   // tests change the fake database directly, so the read cache is off; it has its own test
 };
 
