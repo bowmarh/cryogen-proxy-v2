@@ -478,7 +478,7 @@ const TTT_CLOSE_DAYS_BEFORE = 2;   // the TTT is on a Thursday: sign-ups close o
 const TTT_CLOSE_HOUR = 19;         // 7pm
 const TTT_NEXT_WEEK_HOUR = 9;      // 9am the day after the race
 const DAY_MS = 24 * 60 * 60 * 1000;
-const SITE_URL = process.env.SITE_URL || 'https://club.cryo-gen.team';
+const SITE_URL = process.env.SITE_URL || 'https://club.cryogen.team';
 const SITE_ORIGIN = new URL(SITE_URL).origin;
 
 function addDays(ymd, n){
@@ -3410,7 +3410,7 @@ async function route(req, res){
     requireRole(req, ['admin']);
     const appId = process.env.DISCORD_CLIENT_ID, token = process.env.DISCORD_BOT_TOKEN;
     if (!appId || !token) throw new HttpError(409, 'Set DISCORD_CLIENT_ID and DISCORD_BOT_TOKEN first.');
-    const r = await fetch(`https://discord.com/api/v10/applications/${encodeURIComponent(appId)}/commands`, { method: 'PUT', headers: { Authorization: `Bot ${token}`, 'Content-Type': 'application/json', 'User-Agent': 'cryogen-club (club.cryo-gen.team, 1.0)' }, body: JSON.stringify(discordInteractions.COMMANDS), signal: AbortSignal.timeout(8000) }).catch(() => null);
+    const r = await fetch(`https://discord.com/api/v10/applications/${encodeURIComponent(appId)}/commands`, { method: 'PUT', headers: { Authorization: `Bot ${token}`, 'Content-Type': 'application/json', 'User-Agent': 'cryogen-club (club.cryogen.team, 1.0)' }, body: JSON.stringify(discordInteractions.COMMANDS), signal: AbortSignal.timeout(8000) }).catch(() => null);
     if (!r) throw new HttpError(502, 'Discord could not be reached.');
     if (!r.ok) throw new HttpError(502, `Discord refused the commands (${r.status}). Check the client ID and the bot token.`);
     return sendJSON(res, 200, { registered: discordInteractions.COMMANDS.length });

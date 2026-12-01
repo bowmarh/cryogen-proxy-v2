@@ -22,7 +22,7 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           # Which copy of the app runs the jobs. Set the CRON_SITE_URL repository variable (Settings → Secrets and variables → Actions →
           # Variables) to move them, e.g. to https://club.cryogen.team on Hostinger. Only ONE copy may run them: both share the database.
-          SITE: ${{ vars.CRON_SITE_URL || 'https://club.cryo-gen.team' }}
+          SITE: ${{ vars.CRON_SITE_URL || 'https://club.cryogen.team' }}
         run: |
           if [ -z "$CRON_SECRET" ]; then
             echo "::error::The CRON_SECRET repository secret is not set, so no scheduled job can run."

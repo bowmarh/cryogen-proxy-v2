@@ -1,6 +1,6 @@
 # cryogen-proxy-v2
 
-Members dashboard for the CRYO-GEN Zwift cycling club (Zwift club 2740), live at **https://club.cryo-gen.team**. It shows the team roster, racing stats, race-series sign-ups, the weekly TTT (sign-up, team builder, published line-ups and history) and social rides, with separate views for admins, moderators and members.
+Members dashboard for the CRYO-GEN Zwift cycling club (Zwift club 2740), live at **https://club.cryogen.team**. It shows the team roster, racing stats, race-series sign-ups, the weekly TTT (sign-up, team builder, published line-ups and history) and social rides, with separate views for admins, moderators and members.
 
 ## What's in the repo
 
@@ -47,7 +47,7 @@ When you change behaviour, change or add a test with it. A test file runs in its
 | `SHEET_ID` *(optional)* | Google Sheet to read rides and TTT data from. Defaults to the club sheet. |
 | `SHEET_TAB_RIDES`, `SHEET_TAB_TTT` *(optional)* | Tab names. Default `Social Rides` and `TEAM LIST`. |
 | `SHEET_TIMEOUT_MS` *(optional)* | How long to wait for Google before answering "did not answer in time" (504). Default 6000. |
-| `SITE_URL` *(optional)* | Public portal URL, used for links and as the only allowed browser origin for API mutations. Defaults to `https://club.cryo-gen.team`. |
+| `SITE_URL` *(optional)* | Public portal URL, used for links and as the only allowed browser origin for API mutations. Defaults to `https://club.cryogen.team`. |
 | `STAGING` *(optional)* | Set to `1` on a practice copy only: shows a STAGING banner, tags Discord posts `[STAGING]`, and enables the "Fill with test data" button. Use a separate database. |
 | `REDIS_DAILY_LIMIT` *(optional)* | Storage commands per day at which Health starts warning (at 80%). Defaults to 16000; set it to your Upstash plan's daily allowance. |
 | `AI_MODEL`, `COACH_MODEL` *(optional)* | The model used by the weekly plan, race briefings, staff helpers and the coach. Defaults to the assistant's model. |
@@ -59,7 +59,7 @@ When you change behaviour, change or add a test with it. A test file runs in its
 | `DISCORD_WEBHOOK_DRS` *(optional)* | Discord webhook for the DIRT Racing Series channel: stage posts with the private link and the squad, and the reminders. Falls back to `DISCORD_WEBHOOK_PUBLIC`. `DISCORD_WEBHOOK_DRS_ADMIN` is for staff alerts (vELO near the cap, finalise-the-squad reminders; falls back to `DISCORD_WEBHOOK_ADMIN`). |
 | `DISCORD_WEBHOOK_COMMS` *(optional)* | Discord webhook for staff messages from the **💬 Comms** tab (a message to everyone, or an @mention of chosen members when there is no bot). Falls back to `DISCORD_WEBHOOK_PUBLIC`. |
 | `DISCORD_BOT_TOKEN` *(optional)* | A Discord bot token, so Comms can send **private direct messages** to chosen members instead of mentioning them in the channel. The bot must share a server with the members, and a member needs their Discord user ID saved in Comms. Without it, members are @mentioned in the club channel. |
-| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` *(optional)* | The Discord application's OAuth2 client ID and secret (same application as the bot, Developer Portal → OAuth2), so riders can **Connect with Discord** from My Profile instead of copying an ID. In OAuth2 → Redirects add `<SITE_URL>/api/discord/callback` (for example `https://club.cryo-gen.team/api/discord/callback`). The scope used is `identify` only. |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` *(optional)* | The Discord application's OAuth2 client ID and secret (same application as the bot, Developer Portal → OAuth2), so riders can **Connect with Discord** from My Profile instead of copying an ID. In OAuth2 → Redirects add `<SITE_URL>/api/discord/callback` (for example `https://club.cryogen.team/api/discord/callback`). The scope used is `identify` only. |
 | `DISCORD_GUILD_ID` *(optional)* | Your Discord server's ID (right-click the server, Copy Server ID). With the bot, it lets Comms → Import Discord IDs fetch the member list; the bot also needs **Server Members Intent** turned on (Developer Portal → Bot → Privileged Gateway Intents). A CSV upload needs neither. |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` *(optional)* | The JSON key of a Google service account (the whole file on one line; or `GOOGLE_SERVICE_ACCOUNT_JSON_B64`, the same base64-encoded). It lets the app publish its TTT and ZRL teams to a mirror tab on the club's sheets. Setup: in Google Cloud create a project, enable the **Google Sheets API**, create a service account and a JSON key, then share each sheet with the account's `client_email` as an **Editor**. Admin → Google Sheet sync shows its status. Reading the sheets into the app needs none of this (the sheets are "Anyone with the link can view"). |
 | `ZRL_SHEET_ID` *(optional)* | The ZRL tracker sheet to sync. Defaults to the club's ZRL tracker. It can also be changed in Admin → Google Sheet sync. |
