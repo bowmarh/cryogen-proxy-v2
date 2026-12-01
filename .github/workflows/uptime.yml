@@ -17,10 +17,12 @@ jobs:
       # Step 1: Ping the API endpoint (up to 3 attempts)
       - name: Is the dashboard up?
         id: health_check
+        env:
+          SITE: ${{ vars.CRON_SITE_URL || 'https://club.cryo-gen.team' }}
         run: |
           for i in 1 2 3; do
-            echo "Attempt $i: Checking https://club.cryo-gen.team/api/ping..."
-            if curl -fsS --max-time 20 https://club.cryo-gen.team/api/ping | grep -q '"ok":true'; then
+            echo "Attempt $i: Checking $SITE/api/ping..."
+            if curl -fsS --max-time 20 "$SITE/api/ping" | grep -q '"ok":true'; then
               echo "✅ Dashboard is up and database is responding."
               exit 0
             fi
