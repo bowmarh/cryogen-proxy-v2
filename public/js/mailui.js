@@ -145,7 +145,7 @@
       let g = ((st && st.groups) || []).find(x => x.name === 'Not linked to Discord');
       if (!g) { g = (await api('/api/mail/group', { name: 'Not linked to Discord', segments: ['nodiscord'], zwids: [] })).group; st.groups = [...(st.groups || []), g]; }
       cur = { status: 'draft', category: 'news', audience: { type: 'group', group: g.id }, subject: 'Link your Discord to the club app (30 seconds)',
-        body: "Hi {first},\n\nThe club sends race reminders, line-ups and results by Discord, but we can only message you once your Discord is linked to the club app.\n\nIt takes about 30 seconds:\n1. Open https://club.cryo-gen.team and sign in.\n2. Find the Discord box on your Home or My Profile page and tap Connect with Discord.\n3. Approve it in Discord. That is all.\n\nThanks,\nTeam CRYO-GEN" };
+        body: "Hi {first},\n\nThe club sends race reminders, line-ups and results by Discord, but we can only message you once your Discord is linked to the club app.\n\nIt takes about 30 seconds:\n1. Open https://club.cryogen.team and sign in.\n2. Find the Discord box on your Home or My Profile page and tap Connect with Discord.\n3. Approve it in Discord. That is all.\n\nThanks,\nTeam CRYO-GEN" };
       check = null; aud = null; view = 'write'; say('Draft ready: read it, check it, then approve it. It goes to everyone who is not linked yet.'); render();
     } catch (e) { alert('Could not set that up: ' + e.message + ' (only an administrator can create the group).'); }
   };

@@ -15,7 +15,7 @@ The health panel intentionally does not send test messages. It also must not rev
 
 The GitHub Actions schedule and the daily Vercel Cron are fallbacks; GitHub may delay scheduled jobs in quiet repositories. For dependable frequent runs, configure an Upstash QStash schedule:
 
-- **Destination:** `https://club.cryo-gen.team/api/cron/tick`
+- **Destination:** `https://club.cryogen.team/api/cron/tick`
 - **Schedule:** `*/15 * * * *`
 - **HTTP method:** `POST` (the endpoint accepts both GET and POST)
 - **Forwarded destination header:** `Authorization`, with `Bearer` followed by the existing production `CRON_SECRET` value.
@@ -28,4 +28,4 @@ After enabling the schedule, confirm the admin health panel's **Scheduled runs**
 
 Production should keep `REQUIRE_MEMBER_LOGIN=1` explicitly configured for visibility. The server also enforces member sign-in automatically whenever `VERCEL_ENV=production`, so a missing flag does not reopen guest sign-ups, withdrawals, or RSVPs. Member-facing access control and staff roles must also be enforced by server routes, not only hidden or disabled in the browser.
 
-`SITE_URL` must match the public portal's origin (default `https://club.cryo-gen.team`). Browser API mutations from other origins are refused; external calendar clients can still fetch a member's private `.ics` link.
+`SITE_URL` must match the public portal's origin (default `https://club.cryogen.team`). Browser API mutations from other origins are refused; external calendar clients can still fetch a member's private `.ics` link.

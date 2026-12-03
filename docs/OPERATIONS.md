@@ -9,7 +9,7 @@ A Vercel **preview** deployment never sends real email or posts to the club's Di
 ## Supporter payments (Stripe)
 Off until these are set in Vercel (Production): `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID` (a recurring monthly price), `STRIPE_WEBHOOK_SECRET`.
 1. In Stripe create a recurring monthly Product and copy its Price ID (`price_…`).
-2. Developers → Webhooks → add an endpoint `https://club.cryo-gen.team/api/stripe/webhook` for the events `checkout.session.completed`, `customer.subscription.deleted` and `invoice.payment_failed`; copy its signing secret (`whsec_…`).
+2. Developers → Webhooks → add an endpoint `https://club.cryogen.team/api/stripe/webhook` for the events `checkout.session.completed`, `customer.subscription.deleted` and `invoice.payment_failed`; copy its signing secret (`whsec_…`).
 3. Redeploy. Members then see **Become a supporter** in the AI coach; paying adds them to the supporter list, cancelling removes them, and the admin channel is told of each. Card details never touch this app. The old manual payment link still works when Stripe is not set.
 
 ## Audit trail
@@ -90,7 +90,7 @@ add_action('save_post_members', function ($post_id) {
     if (wp_is_post_revision($post_id) || (defined('DOING_AUTOSAVE') && DOING_AUTOSAVE)) return;
     $secret = 'PASTE_YOUR_WP_SYNC_SECRET_HERE';
     $body = wp_json_encode(['event' => 'saved', 'ts' => time()]);
-    wp_remote_post('https://club.cryo-gen.team/api/wp/members-changed', [
+    wp_remote_post('https://club.cryogen.team/api/wp/members-changed', [
         'timeout' => 5, 'blocking' => false,
         'headers' => ['Content-Type' => 'application/json', 'X-Cryogen-Signature' => hash_hmac('sha256', $body, $secret)],
         'body' => $body,

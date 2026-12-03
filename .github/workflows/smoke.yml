@@ -17,7 +17,7 @@ jobs:
       - name: Check the live app
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          SITE: ${{ vars.CRON_SITE_URL || 'https://club.cryo-gen.team' }}
+          SITE: ${{ vars.CRON_SITE_URL || 'https://club.cryogen.team' }}
         run: |
           if [ -z "$CRON_SECRET" ]; then echo "::error::The CRON_SECRET repository secret is not set."; exit 1; fi
           sleep 20   # let the new deployment take over the domain

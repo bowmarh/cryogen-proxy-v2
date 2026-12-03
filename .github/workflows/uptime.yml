@@ -18,7 +18,7 @@ jobs:
       - name: Is the dashboard up?
         id: health_check
         env:
-          SITE: ${{ vars.CRON_SITE_URL || 'https://club.cryo-gen.team' }}
+          SITE: ${{ vars.CRON_SITE_URL || 'https://club.cryogen.team' }}
         run: |
           for i in 1 2 3; do
             echo "Attempt $i: Checking $SITE/api/ping..."
@@ -38,7 +38,7 @@ jobs:
         uses: google-github-actions/run-gemini-cli@v0.1.22
         with:
           gemini_model: "gemini-2.5-flash"
-          prompt: "The endpoint https://club.cryo-gen.team/api/ping failed 3 consecutive health checks. Provide a brief checklist of common causes (DNS, Vercel deployment, Supabase database connection pool) to assist with recovery."
+          prompt: "The endpoint https://club.cryogen.team/api/ping failed 3 consecutive health checks. Provide a brief checklist of common causes (DNS, Vercel deployment, Supabase database connection pool) to assist with recovery."
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
 

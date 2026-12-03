@@ -301,7 +301,7 @@ async function installOpen(){
   if(typeof toggleMoreMenu==='function') toggleMoreMenu(false);
   if(installEvent){ installEvent.prompt(); try{ await installEvent.userChoice; }catch(e){ /* closed */ } installEvent=null; installBtnRefresh(); return; }
   const ua=navigator.userAgent, ios=/iphone|ipad|ipod/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1), inApp=/FBAN|FBAV|Instagram|Line\/|Discord|Twitter|Snapchat|TikTok|; wv\)/i.test(ua), chromeIos=/CriOS/.test(ua);
-  const steps=inApp?'This browser is built into another app, so it cannot add apps to your home screen. Open <b>club.cryo-gen.team</b> in <b>Safari</b> (iPhone or iPad) or <b>Chrome</b> (Android) first, then choose Install app again.'
+  const steps=inApp?'This browser is built into another app, so it cannot add apps to your home screen. Open <b>club.cryogen.team</b> in <b>Safari</b> (iPhone or iPad) or <b>Chrome</b> (Android) first, then choose Install app again.'
     :ios?`<ol style="margin:0 0 0 18px;padding:0;line-height:1.7"><li>Tap the <b>Share</b> button (${chromeIos?'top right of Chrome':'in the bar at the bottom of Safari'}).</li><li>Scroll down and choose <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>.</li></ol>`
     :'Open your browser menu (the ⋮ or ☰ button) and choose <b>Install app</b> or <b>Add to Home screen</b>.';
   const old=document.getElementById('install-help'); if(old) old.remove();

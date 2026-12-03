@@ -63,7 +63,7 @@ test('unknown API routes 404, preflight is answered, and the page is served', as
   assert.equal((await app.get('/api/nope')).status, 404);
   const pre = await fetch(`${app.base}/api/login`, { method: 'OPTIONS' });
   assert.equal(pre.status, 204);
-  assert.equal(pre.headers.get('access-control-allow-origin'), 'https://club.cryo-gen.team');
+  assert.equal(pre.headers.get('access-control-allow-origin'), 'https://club.cryogen.team');
   const page = await app.get('/');
   assert.equal(page.status, 200);
   assert.match(String(page.body), /Team CRYO-GEN/);
@@ -73,7 +73,7 @@ test('API requests from other origins are refused while the configured site orig
   const rejected = await app.post('/api/rsvps', { rideId: 'ride-1' }, { headers: { Origin: 'https://attacker.example' } });
   assert.equal(rejected.status, 403);
   assert.match(rejected.body.error, /origin are not allowed/i);
-  const accepted = await app.post('/api/rsvps', { rideId: 'ride-1', name: 'Rider One' }, { headers: { Origin: 'https://club.cryo-gen.team' } });
+  const accepted = await app.post('/api/rsvps', { rideId: 'ride-1', name: 'Rider One' }, { headers: { Origin: 'https://club.cryogen.team' } });
   assert.equal(accepted.status, 200);
 });
 

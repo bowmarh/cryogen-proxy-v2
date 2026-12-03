@@ -17,7 +17,7 @@ jobs:
       - name: Fetch, compress and encrypt the snapshot
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          SITE: ${{ vars.CRON_SITE_URL || 'https://club.cryo-gen.team' }}
+          SITE: ${{ vars.CRON_SITE_URL || 'https://club.cryogen.team' }}
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           if [ -z "$CRON_SECRET" ]; then echo "::error::The CRON_SECRET repository secret is not set."; exit 1; fi
