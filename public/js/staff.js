@@ -169,7 +169,7 @@ function renderSync(){
   else{
     const g=d.google, admin=d.canChange;
     const google=g.configured?`<div style="font-size:12px;color:#10B981;margin-bottom:8px">✅ Google service account: <b>${esc(g.email)}</b>. Share each sheet with this address as an <b>Editor</b>.</div>`
-      :`<div style="font-size:12px;color:#FBBF24;margin-bottom:8px">Publishing to the sheets needs a Google service account${g.error?' ('+esc(g.error)+')':''}. In Google Cloud create one, enable the Google Sheets API, make a JSON key, and add it in Vercel as GOOGLE_SERVICE_ACCOUNT_JSON. Reading the sheets into the app works without it.</div>`;
+      :`<div style="font-size:12px;color:#FBBF24;margin-bottom:8px">Publishing to the sheets needs a Google service account${g.error?' ('+esc(g.error)+')':''}. In Google Cloud create one, enable the Google Sheets API, make a JSON key, and add it in hPanel (Node.js → Environment variables) as GOOGLE_SERVICE_ACCOUNT_JSON. Reading the sheets into the app works without it.</div>`;
     const row=(id,s)=>{
       const st=s.state||{}, pu=st.push, pl=st.pull;
       const line=(label,x,ok)=>x?`<div style="font-size:11px;color:${x.ok?'#9ca3af':'#f87171'}">${label}: ${x.ok?esc(ok(x)):'failed, '+esc(x.error)} · ${esc(when(x.at))}</div>`:`<div style="font-size:11px;color:#8b95a5">${label}: not run yet</div>`;
