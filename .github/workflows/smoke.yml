@@ -17,11 +17,12 @@ jobs:
       - name: Check the live app
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SITE: ${{ vars.CRON_SITE_URL || 'https://club.cryogen.team' }}
         run: |
           if [ -z "$CRON_SECRET" ]; then echo "::error::The CRON_SECRET repository secret is not set."; exit 1; fi
           sleep 20   # let the new deployment take over the domain
           for i in 1 2 3; do
-            code=$(curl -sS --max-time 60 -o resp.json -w '%{http_code}' -X POST -H "Authorization: Bearer $CRON_SECRET" "https://club.cryogen.team/api/smoke") || code=000
+            code=$(curl -sS --max-time 60 -o resp.json -w '%{http_code}' -X POST -H "Authorization: Bearer $CRON_SECRET" "$SITE/api/smoke") || code=000
             echo "Attempt $i: HTTP $code"; cat resp.json 2>/dev/null; echo
             [ "$code" = "200" ] && exit 0
             sleep 20

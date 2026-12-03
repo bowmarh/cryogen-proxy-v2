@@ -64,6 +64,19 @@ test('without a bot, members are mentioned in the club channel and only they can
   assert.equal(world.dms.length, 0);
 });
 
+test('with a bot, direct messages go out in a limited batch; the rest are reported to send again later', async () => {
+  process.env.DISCORD_BOT_TOKEN = 'bot-secret';
+  const zwids = Array.from({ length: 12 }, (_, i) => String(3000 + i));
+  for (const [i, z] of zwids.entries()) await post('link', { zwid: z, discordId: `${300000000000000000 + i}` });
+  const r = await post('send', { audience: 'members', zwids, message: 'Can you race?' });
+  assert.equal(r.status, 200);
+  assert.equal(world.dms.length, 10);
+  assert.equal(r.body.results.filter(x => x.ok).length, 10);
+  const held = r.body.results.filter(x => !x.ok);
+  assert.equal(held.length, 2);
+  assert.match(held[0].error, /over the limit of 10/);
+});
+
 test('with a bot, each member gets a direct message; closed DMs are reported per member', async () => {
   process.env.DISCORD_BOT_TOKEN = 'bot-secret';
   await post('link', { zwid: '1002', discordId: D1 });
