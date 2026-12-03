@@ -84,6 +84,14 @@ test('a named form tab is used, and a workbook with no form tab is explained', a
   assert.match(r.body.error, /Please select your name/);
 });
 
+test('the form tab is found when Google renumbers it (Form responses 9), without any setting', async () => {
+  delete process.env.SHEET_TAB_TTT_FORM;
+  world.sheet = { first: 'TEAM LIST', html: false, tabs: { 'TEAM LIST': teamListGrid(), 'Form responses 9': { cols: FORM_COLS, rows: FORM_ROWS } } };
+  assert.equal((await imp({})).status, 200);
+  world.sheet.tabs['Form responses 10'] = { cols: FORM_COLS, rows: FORM_ROWS }; delete world.sheet.tabs['Form responses 9'];
+  assert.equal((await imp({})).status, 200, 'the next week it is Form responses 10');
+});
+
 test('the TEAM LIST board is read wherever the blocks are: columns, labels and who the app already agrees on', async () => {
   await imp({ apply: true });
   const teams = (await view()).week.teams, hawks = teams.find(t => t.name === 'Hawks').id;

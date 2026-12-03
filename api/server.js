@@ -1201,15 +1201,35 @@ function tttFormColumns(headers){
   return col;
 }
 const tttFormUsable = col => !!col.name && !!(col.zwid || col.avail);
+// Google Forms names its response tab "Form responses N" and N goes up each time the form is re-linked (once a week here), so the tab is found, not fixed:
+// SHEET_TAB_TTT_FORM if set, the tab that worked last time, then the highest-numbered "Form responses N" tab (listed through the Google key when there is
+// one, else probed from high to low in small batches), then the usual names. The tab that worked is remembered.
+let tttFormTabLast = '';
+const FORM_TAB = /^form responses? ?(\d+)?$/i, FORM_TAB_MAX = Math.max(10, parseInt(process.env.SHEET_FORM_TAB_MAX, 10) || 80);
+async function tttFormTry(tab){
+  const parsed = parseGviz(await fetchTab(tab));   // Google answers an unknown tab name with the first tab, so a real error (not shared, slow, down) is passed on
+  const col = tttFormColumns(parsed.headers);
+  return tttFormUsable(col) ? { ...parsed, col, tab } : null;
+}
 async function tttFormRows(){
-  const tried = [];
-  for (const tab of [...new Set([process.env.SHEET_TAB_TTT_FORM, 'Form Responses 1', 'Form responses 1', SHEET_TABS['ttt-sheet'], `__first_tab_${Date.now()}`].filter(Boolean))]){
-    let parsed;
-    parsed = parseGviz(await fetchTab(tab));   // Google answers an unknown tab name with the first tab, so a real error (not shared, slow, down) is passed on
-    const col = tttFormColumns(parsed.headers);
-    if (tttFormUsable(col)) return { ...parsed, col, tab };
-    tried.push(tab);
+  const first = [process.env.SHEET_TAB_TTT_FORM, tttFormTabLast].filter(Boolean);
+  const tried = new Set();
+  const attempt = async tab => { if (!tab || tried.has(tab)) return null; tried.add(tab); const r = await tttFormTry(tab); if (r) tttFormTabLast = tab; return r; };
+  for (const tab of first) { const r = await attempt(tab); if (r) return r; }
+  let listed = [];
+  try { if (gsheets.status().configured) listed = await gsheets.listTabs(SHEET_ID); } catch (e) { /* not shared with the key yet: probe instead */ }
+  const num = t => { const m = FORM_TAB.exec(t); return m ? (parseInt(m[1], 10) || 1) : -1; };
+  const byNumber = listed.filter(t => num(t) >= 0).sort((a, b) => num(b) - num(a));
+  for (const tab of byNumber) { const r = await attempt(tab); if (r) return r; }
+  if (!listed.length) {
+    const names = []; for (let n = FORM_TAB_MAX; n >= 1; n--) names.push(`Form responses ${n}`);
+    for (let i = 0; i < names.length; i += 8) {
+      const batch = names.slice(i, i + 8).filter(t => !tried.has(t)); batch.forEach(t => tried.add(t));
+      const found = (await Promise.all(batch.map(t => tttFormTry(t).catch(() => null)))).find(Boolean);
+      if (found) { tttFormTabLast = found.tab; return found; }
+    }
   }
+  for (const tab of ['Form Responses 1', SHEET_TABS['ttt-sheet']]) { const r = await attempt(tab); if (r) return r; }
   throw new HttpError(422, 'The sign-up form responses were not found in the Google Sheet: no tab has the form\'s "Please select your name" and "Availability" columns. Set SHEET_TAB_TTT_FORM to the form responses tab name.');
 }
 const teamNamesOf = v => String(v || '').split(/\)\s*,\s*/).map(x => x.replace(/\)\s*$/, '').split(/\s+-\s+/)[0].trim()).filter(Boolean);
@@ -2820,15 +2840,16 @@ async function tttPull(){
   return { signups: a.imported, placed: b.board.placed, removed: b.board.pruned, created: b.board.created, skipped: b.board.skipped.length };
 }
 const ZRL_SHEET_DEFAULT = '1s8lrYj3f-nD3qSmlA_kaSRJxzvun7-ZJfIl8kR5Pjsc';   // the club's ZRL tracker
+const LADDER_SHEET_DEFAULT = '1qsmzuaA_92MngiFa2dfzLLjeceTrIG2OgdGP1JhG9RM', DRS_SHEET_DEFAULT = '1AjxdWtxzwAhnksxHZCiZf9Fjkk-TFKJtKaAJgaOCOxA';   // the club's Ladder and DIRT Series workbooks
 const sheetSync = require('../lib/sheetsync')({
   redis, HttpError, requireRole, roleFromRequest, gsheets,
   series: {
     ttt: { label: 'TTT', mirrorTab: 'CRYO-GEN App TTT', pullTab: SHEET_TABS['ttt-sheet'], sheetId: () => SHEET_ID, rows: tttMirrorRows, pull: tttPull },
     zrl: { label: 'ZRL', mirrorTab: 'CRYO-GEN App ZRL', pullTab: 'TEAM LIST', sheetId: () => process.env.ZRL_SHEET_ID || ZRL_SHEET_DEFAULT, rows: () => zrl.mirrorRows(),
       pull: async sheetId => (await zrl.routes['POST /api/zrl/sync-board'](syncReq(), { tab: 'TEAM LIST', sheet: sheetId })).sync },
-    // The Ladder and the DIRT Series are published to a mirror tab only for now (the sheet cannot change the app), in the club's ZRL workbook until another is chosen.
-    ladder: { label: 'Ladder', mirrorTab: 'CRYO-GEN App Ladder', pullTab: '', sheetId: () => process.env.ZRL_SHEET_ID || ZRL_SHEET_DEFAULT, rows: () => ladder.mirrorRows(), pull: null },
-    drs: { label: 'DIRT Series', mirrorTab: 'CRYO-GEN App DIRT', pullTab: '', sheetId: () => process.env.ZRL_SHEET_ID || ZRL_SHEET_DEFAULT, rows: () => drs.mirrorRows(), pull: null },
+    // The Ladder and the DIRT Series are published to a mirror tab only for now (the sheet cannot change the app), each in its own workbook (LADDER_SHEET_ID, DRS_SHEET_ID).
+    ladder: { label: 'Ladder', mirrorTab: 'CRYO-GEN App Ladder', pullTab: '', sheetId: () => process.env.LADDER_SHEET_ID || LADDER_SHEET_DEFAULT, rows: () => ladder.mirrorRows(), pull: null },
+    drs: { label: 'DIRT Series', mirrorTab: 'CRYO-GEN App DIRT', pullTab: '', sheetId: () => process.env.DRS_SHEET_ID || DRS_SHEET_DEFAULT, rows: () => drs.mirrorRows(), pull: null },
   },
 });
 async function handleSync(route, req, res){
