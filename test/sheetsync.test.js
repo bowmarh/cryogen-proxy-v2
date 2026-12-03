@@ -24,7 +24,7 @@ function teamListGrid(tags) {   // a TEAM LIST with a block per [tag, riders[]] 
 beforeEach(async () => {
   app.world.db = {};
   process.env.GOOGLE_SERVICE_ACCOUNT_JSON = KEY_JSON;
-  world.gs = { sheets: { [TTT_SHEET]: { tabs: { 'TEAM LIST': [] } }, [ZRL_SHEET]: { tabs: { 'TEAM LIST': [] } } }, calls: [], tokenCalls: 0 };
+  world.gs = { sheets: { [TTT_SHEET]: { tabs: { 'TEAM LIST': [] } }, [ZRL_SHEET]: { tabs: { 'TEAM LIST': [] } }, '1qsmzuaA_92MngiFa2dfzLLjeceTrIG2OgdGP1JhG9RM': { tabs: {} }, '1AjxdWtxzwAhnksxHZCiZf9Fjkk-TFKJtKaAJgaOCOxA': { tabs: {} } }, calls: [], tokenCalls: 0 };
   world.sheet = { first: 'Form Responses 1', html: false, tabs: { 'Form Responses 1': { cols: FORM, rows: [['x', 'Rider 0', '1000', 'I am available this week'], ['x', 'Rider 1', '1001', 'I am available this week']] }, 'TEAM LIST': teamListGrid([['Hawks', ['Rider 0', 'Rider 1']]]) } };
   await app.post('/api/ttt/new-week', { date: h.ymd(10) }, A);
 });
