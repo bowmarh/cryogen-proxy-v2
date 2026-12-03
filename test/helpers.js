@@ -17,6 +17,7 @@ const BASE_ENV = {
   WP_API_APP_PASSWORD: 'wppass',
   WP_SSO_SECRET: 'sso-secret-for-tests',
   CRON_SECRET: 'cron-secret',
+  DM_ALLOW_STAFF_LINKS: '1', DM_BATCH_LIMIT: '10', DM_PAUSE_MS: '0',   // the Discord fixtures are staff-made links; the default safeguards have their own tests
   DISCORD_WEBHOOK_PUBLIC: 'http://discord.test/public',
   DISCORD_WEBHOOK_ADMIN: 'http://discord.test/admin',
   RATE_LIMIT_WRITES_PER_MIN: '100000',   // ordinary tests post far more than a person would; the limit has its own test

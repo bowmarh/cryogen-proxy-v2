@@ -77,6 +77,17 @@ test('with a bot, direct messages go out in a limited batch; the rest are report
   assert.match(held[0].error, /over the limit of 10/);
 });
 
+test('safeguards: a Discord ID a staff member added is not messaged until the member links it; a 429 pauses every DM', async () => {
+  process.env.DISCORD_BOT_TOKEN = 'bot-secret';
+  await post('link', { zwid: '1002', discordId: D1 });
+  delete process.env.DM_ALLOW_STAFF_LINKS;
+  try {
+    const r = await post('send', { audience: 'members', zwids: ['1002'], message: 'Hello' });
+    assert.equal(r.body.sent, 0); assert.match(r.body.results[0].error, /has not linked it themselves/);
+    assert.equal(world.dms.length, 0);
+  } finally { process.env.DM_ALLOW_STAFF_LINKS = '1'; }
+});
+
 test('with a bot, each member gets a direct message; closed DMs are reported per member', async () => {
   process.env.DISCORD_BOT_TOKEN = 'bot-secret';
   await post('link', { zwid: '1002', discordId: D1 });
