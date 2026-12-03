@@ -532,6 +532,13 @@ const DISCORD_HOOKS = {
   'drs-admin': ['DISCORD_WEBHOOK_DRS_ADMIN', 'DISCORD_WEBHOOK_ADMIN'],
   comms: ['DISCORD_WEBHOOK_COMMS', 'DISCORD_WEBHOOK_PUBLIC'],
 };
+// DISCORD_REDIRECT_ALL: one webhook URL that takes every channel post (club, captains, ZRL, ladder, DIRT, comms, admin) while the club is being set up, each
+// marked with the channel it would have gone to. Remove the variable to send posts to their own channels again. Member direct messages are not affected.
+function hookFor(channel, payload){
+  const all = process.env.DISCORD_REDIRECT_ALL;
+  if (all) return { hook: all, payload: { ...payload, content: `📍 *[would go to: ${channel}]*${payload && payload.content ? '\n' + payload.content : ''}`.slice(0, 2000) } };
+  return { hook: (DISCORD_HOOKS[channel] || DISCORD_HOOKS.public).map(k => process.env[k]).find(Boolean), payload };
+}
 const discordEscape = t => String(t == null ? '' : t).replace(/([\\*_~`|>\[\]])/g, '\\$1');
 
 const USAGE_KEY = 'cg:usage', REDIS_DAILY_LIMIT = () => Number(process.env.REDIS_DAILY_LIMIT) || 16000;
@@ -574,10 +581,10 @@ async function sendHook(hook, payload){
 async function discord(channel, payload, opts = {}){
   if (process.env.VERCEL_ENV === 'preview' && process.env.ALLOW_OUTBOUND !== '1') return false;   // a preview deployment posts nothing to the club's Discord
   feed.add(channel, payload).catch(() => {});   // the bell keeps the public ones too (admin channels are never kept)
-  const hook = (DISCORD_HOOKS[channel] || DISCORD_HOOKS.public).map(k => process.env[k]).find(Boolean);
+  const { hook, payload: out } = hookFor(channel, payload);
   if (!hook) return false;
-  let r = await sendHook(hook, payload);
-  if (!r.ok && r.transient) { await new Promise(ok => setTimeout(ok, Math.min(r.wait || 400, 1500))); r = await sendHook(hook, payload); }
+  let r = await sendHook(hook, out);
+  if (!r.ok && r.transient) { await new Promise(ok => setTimeout(ok, Math.min(r.wait || 400, 1500))); r = await sendHook(hook, out); }
   usage.discord++;
   if (r.ok) return true;
   console.error(`Discord ${channel} webhook failed: ${r.status || r.error}`);
@@ -595,8 +602,8 @@ async function flushOutbox(){
   entries.sort((a, b) => a[1].at - b[1].at);
   let sent = 0; const dropped = [];
   for (const [id, e] of entries.slice(0, OUTBOX_MAX)) {
-    const hook = (DISCORD_HOOKS[e.channel] || DISCORD_HOOKS.public).map(k => process.env[k]).find(Boolean);
-    const r = hook ? await sendHook(hook, e.payload) : { ok: false, transient: false };
+    const { hook, payload: out } = hookFor(e.channel, e.payload);
+    const r = hook ? await sendHook(hook, out) : { ok: false, transient: false };
     if (r.ok) { await redis([['HDEL', OUTBOX_KEY, id]]); sent++; continue; }
     e.tries++;
     if (!r.transient || e.tries > OUTBOX_TRIES || Date.now() - e.at > OUTBOX_AGE_MS) { await redis([['HDEL', OUTBOX_KEY, id]]); dropped.push(e); }

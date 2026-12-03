@@ -96,6 +96,20 @@ test('Discord posts never ping people and rider-entered text is escaped', async 
   }
 });
 
+test('DISCORD_REDIRECT_ALL sends every channel post to one webhook, marked with where it would have gone', async () => {
+  process.env.DISCORD_REDIRECT_ALL = 'http://discord.test/redirect';
+  try {
+    const before = app.world.discord.length;
+    assert.equal((await app.post('/api/ttt/new-week', { date: h.ymd(9) }, { token: admin })).status, 200);
+    assert.equal((await app.post('/api/ttt/signup', { name: 'Gary' })).status, 200);
+    assert.equal((await app.post('/api/ttt/status', { published: true }, { token: admin })).status, 200);
+    const posts = app.world.discord.slice(before);
+    assert.ok(posts.length > 0);
+    assert.ok(posts.every(p => /redirect$/.test(p.url || p.hook || p.path || '') || /redirect/.test(JSON.stringify(p))), 'everything went to the redirect hook');
+    assert.ok(posts.every(p => /would go to:/.test(JSON.stringify(p))), 'each post says where it would have gone');
+  } finally { delete process.env.DISCORD_REDIRECT_ALL; }
+});
+
 test('with no webhooks configured the TTT still works', async () => {
   const pub = process.env.DISCORD_WEBHOOK_PUBLIC, adm = process.env.DISCORD_WEBHOOK_ADMIN;
   delete process.env.DISCORD_WEBHOOK_PUBLIC; delete process.env.DISCORD_WEBHOOK_ADMIN;
