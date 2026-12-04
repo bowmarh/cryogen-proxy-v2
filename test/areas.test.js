@@ -49,3 +49,14 @@ test('taking an area away works at once, without signing in again', async () => 
   await app.post('/api/staff', { username: 'sam', name: 'sam', role: 'mod', areas: ['ttt'] }, { token: owner });
   assert.equal(await status(sam, 'GET', '/api/community/checklist'), 403);
 });
+
+test('the overview shows who covers each area, and flags an area nobody covers', async () => {
+  const cov = (await app.get('/api/staff/coverage', { token: owner })).body.areas, by = id => cov.find(a => a.id === id);
+  assert.equal(cov.length, 8);
+  assert.ok(by('fairplay').limited.includes('fiona')); assert.ok(by('fairplay').full.includes('pat') && by('fairplay').full.includes('adam'));
+  assert.equal(by('fairplay').uncovered, false);
+  assert.ok([401, 403].includes((await app.get('/api/staff/coverage', { token: await login('fiona', 'a-long-password-1') })).status));
+  for (const u of ['pat', 'adam']) await app.post('/api/staff/remove', { username: u }, { token: owner });
+  const after = (await app.get('/api/staff/coverage', { token: owner })).body.areas;
+  assert.equal(after.find(a => a.id === 'zrl').uncovered, true); assert.equal(after.find(a => a.id === 'fairplay').uncovered, false);
+});
