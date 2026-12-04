@@ -39,7 +39,7 @@
 
   function status() {
     const a = st.addresses || {}, s = st.settings;
-    const warn = !st.configured ? `<div class="card" style="padding:12px 16px;margin-bottom:10px;border-left:3px solid #f59e0b">No email service is connected yet. See <b>docs/EMAIL-SETUP.md</b>: an administrator adds the Hostinger mail token and mailbox ID in Vercel.</div>` : '';
+    const warn = !st.configured ? `<div class="card" style="padding:12px 16px;margin-bottom:10px;border-left:3px solid #f59e0b">No email service is connected yet. See <b>docs/EMAIL-SETUP.md</b>: an administrator adds the Hostinger mail token and mailbox ID in Hostinger.</div>` : '';
     const off = st.configured && !s.enabled ? `<div class="card" style="padding:12px 16px;margin-bottom:10px;border-left:3px solid #f59e0b">Email is switched <b>off</b>. Nothing is sent until an administrator turns it on under Settings.</div>` : '';
     const ad = a.error ? `<div style="color:#fca5a5;font-size:12px">${E(a.error)}</div>` : `<div style="font-size:12px;color:#9ca3af">${a.withEmail} of ${a.members} members have an address${a.ambiguous ? ` · ${a.ambiguous} need checking` : ''}${a.unmatched ? ` · ${a.unmatched} not found in WordPress` : ''}</div>`;
     return warn + off + ad;

@@ -2653,7 +2653,7 @@ async function handleCover(coverRoute, req, res){
 // One event's finishers from ZwiftRacing.app (the organizer key stays on the server). Returns { results: [{ riderId, position, ... }], time, title }.
 // The API allows one results request a minute, so callers ask once per event and treat a 404 as "not published yet".
 async function fetchZrResults(id){
-  if (!zrKeySet()) throw new HttpError(503, 'ZWIFTRACING_API_KEY is not set in Vercel yet.');
+  if (!zrKeySet()) throw new HttpError(503, 'ZWIFTRACING_API_KEY is not set in Hostinger yet.');
   if (!/^\d{1,12}$/.test(String(id || ''))) throw new HttpError(400, 'The event id is a number (the end of the Zwift event link).');
   let r, data;
   try {

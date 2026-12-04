@@ -133,7 +133,7 @@ async function staffEdit(username){
 }
 
 async function pushKeys(){
-  if(!confirm('This makes a new key pair for notifications. Add the two values in Vercel (Settings, Environment Variables) as VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY, then redeploy. Keep the private one secret. Changing keys later switches every device off. Continue?')) return;
+  if(!confirm('This makes a new key pair for notifications. Add the two values in Hostinger (Settings, Environment Variables) as VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY, then redeploy. Keep the private one secret. Changing keys later switches every device off. Continue?')) return;
   try{ const r=await fetch('/api/push/generate-keys',{method:'POST',headers:tttHeaders(),body:'{}'}); const d=await r.json(); if(!r.ok) throw new Error(d.error||'Could not make keys.');
     prompt('Copy these two lines into Vercel as environment variables (the private key is a secret):','VAPID_PUBLIC_KEY='+d.publicKey+'\nVAPID_PRIVATE_KEY='+d.privateKey); }catch(e){ alert(e.message); }
 }
