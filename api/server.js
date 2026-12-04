@@ -3170,7 +3170,7 @@ async function wpSetMemberStatus(zwid, status){
 }
 const wpPublishPost = async body => { const r = await fetch(`${wpSite()}/wp-json/wp/v2/posts`, { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Basic ${Buffer.from(wpAuth()).toString('base64')}`, 'User-Agent': 'cryogen-proxy/2.0' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) }); const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(`WordPress refused the post (${r.status} ${String(d.message || '').slice(0, 120)})`); return d; };
 const selfService = require('../lib/selfservice')({ redis, HttpError, requireRole, memberFromRequest, mail, access, discord, setMemberStatus: wpSetMemberStatus, siteUrl: SITE_URL, security: () => ({ lostPasswordUrl: `${wpSite()}/wp-login.php?action=lostpassword`, profileUrl: `${wpSite()}/wp-admin/profile.php` }) });   // "My details"
-const volunteerAreas = areasLib({ staff, sessionFromRequest });   // limited moderators: which areas a volunteer may act in
+const volunteerAreas = areasLib({ staff, sessionFromRequest, requireRole });   // limited moderators: which areas a volunteer may act in
 const authsec = require('../lib/authsec')({ redis, HttpError, requireRole, sessionFromRequest, signToken, staff, mail, audit, counter, peek, clientIp, siteUrl: SITE_URL });   // authenticator codes, recovery codes, forgotten passwords
 const seasonPlan = require('../lib/seasonplan')({ redis, HttpError, memberFromRequest, fetchRoster, notify: (...a) => comms.notify(...a) });   // season-long plans from the rider's FTP
 const wpSync = require('../lib/wpsync')({ redis, HttpError, requireRole, join, wpSite, wpAuth, discord });   // create a WordPress account for a join request (owner switch)

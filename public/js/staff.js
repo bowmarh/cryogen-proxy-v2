@@ -109,7 +109,7 @@ async function loadStaff(){
   const el=document.getElementById('staff-card'); if(!el) return;
   if(role!=='admin'){ el.innerHTML=''; return; }
   try{ const r=await fetch('/api/staff',{headers:tttHeaders()}); const d=await r.json(); staffList=r.ok?d.users:[]; }catch(e){ staffList=[]; }
-  renderStaff();
+  renderStaff(); loadCover();
 }
 
 function renderStaff(){
@@ -118,9 +118,16 @@ function renderStaff(){
   el.innerHTML=`<div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:14px;margin-top:12px"><div style="font-size:11px;font-weight:700;color:var(--accent);margin-bottom:6px">🔑 Staff accounts</div>
     <div style="font-size:12px;color:#9ca3af;margin-bottom:8px">Each person signs in with their own username and password, and their name appears in the change log. The shared passwords keep working until you retire them.</div>
     ${staffList.map(u=>`<div style="display:flex;gap:8px;align-items:center;font-size:12px;padding:4px 0;border-top:1px solid rgba(255,255,255,0.05)"><b style="flex:1">${esc(u.name)} <span style="color:#8b95a5;font-weight:400">${esc(u.username)} · ${u.role==='admin'?'administrator':(u.areas&&u.areas.length?'moderator: '+esc(u.areas.join(', ')):'moderator (all areas)')}</span></b><button onclick="staffEdit('${esc(u.username)}')" style="${btn}">Edit</button><button onclick="staffRemove('${esc(u.username)}')" style="${btn}">Remove</button></div>`).join('')||'<div style="font-size:12px;color:#8b95a5">No personal accounts yet.</div>'}
+    <div id="staff-cover">${coverHtml()}</div>
     <button onclick="staffEdit('')" style="${btn};margin-top:8px">+ Add a person</button> <button onclick="pushKeys()" title="Makes the keys that switch on notifications for riders' devices" style="${btn};margin-top:8px">🔔 Make push keys</button>${staffMsg?`<div style="font-size:12px;margin-top:6px;color:${staffMsg.startsWith('✓')?'#10B981':'#f87171'}">${esc(staffMsg)}</div>`:''}</div>`;
 }
 
+let staffCover=null;
+async function loadCover(){ try{ const r=await fetch('/api/staff/coverage',{headers:tttHeaders()}); const d=await r.json(); staffCover=r.ok?d.areas:null; }catch(e){ staffCover=null; } const el=document.getElementById('staff-cover'); if(el) el.innerHTML=coverHtml(); }
+function coverHtml(){
+  if(!staffCover) return '';
+  return `<div style="font-size:11px;font-weight:700;color:var(--accent);margin:12px 0 4px">🧭 Who covers what</div>`+staffCover.map(a=>`<div style="font-size:12px;padding:3px 0;border-top:1px solid rgba(255,255,255,0.05)"><b>${esc(a.label)}</b> · ${a.uncovered?'<span style="color:#fca5a5">nobody yet</span>':[...a.limited.map(esc),...(a.full.length?[`<span style="color:#8b95a5">${a.full.map(esc).join(', ')} (all areas)</span>`]:[])].join(', ')}</div>`).join('');
+}
 async function staffEdit(username){
   const cur=(staffList||[]).find(u=>u.username===username)||{};
   const uname=username||prompt('Username (letters, numbers, dots or dashes):'); if(!uname) return;
