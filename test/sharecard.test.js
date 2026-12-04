@@ -27,3 +27,12 @@ test('momentum: a live streak is cheered, a long gap is met kindly, otherwise no
   assert.equal(M.momentum(s(at(1))), null);
   assert.equal(M.momentum(s([])), null, 'someone who has never raced is not told they were missed');
 });
+
+test('season goal progress: percentage, races a week still needed, and goal met', () => {
+  const M = ctx.Milestones, now = Date.UTC(2027, 2, 1);   // 1 March: the season runs 1 Sep to 31 Aug
+  assert.equal(M.seasonProgress(5, 0, now), null);
+  const p = M.seasonProgress(10, 30, now);
+  assert.deepEqual([p.pct, p.need, p.met], [33, 20, false]);
+  assert.ok(p.weeksLeft >= 25 && p.weeksLeft <= 27 && p.perWeek >= 0.7 && p.perWeek < 0.9, JSON.stringify(p));
+  assert.deepEqual([M.seasonProgress(35, 30, now).pct, M.seasonProgress(35, 30, now).met, M.seasonProgress(35, 30, now).perWeek], [100, true, 0]);
+});
