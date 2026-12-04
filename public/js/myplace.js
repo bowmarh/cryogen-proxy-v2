@@ -54,12 +54,12 @@
     try { if (navigator.share) { await navigator.share({ text: t }); return; } await navigator.clipboard.writeText(t); } catch (e) { if (e && e.name === 'AbortError') return; }
     const b = document.getElementById('myplace-share'); if (b) { b.textContent = '✓ Copied'; setTimeout(() => { b.textContent = '📤 Share'; }, 2000); }
   }
-  let results = null, loaded = 0, rideOnGot = 0;   // rideOnGot: Ride Ons from clubmates on social rides in the last 30 days
+  let results = null, loaded = 0, rideOnGot = 0, socialStreak = null;   // rideOnGot: Ride Ons from clubmates on social rides in the last 30 days
   async function load() {
     if ((window.role || sessionStorage.getItem('role')) !== 'member') return render();   // only members have results: no request (and no 401) for a visitor or staff
     if (Date.now() - loaded < 300000 && results) return render();
     try { const r = await fetch('/api/me/results', { headers: typeof tttHeaders === 'function' ? tttHeaders() : {} }); if (r.ok) { results = (await r.json()).results || []; loaded = Date.now(); } } catch (e) { /* the place line still shows */ }
-    try { const r = await fetch('/api/rides/rideon', { headers: typeof tttHeaders === 'function' ? tttHeaders() : {} }); if (r.ok) rideOnGot = Math.max(0, Number((await r.json()).received) || 0); } catch (e) { /* the card still shows without it */ }
+    try { const r = await fetch('/api/rides/rideon', { headers: typeof tttHeaders === 'function' ? tttHeaders() : {} }); if (r.ok) { const d = await r.json(); rideOnGot = Math.max(0, Number(d.received) || 0); socialStreak = d.streak && d.streak.current >= 2 ? d.streak : null; } } catch (e) { /* the card still shows without it */ }
     render();
   }
   function render() {
@@ -67,10 +67,10 @@
     const el = document.getElementById('myplace-card'); if (!el) return;
     if ((window.role || sessionStorage.getItem('role')) !== 'member') { el.innerHTML = ''; return; }
     const last = (results || []).find(r => r.pos != null || r.catPos != null), race = last ? raceLine(last) : '', place = placeLine(), sk = streakInfo(results), streak = sk.n;
-    if (!race && !place && !rideOnGot) { el.innerHTML = ''; return; }
+    if (!race && !place && !rideOnGot && !socialStreak) { el.innerHTML = ''; return; }
     el.innerHTML = `<div class="card" style="padding:14px 16px;margin-bottom:16px"><div style="font-weight:800;margin-bottom:6px">🏁 Where you stand</div>`
       + (race ? `<div style="font-size:13px;line-height:1.5;margin-bottom:6px"><span style="font-size:11px;font-weight:700;text-transform:uppercase;color:#8b95a5">Your last race · ${E(last.title)}</span><br>${race.charAt(0).toUpperCase() + race.slice(1)} <button type="button" id="myplace-share" onclick="MyPlace.share()" style="margin-left:6px;padding:2px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:none;color:var(--accent);cursor:pointer;font-size:12px">📤 Share</button></div>` : '')
-      + (celebrate(results) ? `<div style="font-size:13px;margin-bottom:6px">${celebrate(results)}</div>` : '') + (last && last.kudos ? `<div style="font-size:13px;margin-bottom:6px">👏 <b>${last.kudos}</b> clubmate${last.kudos === 1 ? '' : 's'} cheered your last race.</div>` : '') + (rideOnGot ? `<div style="font-size:13px;margin-bottom:6px">💪 <b>${rideOnGot}</b> Ride On${rideOnGot === 1 ? '' : 's'} from clubmates on your social rides in the last 30 days.</div>` : '') + (streak >= 2 ? `<div style="font-size:13px;margin-bottom:6px">🔥 <b>${streak}-week racing streak</b>${sk.frozen ? ` · 🧊 ${sk.frozen} missed week${sk.frozen === 1 ? '' : 's'} forgiven (one a month)` : ''}. Race this week to keep it going.</div>` : '') + (place ? `<div style="font-size:13px;line-height:1.5"><span style="font-size:11px;font-weight:700;text-transform:uppercase;color:#8b95a5">In the club</span><br>${place}</div>` : '') + '</div>';
+      + (celebrate(results) ? `<div style="font-size:13px;margin-bottom:6px">${celebrate(results)}</div>` : '') + (last && last.kudos ? `<div style="font-size:13px;margin-bottom:6px">👏 <b>${last.kudos}</b> clubmate${last.kudos === 1 ? '' : 's'} cheered your last race.</div>` : '') + (socialStreak ? `<div style="font-size:13px;margin-bottom:6px">🚴 <b>${socialStreak.current}</b>-week social ride streak.${socialStreak.thisWeek ? '' : ' Join a ride this week to keep it going.'}</div>` : '') + (rideOnGot ? `<div style="font-size:13px;margin-bottom:6px">💪 <b>${rideOnGot}</b> Ride On${rideOnGot === 1 ? '' : 's'} from clubmates on your social rides in the last 30 days.</div>` : '') + (streak >= 2 ? `<div style="font-size:13px;margin-bottom:6px">🔥 <b>${streak}-week racing streak</b>${sk.frozen ? ` · 🧊 ${sk.frozen} missed week${sk.frozen === 1 ? '' : 's'} forgiven (one a month)` : ''}. Race this week to keep it going.</div>` : '') + (place ? `<div style="font-size:13px;line-height:1.5"><span style="font-size:11px;font-weight:700;text-transform:uppercase;color:#8b95a5">In the club</span><br>${place}</div>` : '') + '</div>';
   }
   function start() {
     const m = document.getElementById('main'); if (!m) return; let was = false;

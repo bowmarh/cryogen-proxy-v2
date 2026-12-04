@@ -109,3 +109,24 @@ test('a ride that is not full has no waitlist wording anywhere', async () => {
   await app.post('/api/rsvps/cancel', { rideId: r.id, name: 'Ann' });
   assert.deepEqual(posts(), [], 'nobody to move up');
 });
+
+test('lib/ridecap: weeks run Monday to Sunday and consecutive weeks are consecutive numbers, across a year boundary too', () => {
+  assert.equal(ridecap.weekOrdinal('2026-11-30'), ridecap.weekOrdinal('2026-12-06'), 'Monday and Sunday are one week');
+  assert.equal(ridecap.weekOrdinal('2026-12-07'), ridecap.weekOrdinal('2026-11-30') + 1);
+  assert.equal(ridecap.weekOrdinal('2026-01-05'), ridecap.weekOrdinal('2025-12-29') + 1, 'year boundary');
+});
+
+test('lib/ridecap: the social ride streak counts weeks in a row, stays alive until the week is over, and ignores duplicates, future days and junk', () => {
+  const W = ridecap.weeklyStreak, T = '2026-11-26';   // a Thursday
+  assert.deepEqual(W(['2026-11-10', '2026-11-17', '2026-11-24'], T), { current: 3, best: 3, thisWeek: true, total: 3 }, 'three weeks in a row including this one');
+  assert.deepEqual(W(['2026-11-10', '2026-11-17'], T), { current: 2, best: 2, thisWeek: false, total: 2 }, 'last week was the latest: still alive, this week still to ride');
+  assert.deepEqual(W(['2026-11-03', '2026-11-10'], T), { current: 0, best: 2, thisWeek: false, total: 2 }, 'two weeks ago was the latest: the streak is over but the best is kept');
+  assert.deepEqual(W(['2026-11-03', '2026-11-04', '2026-11-05'], '2026-11-06'), { current: 1, best: 1, thisWeek: true, total: 3 }, 'several rides in a week are one week of streak (but all count as rides)');
+  assert.equal(W(['2026-11-10', '2026-11-24'], T).current, 1, 'a missed week breaks it');
+  assert.equal(W(['2026-12-30', '2027-01-06'], '2027-01-07').current, 2, 'across New Year');
+  assert.equal(W(['2026-11-30'], '2026-11-30').current, 1, 'a ride on the day itself counts');
+  assert.deepEqual(W(['2026-12-01', 'nope', '', null, undefined], T), { current: 0, best: 0, thisWeek: false, total: 0 }, 'future days and junk are ignored');
+  assert.deepEqual(W([], T), { current: 0, best: 0, thisWeek: false, total: 0 });
+  assert.equal(W(['2026-11-17'], '2026-11-23').current, 1, 'on the Monday after, last week still counts');
+  assert.equal(W(['2026-11-17'], '2026-11-30').current, 0, 'but a week later it is gone');
+});
