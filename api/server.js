@@ -159,6 +159,8 @@ function requireRole(req, roles){
   const role = roleFromRequest(req);
   if (!role) throw new HttpError(401, 'Please log in again.');
   if (!roles.includes(role)) throw new HttpError(403, 'Not allowed for your role.');
+  const refused = role === 'mod' && req.__scope && volunteerAreas.denial(req);   // a moderator limited to some areas
+  if (refused) throw new HttpError(403, refused);
   return role;
 }
 
@@ -2653,7 +2655,8 @@ function crawlFile(pathname){
 
 // ── ZRL (Zwift Racing League) ──────────────────────────────
 // Round sign-up, time-zone demand and team setup live in lib/zrl.js (not in api/, where every file becomes a public function).
-const staff = require('../lib/staff')({ redis, HttpError, requireRole, text });   // personal staff accounts
+const areasLib = require('../lib/areas');
+const staff = require('../lib/staff')({ redis, HttpError, requireRole, text, cleanAreas: areasLib.clean, onChange: u => volunteerAreas.forget(u) });   // personal staff accounts
 
 // What the automation changed, with an undo (lib/autolog.js).
 const autoLog = require('../lib/autolog')({ redis, HttpError, requireRole });
@@ -2842,6 +2845,43 @@ async function handleComms(route, req, res){
 
 // The staff rider profile (lib/profile.js): teams across the club, Discord link, and staff notes and details.
 const profile = require('../lib/profile')({ redis, HttpError, requireRole, memberFromRequest, text, zrl, ladder, drs, comms, tttArchive: TTT_KEYS.archive });
+// One sign-up page for every race series: what the app already knows about the rider fills the form in, and what is missing is flagged.
+const regionsOf = zone => /^(Europe|Africa|Atlantic)\//.test(zone || '') ? ['eu'] : /^America\//.test(zone || '') ? ['am'] : /^(Asia|Australia|Pacific|Indian)\//.test(zone || '') ? ['ap'] : [];
+const signupHub = require('../lib/signuphub')({ redis, HttpError, requireRole, memberFromRequest, sessionFromRequest, regionsOf,
+  details: async m => {
+    const [links, [tz], zd] = await Promise.all([comms.loadLinks().catch(() => ({})), redis([['HGET', profile.KEYS.tz, m.zwid]]), zrl.load().catch(() => ({ signups: [] }))]);
+    let zone = ''; try { zone = (JSON.parse(tz) || {}).zone || ''; } catch (e) { /* not set */ }
+    const own = (zd.signups || []).find(x => x.zwid === m.zwid), t = await loadTtt().catch(() => null), last = t && t.week ? await lastSettings(t, m, t.week).catch(() => null) : null;
+    return { discord: !!links[m.zwid], zone, cat: (own && own.cat) || (last && last.cat) || '' };
+  },
+  series: {
+    zrl: {
+      async state(m) {
+        const d = await zrl.load(); if (!d.round) return { open: false, signedUp: false, note: 'No ZRL round is open yet.' };
+        const own = d.signups.find(x => x.zwid === m.zwid);
+        return { open: !!d.round.open, signedUp: !!(own && own.in), declined: !!(own && !own.in), note: d.round.open ? (own && own.in ? `You are in (${own.regions.map(zrl.regionName).join(', ') || 'no time zone'}).` : 'Sign-ups are open.') : 'ZRL sign-ups are closed.', regions: zrl.REGIONS };
+      },
+      async signUp(req, m, d, body) {
+        const zd = await zrl.load(), own = zd.signups.find(x => x.zwid === m.zwid), regions = (Array.isArray(body.regions) && body.regions.length ? body.regions : own && own.regions && own.regions.length ? own.regions : regionsOf(d.zone));
+        if (!regions.length) throw new HttpError(400, 'Pick the time zone(s) you can race in (or set your time zone in My Profile).');
+        await zrl.routes['POST /api/zrl/signup'](req, { in: true, regions, cat: own && own.cat || d.cat, preferred: own && own.preferred, also: own && own.also, captain: own && own.captain, comments: own && own.comments });
+      },
+      withdraw: (req) => zrl.routes['POST /api/zrl/withdraw'](req, {}),
+    },
+    ttt: {
+      async state(m) {
+        const d = await loadTtt(); if (!d.week) return { open: false, signedUp: false, note: 'No TTT week is open yet.' };
+        const own = d.signups.find(x => x.zwid === m.zwid && x.available !== false);
+        return { open: !!d.week.open, signedUp: !!own, note: d.week.open ? (own ? `You are in for ${d.week.title}.` : 'Sign-ups are open.') : 'TTT sign-ups are closed this week.' };
+      },
+      async signUp(req, m, d) {
+        const t = await loadTtt(), last = t.week ? await lastSettings(t, m, t.week) : null;
+        if (last) return TTT_ROUTES['POST /api/ttt/repeat'](req);   // the same settings as last time
+        await TTT_ROUTES['POST /api/ttt/signup'](req, { name: m.name, zwid: m.zwid, cat: d.cat, available: true });
+      },
+      withdraw: (req) => TTT_ROUTES['POST /api/ttt/withdraw'](req, {}),
+    },
+  } });
 async function handleProfile(route, req, res){
   const body = req.method === 'POST' ? await readJSONBody(req) : {};
   const result = await route(req, body, parseRequestUrl(req).query);
@@ -3130,6 +3170,7 @@ async function wpSetMemberStatus(zwid, status){
 }
 const wpPublishPost = async body => { const r = await fetch(`${wpSite()}/wp-json/wp/v2/posts`, { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Basic ${Buffer.from(wpAuth()).toString('base64')}`, 'User-Agent': 'cryogen-proxy/2.0' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) }); const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(`WordPress refused the post (${r.status} ${String(d.message || '').slice(0, 120)})`); return d; };
 const selfService = require('../lib/selfservice')({ redis, HttpError, requireRole, memberFromRequest, mail, access, discord, setMemberStatus: wpSetMemberStatus, siteUrl: SITE_URL, security: () => ({ lostPasswordUrl: `${wpSite()}/wp-login.php?action=lostpassword`, profileUrl: `${wpSite()}/wp-admin/profile.php` }) });   // "My details"
+const volunteerAreas = areasLib({ staff, sessionFromRequest });   // limited moderators: which areas a volunteer may act in
 const authsec = require('../lib/authsec')({ redis, HttpError, requireRole, sessionFromRequest, signToken, staff, mail, audit, counter, peek, clientIp, siteUrl: SITE_URL });   // authenticator codes, recovery codes, forgotten passwords
 const seasonPlan = require('../lib/seasonplan')({ redis, HttpError, memberFromRequest, fetchRoster, notify: (...a) => comms.notify(...a) });   // season-long plans from the rider's FTP
 const wpSync = require('../lib/wpsync')({ redis, HttpError, requireRole, join, wpSite, wpAuth, discord });   // create a WordPress account for a join request (owner switch)
@@ -3272,6 +3313,7 @@ async function route(req, res){
   const parsed = parseRequestUrl(req);
   const pathname = parsed.pathname || '/';
   const origin = req.headers.origin;
+  if (pathname.startsWith('/api/')) await volunteerAreas.attach(req, pathname).catch(() => {});
 
   if (origin && origin !== SITE_ORIGIN && !['GET', 'HEAD'].includes(req.method)) {
     throw new HttpError(403, 'Requests from this origin are not allowed.');
@@ -3490,7 +3532,7 @@ async function route(req, res){
   }
   if (pathname === '/api/selfcheck' && req.method === 'POST'){ requireRole(req, ['admin']); return sendJSON(res, 200, await selfCheck()); }
   if (pathname === '/api/outbox/flush' && req.method === 'POST'){ requireRole(req, ['admin']); await flushOutbox(); const [left] = await redis([['HLEN', OUTBOX_KEY]]); return sendJSON(res, 200, { left }); }
-  const trendRoute = clubResults.routes[`${req.method} ${pathname}`] || rideOn.routes[`${req.method} ${pathname}`] || weekPush.routes[`${req.method} ${pathname}`] || zpTeam.routes[`${req.method} ${pathname}`] || discordRoles.routes[`${req.method} ${pathname}`] || trend.routes[`${req.method} ${pathname}`] || clubTheme.routes[`${req.method} ${pathname}`] || tableViews.routes[`${req.method} ${pathname}`] || feed.routes[`${req.method} ${pathname}`] || streams.routes[`${req.method} ${pathname}`] || avatars.routes[`${req.method} ${pathname}`] || fairplay.routes[`${req.method} ${pathname}`] || caselog.routes[`${req.method} ${pathname}`] || recap.routes[`${req.method} ${pathname}`] || badges.routes[`${req.method} ${pathname}`] || wrapped.routes[`${req.method} ${pathname}`] || cockpit.routes[`${req.method} ${pathname}`] || reach.routes[`${req.method} ${pathname}`] || zrlHelper.routes[`${req.method} ${pathname}`] || mail.routes[`${req.method} ${pathname}`] || clubstats.routes[`${req.method} ${pathname}`] || privacy.routes[`${req.method} ${pathname}`] || clientErrors.routes[`${req.method} ${pathname}`] || support.routes[`${req.method} ${pathname}`] || community.routes[`${req.method} ${pathname}`] || rideDay.routes[`${req.method} ${pathname}`] || finder.routes[`${req.method} ${pathname}`];
+  const trendRoute = clubResults.routes[`${req.method} ${pathname}`] || rideOn.routes[`${req.method} ${pathname}`] || weekPush.routes[`${req.method} ${pathname}`] || zpTeam.routes[`${req.method} ${pathname}`] || discordRoles.routes[`${req.method} ${pathname}`] || trend.routes[`${req.method} ${pathname}`] || clubTheme.routes[`${req.method} ${pathname}`] || tableViews.routes[`${req.method} ${pathname}`] || feed.routes[`${req.method} ${pathname}`] || streams.routes[`${req.method} ${pathname}`] || avatars.routes[`${req.method} ${pathname}`] || fairplay.routes[`${req.method} ${pathname}`] || caselog.routes[`${req.method} ${pathname}`] || recap.routes[`${req.method} ${pathname}`] || badges.routes[`${req.method} ${pathname}`] || wrapped.routes[`${req.method} ${pathname}`] || cockpit.routes[`${req.method} ${pathname}`] || reach.routes[`${req.method} ${pathname}`] || zrlHelper.routes[`${req.method} ${pathname}`] || mail.routes[`${req.method} ${pathname}`] || clubstats.routes[`${req.method} ${pathname}`] || privacy.routes[`${req.method} ${pathname}`] || clientErrors.routes[`${req.method} ${pathname}`] || support.routes[`${req.method} ${pathname}`] || community.routes[`${req.method} ${pathname}`] || rideDay.routes[`${req.method} ${pathname}`] || finder.routes[`${req.method} ${pathname}`] || volunteerAreas.routes[`${req.method} ${pathname}`] || signupHub.routes[`${req.method} ${pathname}`];
   if (trendRoute){ const out = await trendRoute(req, req.method === 'POST' ? await readJSONBody(req) : undefined, parseRequestUrl(req).query); if (audit.watched(req.method, pathname)) await audit.record({ who: (sessionFromRequest(req) || {}).staffName, role: roleFromRequest(req), method: req.method, path: pathname }).catch(() => {}); return sendJSON(res, 200, out); }
   // Investigation files and the coach take whole rides (up to six hours of one-second data), so their uploads may be larger than other requests.
   const bigRoute = investigations.routes[`${req.method} ${pathname}`] || coach.routes[`${req.method} ${pathname}`] || aiplans.routes[`${req.method} ${pathname}`] || aiStaff.routes[`${req.method} ${pathname}`] || aiops.routes[`${req.method} ${pathname}`] || join.routes[`${req.method} ${pathname}`] || progress.routes[`${req.method} ${pathname}`] || raceWeek.routes[`${req.method} ${pathname}`] || engagement.routes[`${req.method} ${pathname}`] || liveCheck.routes[`${req.method} ${pathname}`] || stripeSupport.routes[`${req.method} ${pathname}`] || audit.routes[`${req.method} ${pathname}`] || access.routes[`${req.method} ${pathname}`] || selfService.routes[`${req.method} ${pathname}`] || authsec.routes[`${req.method} ${pathname}`] || seasonPlan.routes[`${req.method} ${pathname}`] || wpSync.routes[`${req.method} ${pathname}`] || navUse.routes[`${req.method} ${pathname}`] || welcome.routes[`${req.method} ${pathname}`] || teamChange.routes[`${req.method} ${pathname}`] || healthDigest.routes[`${req.method} ${pathname}`] || offboard.routes[`${req.method} ${pathname}`] || siteFeed.routes[`${req.method} ${pathname}`] || wpProbe.routes[`${req.method} ${pathname}`] || launch.routes[`${req.method} ${pathname}`] || costs.routes[`${req.method} ${pathname}`] || autoResults.routes[`${req.method} ${pathname}`] || feedback.routes[`${req.method} ${pathname}`] || captainPage.routes[`${req.method} ${pathname}`] || controlRoom.routes[`${req.method} ${pathname}`] || studio.routes[`${req.method} ${pathname}`];

@@ -1,0 +1,61 @@
+'use strict';
+// The one sign-up page for the race series: pre-filled from what the app knows, missing details flagged, one tap to join or leave.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const h = require('./helpers');
+
+h.setEnv();
+let app, rider, admin;
+before(async () => {
+  app = await h.startApp(h.createWorld()); admin = await app.login('owner'); rider = await app.memberSession('1002', { name: 'Rider Two' });
+  app.world.db['cg:zrl:round'] = JSON.stringify({ id: 'r1', name: 'Round 1', open: true, published: false, teams: [{ id: 't1', name: 'Alpha', division: 'A', grade: 'A', region: 'eu', slot: 1 }] });
+  app.world.db['cg:ttt:week'] = JSON.stringify({ id: 'w1', title: 'TTT Week 1', date: h.ymd(5), open: true, published: false, teams: [{ id: 'a', name: 'Alpha', level: 'A', zone: 'eu', max: 6 }] });
+});
+after(() => app.close());
+const get = () => app.get('/api/me/signups', { token: rider }).then(r => r.body);
+const ser = (b, id) => b.series.find(s => s.id === id);
+
+test('the page needs a signed-in member and flags what is missing', async () => {
+  assert.equal((await app.get('/api/me/signups')).status, 401);
+  assert.equal((await app.get('/api/me/signups', { token: admin })).status, 401, 'staff are not riders');
+  const b = await get();
+  assert.deepEqual(b.series.map(s => s.id), ['zrl', 'ttt', 'ladder', 'dirt']);
+  assert.deepEqual(b.missing.map(m => m.key).sort(), ['cat', 'discord', 'zone']);
+  assert.equal(b.profile.zwid, '1002');
+  assert.equal(ser(b, 'zrl').open, true); assert.equal(ser(b, 'ttt').open, true);
+});
+
+test('ZRL: needs a time zone the first time, then one tap; leaving works', async () => {
+  assert.equal((await app.post('/api/me/signups', { series: 'zrl' }, { token: rider })).status, 400, 'no time zone known');
+  const done = await app.post('/api/me/signups', { series: 'zrl', regions: ['eu'] }, { token: rider });
+  assert.equal(ser(done.body, 'zrl').signedUp, true);
+  const out = await app.post('/api/me/signups', { series: 'zrl', out: true }, { token: rider });
+  assert.equal(ser(out.body, 'zrl').signedUp, false);
+  await app.post('/api/me/tz', { zone: 'Europe/London' }, { token: rider });
+  const again = await app.post('/api/me/signups', { series: 'zrl' }, { token: rider });
+  assert.equal(ser(again.body, 'zrl').signedUp, true, 'the time zone filled the region in');
+  assert.equal(again.body.missing.some(m => m.key === 'zone'), false, 'and the flag is gone');
+});
+
+test('TTT: one tap signs up and leaving removes the entry', async () => {
+  const done = await app.post('/api/me/signups', { series: 'ttt' }, { token: rider });
+  assert.equal(ser(done.body, 'ttt').signedUp, true);
+  const out = await app.post('/api/me/signups', { series: 'ttt', out: true }, { token: rider });
+  assert.equal(ser(out.body, 'ttt').signedUp, false);
+});
+
+test('Ladder and DIRT: a rider puts their name forward and the series staff see the list', async () => {
+  assert.equal(ser((await app.post('/api/me/signups', { series: 'ladder' }, { token: rider })).body, 'ladder').signedUp, true);
+  const list = (await app.get('/api/ladder/interest', { token: admin })).body.riders;
+  assert.deepEqual(list.map(r => r.zwid), ['1002']);
+  assert.ok([401, 403].includes((await app.get('/api/ladder/interest', { token: rider })).status));
+  await app.post('/api/me/signups', { series: 'ladder', out: true }, { token: rider });
+  assert.equal((await app.get('/api/ladder/interest', { token: admin })).body.riders.length, 0);
+  assert.equal((await app.post('/api/me/signups', { series: 'nonsense' }, { token: rider })).status, 400);
+});
+
+test('an associate cannot use the race sign-ups (they are for full members)', async () => {
+  const assoc = await app.memberSession('99999', { associate: true });
+  assert.equal((await app.get('/api/me/signups', { token: assoc })).status, 403);
+  assert.equal((await app.post('/api/me/signups', { series: 'ttt' }, { token: assoc })).status, 403);
+});

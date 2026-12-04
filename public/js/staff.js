@@ -117,7 +117,7 @@ function renderStaff(){
   const btn='padding:4px 10px;font-size:11px;background:rgba(255,255,255,0.05);color:#e5e7eb;border:1px solid rgba(255,255,255,0.15);border-radius:6px;cursor:pointer';
   el.innerHTML=`<div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:14px;margin-top:12px"><div style="font-size:11px;font-weight:700;color:var(--accent);margin-bottom:6px">🔑 Staff accounts</div>
     <div style="font-size:12px;color:#9ca3af;margin-bottom:8px">Each person signs in with their own username and password, and their name appears in the change log. The shared passwords keep working until you retire them.</div>
-    ${staffList.map(u=>`<div style="display:flex;gap:8px;align-items:center;font-size:12px;padding:4px 0;border-top:1px solid rgba(255,255,255,0.05)"><b style="flex:1">${esc(u.name)} <span style="color:#8b95a5;font-weight:400">${esc(u.username)} · ${u.role==='admin'?'administrator':'moderator'}</span></b><button onclick="staffEdit('${esc(u.username)}')" style="${btn}">Edit</button><button onclick="staffRemove('${esc(u.username)}')" style="${btn}">Remove</button></div>`).join('')||'<div style="font-size:12px;color:#8b95a5">No personal accounts yet.</div>'}
+    ${staffList.map(u=>`<div style="display:flex;gap:8px;align-items:center;font-size:12px;padding:4px 0;border-top:1px solid rgba(255,255,255,0.05)"><b style="flex:1">${esc(u.name)} <span style="color:#8b95a5;font-weight:400">${esc(u.username)} · ${u.role==='admin'?'administrator':(u.areas&&u.areas.length?'moderator: '+esc(u.areas.join(', ')):'moderator (all areas)')}</span></b><button onclick="staffEdit('${esc(u.username)}')" style="${btn}">Edit</button><button onclick="staffRemove('${esc(u.username)}')" style="${btn}">Remove</button></div>`).join('')||'<div style="font-size:12px;color:#8b95a5">No personal accounts yet.</div>'}
     <button onclick="staffEdit('')" style="${btn};margin-top:8px">+ Add a person</button> <button onclick="pushKeys()" title="Makes the keys that switch on notifications for riders' devices" style="${btn};margin-top:8px">🔔 Make push keys</button>${staffMsg?`<div style="font-size:12px;margin-top:6px;color:${staffMsg.startsWith('✓')?'#10B981':'#f87171'}">${esc(staffMsg)}</div>`:''}</div>`;
 }
 
@@ -126,9 +126,17 @@ async function staffEdit(username){
   const uname=username||prompt('Username (letters, numbers, dots or dashes):'); if(!uname) return;
   const name=prompt('Name shown in the change log:',cur.name||''); if(!name) return;
   const roleIn=(prompt('Role: type admin or mod',cur.role||'mod')||'').trim(); if(!roleIn) return;
+  let areas=[];
+  if(roleIn==='mod'){
+    const ids=['fairplay','onboarding','zrl','ttt','ladder','dirt','social','comms'];
+    const ans=prompt('Which areas may this moderator work in? Leave empty for a full moderator.\nPick any of: '+ids.join(', ')+'\nShortcut: series = zrl, ttt, ladder, dirt',(cur.areas||[]).join(', '));
+    if(ans===null) return;
+    areas=[...new Set(ans.toLowerCase().split(/[\s,]+/).filter(Boolean).flatMap(x=>x==='series'?['zrl','ttt','ladder','dirt']:[x]))];
+    const bad=areas.filter(x=>!ids.includes(x)); if(bad.length){ alert('Not an area: '+bad.join(', ')); return; }
+  }
   const pw=prompt(username?'New password (leave empty to keep the current one):':'Password (at least 10 characters):','');
   if(pw===null) return;
-  try{ const r=await fetch('/api/staff',{method:'POST',headers:tttHeaders(),body:JSON.stringify({ username:uname, name, role:roleIn, password:pw })}); const d=await r.json(); if(!r.ok) throw new Error(d.error||'Could not save.'); staffMsg='✓ Saved.'; }catch(e){ staffMsg=e.message; }
+  try{ const r=await fetch('/api/staff',{method:'POST',headers:tttHeaders(),body:JSON.stringify({ username:uname, name, role:roleIn, password:pw, areas })}); const d=await r.json(); if(!r.ok) throw new Error(d.error||'Could not save.'); staffMsg='✓ Saved.'; }catch(e){ staffMsg=e.message; }
   loadStaff();
 }
 

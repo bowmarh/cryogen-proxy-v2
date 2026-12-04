@@ -70,6 +70,34 @@
     el.innerHTML = parts.length ? `<div class="card" style="padding:14px 16px;margin-bottom:16px">${parts.join('')}</div>` : '';
   }
   window.communityRate = async (id, score) => { try { await api('/api/me/ride-feedback', { rideId: id, score }); } catch (e) { alert(e.message); } loadCard(); };
+  // ── Race sign-ups: every series on one card, pre-filled, with what is missing flagged ──
+  const FIX = { profile: ['My Profile', 'profile'] };
+  async function loadSignups() {
+    const el = document.getElementById('signup-card'); if (!el) return;
+    if ((window.role || sessionStorage.getItem('role')) !== 'member') { el.innerHTML = ''; return; }
+    let d; try { d = await api('/api/me/signups'); } catch (e) { el.innerHTML = ''; return; }
+    const warn = d.missing.map(m => `<div style="font-size:12px;color:#fcd34d;margin-bottom:4px">⚠️ <b>${E(m.label)}</b> · ${E(m.why)}${FIX[m.fix] ? ` <a href="#" onclick="showTab('${FIX[m.fix][1]}');return false">Fix in ${FIX[m.fix][0]}</a>` : ''}</div>`).join('');
+    const rows = d.series.map(s => `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid rgba(255,255,255,0.08)"><div style="flex:1;min-width:160px"><b style="font-size:13px">${E(s.label)}</b> <span style="font-size:12px;color:${s.signedUp ? '#6ee7b7' : '#9ca3af'}">${s.signedUp ? '✅ ' : ''}${E(s.note || '')}</span></div>${s.open ? (s.signedUp ? `<button type="button" class="btn" style="font-size:12px;padding:4px 12px" onclick="communitySignup('${s.id}',true)">Withdraw</button>` : `<button type="button" class="btn" style="font-size:12px;padding:4px 12px;border-color:var(--accent,#22d3ee)" onclick="communitySignup('${s.id}',false)">${s.id === 'ladder' || s.id === 'dirt' ? 'Put my name forward' : 'Sign me up'}</button>`) : ''}</div>`).join('');
+    el.innerHTML = `<div class="card" style="padding:14px 16px;margin-bottom:16px"><div style="font-weight:800;margin-bottom:2px">🏁 Race sign-ups</div><div style="font-size:12px;color:#8b95a5;margin-bottom:8px">One tap per series. Your details (${E(d.profile.name)}, ${E(d.profile.zwid)}${d.profile.cat ? ', category ' + E(d.profile.cat) : ''}${d.profile.zone ? ', ' + E(d.profile.zone) : ''}) are filled in for you.</div>${warn}${rows}</div>`;
+  }
+  window.communitySignup = async (series, out) => {
+    try { await api('/api/me/signups', { series, out }); }
+    catch (e) {
+      if (series === 'zrl' && /time zone/.test(e.message)) {
+        const r = prompt('Which ZRL time zone(s) can you race in? Type eu, am and/or ap (Europe, Americas, Asia-Pacific), separated by commas:', 'eu');
+        if (r) { try { await api('/api/me/signups', { series, regions: r.toLowerCase().split(/[\s,]+/).filter(x => ['eu', 'am', 'ap'].includes(x)) }); } catch (e2) { alert(e2.message); } }
+      } else alert(e.message);
+    }
+    loadSignups();
+  };
+  // A moderator limited to some areas only sees the staff tools of those areas.
+  const NAV = { 'nav-comms': 'comms', 'nav-mail': 'comms', 'nav-studio': 'comms', 'nav-fair': 'fairplay', 'nav-inv': 'fairplay', 'nav-control': '*', 'nav-aidesk': '', 'nav-clubstats': '', 'nav-admin-btn': '' };
+  async function limitNav() {
+    if ((window.role || sessionStorage.getItem('role')) !== 'mod') return;
+    let a; try { a = (await api('/api/staff/my-areas')).areas; } catch (e) { return; }
+    if (!a) return;
+    Object.entries(NAV).forEach(([id, area]) => { const b = document.getElementById(id); if (b && !(area === '*' || (area && a.includes(area)))) b.style.display = 'none'; });
+  }
   window.Community = { load: loadCard };
-  setTimeout(loadCard, 2000); setTimeout(loadCard, 8000);
+  setTimeout(loadSignups, 1800); setTimeout(loadSignups, 8000); setTimeout(loadCard, 2000); setTimeout(loadCard, 8000); setTimeout(limitNav, 2500); setTimeout(limitNav, 9000);
 })();
