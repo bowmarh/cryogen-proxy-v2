@@ -67,8 +67,24 @@
     if (d.anniversary && d.anniversary.today) parts.push(`<div style="font-size:15px;font-weight:800;margin-bottom:8px">🎂 Happy ${d.anniversary.years}-year anniversary with CRYO-GEN!</div>`);
     d.buddies.forEach(b => parts.push(`<div style="font-size:13px;margin-bottom:8px">🤝 ${b.role === 'newcomer' ? `Your club buddy is <b>${E(b.with)}</b>` : `You are looking after <b>${E(b.with)}</b>`} · ${b.done} of ${b.of} first steps done</div>`));
     if (d.records.length) parts.push(`<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#8b95a5;margin-bottom:4px">🏆 Club records</div>${d.records.map(r => `<div style="font-size:13px;padding:3px 0"><b>${E(r.title)}</b> · ${E(r.holder)} · ${E(r.value)}${r.date ? ` <span style="color:#8b95a5">(${E(r.date)})</span>` : ''}</div>`).join('')}`);
+    try {
+      const so = await api('/api/me/shoutouts');
+      if (so.mine.length) parts.push(`<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#8b95a5;margin-bottom:4px">💛 Thanks for you</div>${so.mine.map(x => `<div style="font-size:13px;padding:2px 0"><b>${E(x.fromName)}</b>: ${E(x.msg)}</div>`).join('')}`);
+      parts.push(`<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#8b95a5;margin:8px 0 4px">🙌 Thank a clubmate${so.leftToday < 5 ? ` · ${so.leftToday} left today` : ''}</div>
+        <input id="so-q" class="inp" aria-label="Find a clubmate" placeholder="Start typing a name…" oninput="communityShoutFind(this.value)" style="margin-bottom:4px"/><div id="so-found" style="margin-bottom:4px"></div>
+        <input id="so-msg" class="inp" aria-label="Your thank-you" maxlength="140" placeholder="What are you thanking them for?" style="margin-bottom:4px"/><button type="button" class="btn" style="font-size:12px;padding:4px 12px" onclick="communityShoutSend()">Send thanks</button><div id="so-note" role="status" style="font-size:12px;margin-top:4px"></div>
+        ${so.recent.length ? `<div style="margin-top:8px;font-size:12px;color:#8b95a5">Recently: ${so.recent.slice(0, 4).map(x => `${E(x.fromName)} → ${E(x.toName)}`).join(' · ')}</div>` : ''}`);
+    } catch (e) { /* the thank-you box is optional */ }
     el.innerHTML = parts.length ? `<div class="card" style="padding:14px 16px;margin-bottom:16px">${parts.join('')}</div>` : '';
   }
+  let soTo = '', sot = null;
+  window.communityShoutFind = q => { clearTimeout(sot); soTo = ''; sot = setTimeout(async () => { const out = document.getElementById('so-found'); if (!out) return; if (q.trim().length < 2) { out.innerHTML = ''; return; } try { const r = (await api('/api/me/shoutouts/find?q=' + encodeURIComponent(q.trim()))).riders; out.innerHTML = r.map(x => `<button type="button" class="btn" style="font-size:12px;padding:2px 10px;margin:0 4px 4px 0" onclick="communityShoutPick('${E(x.zwid)}','${E(x.name).replace(/'/g, '')}')">${E(x.name)}</button>`).join('') || '<span style="font-size:12px;color:#9ca3af">Nobody found.</span>'; } catch (e) { out.innerHTML = ''; } }, 250); };
+  window.communityShoutPick = (z, n) => { soTo = z; document.getElementById('so-q').value = n; document.getElementById('so-found').innerHTML = ''; };
+  window.communityShoutSend = async () => {
+    const note = document.getElementById('so-note'), msg = val('so-msg'); if (!note) return;
+    if (!soTo) { note.textContent = 'Pick a clubmate from the list first.'; return; }
+    try { await api('/api/me/shoutouts', { to: soTo, msg }); note.textContent = 'Sent. Lovely.'; soTo = ''; setTimeout(loadCard, 900); } catch (e) { note.textContent = e.message; }
+  };
   window.communityRate = async (id, score) => { try { await api('/api/me/ride-feedback', { rideId: id, score }); } catch (e) { alert(e.message); } loadCard(); };
   // ── Race sign-ups: every series on one card, pre-filled, with what is missing flagged ──
   const FIX = { profile: ['My Profile', 'profile'] };
