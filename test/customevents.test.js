@@ -12,16 +12,17 @@ function fake({ aiOn = true, reply = '{}' } = {}) {
     if (c === 'DEL') { delete h[k]; return 1; }
     if (c === 'HGETALL') return Object.entries(h[k]).flat();
     if (c === 'INCR') { h[k]._n = (Number(h[k]._n) || 0) + 1; return h[k]._n; }
+    if (c === 'GET') return h[k]._n ?? null;
     if (c === 'EXPIRE') return 1;
     if (c === 'SET') { if (h[k]._v) return null; h[k]._v = f; return 'OK'; }
   });
   class HttpError extends Error { constructor(s, m) { super(m); this.status = s; } }
   let role = 'admin', me = { zwid: '1', name: 'Amy' }, posted = [], mails = [], notes = [], clock = Date.parse('2027-01-01T10:00:00Z');
   const ai = { enabled: () => aiOn, complete: async () => reply, json: t => { try { return JSON.parse(t); } catch (e) { return null; } } };
-  const ce = create({ redis, HttpError, ai, now: () => clock, mail: { sendDirect: async m => { mails.push(m); } }, notify: async (z, t) => { notes.push([z, t]); return true; }, readToken: t => t === 'good' ? { zwid: '7' } : null, tokenFor: z => 'tok' + z, hashIp: x => x, siteUrl: 'https://club.example',
+  const ce = create({ redis, HttpError, ai, roster: async () => ({ members: [{ zwift_id: '1', name: 'Amy' }, { zwift_id: '2', name: 'Bo' }, { zwift_id: '3', name: 'Cy' }] }), now: () => clock, mail: { sendDirect: async m => { mails.push(m); } }, notify: async (z, t) => { notes.push([z, t]); return true; }, readToken: t => t === 'good' ? { zwid: '7' } : null, tokenFor: z => 'tok' + z, hashIp: x => x, siteUrl: 'https://club.example',
     requireRole: (r, roles) => { if (!roles.includes(role)) throw new HttpError(403, 'no'); },
     roleFromRequest: () => role, memberFromRequest: () => me, discord: async (c, p) => { posted.push(p); return true; } });
-  return { ce, mails, notes, tick: v => { clock = Date.parse(v); }, set: (r, m) => { role = r; if (m !== undefined) me = m; }, posted, HttpError };
+  return { h, ce, mails, notes, tick: v => { clock = Date.parse(v); }, set: (r, m) => { role = r; if (m !== undefined) me = m; }, posted, HttpError };
 }
 const R = (f, n) => f.ce.routes[n];
 
@@ -113,4 +114,46 @@ test('reminders: maybes are nudged 3 and 1 days before the deadline, once each; 
   f.tick('2027-01-03T10:00:00Z'); await f.ce.runSchedule(Date.parse('2027-01-03T10:00:00Z')); await f.ce.runSchedule(Date.parse('2027-01-03T11:00:00Z'));
   assert.equal(f.notes.length - nb, 1); assert.match(f.notes[nb][1], /e\.html\?e=.*&?t=|\?t=tok1/); assert.equal(f.mails.length, base + 1);
   f.tick('2027-01-05T10:00:00Z'); await f.ce.runSchedule(Date.parse('2027-01-05T10:00:00Z')); assert.equal(f.notes.length - nb, 2);
+});
+
+test('share kit: one link per channel, a QR code, and channel stats; the series answers also put a member forward', async () => {
+  const f = fake();
+  const { event } = await R(f, 'POST /api/cevents/save')({}, { title: 'Tour de Boudicca', summary: 'Stage race', start: '2027-01-08', deadline: '2027-01-05', status: 'open' });
+  const k = await R(f, 'GET /api/cevents/kit')({}, {}, { id: event.id });
+  assert.match(k.links.discord, /e=.*&s=discord/); assert.match(k.texts.whatsapp, /s=whatsapp/); assert.ok(!k.texts.whatsapp.includes('**')); assert.match(k.qr, /<svg/);
+  f.set('member', null);
+  await f.ce.publicView({}, { e: event.id, s: 'discord' });
+  await f.ce.publicView({}, { e: event.id, s: 'discord' });
+  await f.ce.publicAnswer({}, { e: event.id, s: 'discord', status: 'in', name: 'Guest One', email: 'g@x.org', consent: true }, '1.2.3.4');
+  f.set('admin', { zwid: '1', name: 'Amy' });
+  const st = await R(f, 'GET /api/cevents/stats')({}, {}, { id: event.id });
+  assert.deepEqual(st.rows.find(r => r.src === 'discord'), { src: 'discord', views: 2, answers: 1 });
+});
+test('nudge: only members who have not answered, once each, preview first', async () => {
+  const f = fake();
+  const { event } = await R(f, 'POST /api/cevents/save')({}, { title: 'Ride', deadline: '2027-01-05', status: 'open' });
+  f.set('member', { zwid: '1', name: 'Amy' });
+  await R(f, 'POST /api/cevents/signup')({}, { id: event.id, status: 'in' });
+  f.set('admin');
+  assert.equal((await R(f, 'POST /api/cevents/nudge')({}, { id: event.id, preview: true })).waiting, 2);
+  const r = await R(f, 'POST /api/cevents/nudge')({}, { id: event.id });
+  assert.equal(r.sent, 2); assert.ok(f.notes.every(n => /e\.html\?e=.*&t=/.test(n[1])) && f.notes.length === 2);
+  f.set('member'); await assert.rejects(R(f, 'POST /api/cevents/nudge')({}, { id: event.id }), { status: 403 });
+});
+test('after the event, everyone who was in is thanked once', async () => {
+  const f = fake();
+  const { event } = await R(f, 'POST /api/cevents/save')({}, { title: 'Ride', start: '2027-01-08', end: '2027-01-08', status: 'open' });
+  f.set('member', { zwid: '1', name: 'Amy' }); f.tick('2027-01-07T10:00:00Z'); await R(f, 'POST /api/cevents/signup')({}, { id: event.id, status: 'in' });
+  f.tick('2027-01-09T09:00:00Z'); await f.ce.runSchedule(Date.parse('2027-01-09T09:00:00Z')); await f.ce.runSchedule(Date.parse('2027-01-09T10:00:00Z'));
+  assert.equal(f.notes.filter(n => /Thank you/.test(n[1])).length, 1);
+});
+
+test('a member saying In on the Ladder or DIRT link is also on the captains\' list; Not this time takes them off', async () => {
+  const f = fake(); f.set('member', { zwid: '5', name: 'Eve' });
+  await R(f, 'POST /api/cevents/signup')({}, { id: 'ladder', status: 'in' });
+  assert.ok(JSON.parse(f.h['cg:interest:ladder']['5']).name === 'Eve');
+  await R(f, 'POST /api/cevents/signup')({}, { id: 'dirt', status: 'in' });
+  assert.ok(f.h['cg:interest:drs']['5']);
+  await R(f, 'POST /api/cevents/signup')({}, { id: 'ladder', status: 'out' });
+  assert.equal(f.h['cg:interest:ladder']['5'], undefined);
 });
