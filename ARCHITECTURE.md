@@ -392,3 +392,7 @@ Everything is off until an administrator ticks it in Admin → Google Sheet sync
 - **Automatic drafting is off until an administrator switches it on** in the Studio settings. Writing a post by hand always works.
 - **More automatic posts:** rider **milestones** for riders who opted in (first win, podiums, 10th/25th/50th/100th race), noticed by comparing with the roster's last counts; a **tip of the week** every Thursday (only when the AI is on); a **month in review** on the 1st.
 - **Investigations bring in the rider's whole file** (`GET /api/inv/rider`): roster numbers and how weight, W/kg and vELO have moved, membership, teams and set-up notes (the existing staff profile), ZRL turn-out, earlier fair-play items and other cases. **Ask about this case** (`POST /api/inv/ask`) answers from that and the case, without the rider's name or ID; the AI summary uses the same background.
+
+## Website "My club life" (signed member summary)
+
+`GET /api/wp/member-summary/<zwiftId>` is called server-to-server by the cryogen.team WordPress plugin (`CG_ClubLink`). It uses the same HMAC link as `/api/wp/admin-summary` (`WP_SYNC_SECRET`, headers `X-Cryogen-Ts` / `X-Cryogen-Signature`, ±5 min), but the Zwift ID is part of the signed path so a signature cannot be reused for another member. It returns only that member's own data: last 3 race results, Ride Ons received, social-ride streak and upcoming rides (`rideOn.overview`, shared with the Home card). No other rider's name, no Zwift IDs, no email. Unknown IDs get `{known:false}`.

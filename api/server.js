@@ -1993,6 +1993,25 @@ async function handleWpAdminSummary(req, res){
   });
 }
 
+// App -> WordPress pull for ONE member's own club summary, shown in the members area of cryogen.team. Signed like the admin summary, and the Zwift ID is
+// part of the signed path, so a request for one member cannot be turned into a request for another. It returns only that rider's own numbers
+// (their recent results, Ride Ons received, social ride streak and the rides they have a place on): never another rider's name, email or Discord details.
+async function handleWpMemberSummary(req, res, zwid){
+  wpSignedRequest(req, `/api/wp/member-summary/${zwid}`);
+  let rider = null;
+  try { rider = (await fetchRoster()).riders.find(r => String(r.riderId) === zwid) || null; } catch (e) { return sendJSON(res, 503, { error: 'The club roster is not available right now.' }); }
+  if (!rider || !rider.name) return sendJSON(res, 200, { known: false });
+  const [ro, results] = await Promise.allSettled([rideOn.overview({ zwid, name: rider.name }), clubResults.mine(zwid)]);
+  const o = ro.status === 'fulfilled' ? ro.value : null;
+  sendJSON(res, 200, {
+    known: true,
+    at: new Date().toISOString(),
+    name: rider.name,
+    results: results.status === 'fulfilled' ? results.value.slice(0, 3).map(r => ({ title: r.title, time: r.time, pos: r.pos, catPos: r.catPos, cat: r.cat, field: r.field, kudos: r.kudos })) : [],
+    rideOn: o ? { received: o.received, streak: o.streak, upcoming: o.upcoming } : null,
+  });
+}
+
 async function fetchRoster(){
   if (rosterCache && Date.now() - rosterCache.at < ROSTER_TTL_MS && await membersChangedAt() <= rosterCache.at) return rosterCache;
   const auth = process.env.WP_API_USER && process.env.WP_API_APP_PASSWORD
@@ -3291,6 +3310,8 @@ async function route(req, res){
   if (pathname === '/api/login' && req.method === 'POST') return handleLogin(req, res);
   if (pathname === '/api/wp/members-changed' && req.method === 'POST') return handleWpMembersChanged(req, res);
   if (pathname === '/api/wp/admin-summary' && req.method === 'GET') return handleWpAdminSummary(req, res);
+  const wpMember = /^\/api\/wp\/member-summary\/(\d{1,12})$/.exec(pathname);
+  if (wpMember && req.method === 'GET') return handleWpMemberSummary(req, res, wpMember[1]);
   if (pathname === '/api/roster' && req.method === 'GET') return handleRoster(req, res);
   if (pathname === '/api/auth/status' && req.method === 'GET'){
     return sendJSON(res, 200, { sso: Boolean(process.env.WP_SSO_SECRET), url: WP_SSO_LOGIN_URL, lostPasswordUrl: `${wpSite()}/wp-login.php?action=lostpassword`, requireLogin: memberLoginRequired(), staging: process.env.STAGING === '1' });
