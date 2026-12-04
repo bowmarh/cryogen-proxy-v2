@@ -26,6 +26,7 @@ const KEYS = {
   locks: 'cg:locks',     // field "<series>" -> "1"
   rides: 'cg:rides',     // field "<ride id>" -> ride JSON
   rsvps: 'cg:rsvps',     // field "<ride id>|<lowercase name>"
+  rsvpZwid: 'cg:rsvp:zwid', // same field -> the Zwift ID of the SIGNED-IN member who RSVP'd. Private (never sent to a browser): only used to send them a direct message.
   rideSent: 'cg:rides:sent', // field "<ride id>:reminder" -> ISO time, so a ride is announced once
 };
 
@@ -400,7 +401,7 @@ const DATA_ROUTES = {
     const id = rideId(body.id);
     const [fields] = await redis([['HKEYS', KEYS.rsvps]]);
     const rsvpFields = fields.filter(f => f.startsWith(`${id}|`));
-    await redis([['HDEL', KEYS.rides, id], ...(rsvpFields.length ? [['HDEL', KEYS.rsvps, ...rsvpFields]] : [])]);
+    await redis([['HDEL', KEYS.rides, id], ...(rsvpFields.length ? [['HDEL', KEYS.rsvps, ...rsvpFields], ['HDEL', KEYS.rsvpZwid, ...rsvpFields]] : [])]);
   },
 
   'POST /api/rsvps': async (req, body) => {
@@ -409,6 +410,10 @@ const DATA_ROUTES = {
     const entry = { name, ts: new Date().toISOString() };
     const [added] = await redis([['HSETNX', KEYS.rsvps, `${id}|${name.toLowerCase()}`, JSON.stringify(entry)]]);
     if (!added) throw new HttpError(409, "Already RSVP'd!");
+    // Remember which rider this RSVP belongs to so a later waitlist or Ride On message can reach them. Only a signed-in member's own session counts:
+    // a guest-typed Zwift ID could point a message at somebody else.
+    const m = memberFromRequest(req);
+    if (m) await redis([['HSET', KEYS.rsvpZwid, `${id}|${name.toLowerCase()}`, m.zwid]]);
   },
 
   'POST /api/rsvps/cancel': async (req, body) => {
@@ -420,10 +425,15 @@ const DATA_ROUTES = {
       ride = state.rides.find(r => r.id === id) || null;
       if (ride) moved = ridecap.promotedOnCancel(state.rsvps[id], name, ridecap.maxOf(ride));
     } catch (e) { console.error('Waitlist check:', e.message); }
-    await redis([['HDEL', KEYS.rsvps, `${id}|${name.toLowerCase()}`]]);
+    await redis([['HDEL', KEYS.rsvps, `${id}|${name.toLowerCase()}`], ['HDEL', KEYS.rsvpZwid, `${id}|${name.toLowerCase()}`]]);
     if (moved) {
       await discord('public', { content: `🎉 **${discordEscape(moved.name)}** moves up from the waitlist and is now riding **${discordEscape(ride.title)}** (${ride.date}${ride.time ? ` at ${discordEscape(ride.time)}` : ''}).` })
         .catch(e => console.error('Waitlist post:', e.message));
+      // Tell the rider personally (when automatic messages are on, their Discord/phone is linked, and they have not switched social-ride messages off).
+      try {
+        const [zw] = await redis([['HGET', KEYS.rsvpZwid, `${id}|${moved.name.toLowerCase()}`]]);
+        if (zw) await comms.notify(zw, `🎉 A place opened up on "${ride.title}" (${ride.date}${ride.time ? ` at ${ride.time}` : ''}): you are off the waitlist and riding! Details: ${SITE_URL} → Social Rides.`, { kind: 'rides', key: `waitlist:${id}:${zw}` });
+      } catch (e) { console.error('Waitlist message:', e.message); }
     }
   },
 };
@@ -2675,7 +2685,7 @@ const clubResults = require('../lib/clubresults')({ redis, HttpError, requireRol
   isCaptain: async zwid => { const { round } = await zrl.load(); return !!(round && round.teams.some(t => t.captain === String(zwid))); } });
 
 // Zwift Club Ladder (lib/ladder.js): the 5v5 head-to-head ladder, roster of 15, three-rank line-ups.
-const rideOn = require('../lib/rideon')({ redis, HttpError, memberFromRequest, loadState });   // 💪 Ride On: members cheer the riders they shared a social ride with
+const rideOn = require('../lib/rideon')({ redis, HttpError, memberFromRequest, loadState, rsvpZwidKey: KEYS.rsvpZwid, notify: (...a) => comms.notify(...a) });   // 💪 Ride On: members cheer the riders they shared a social ride with
 const ladder = require('../lib/ladder')({
   autoLog, notify: (...a) => comms.notify(...a), fetchZrResults, redis, HttpError, text, requireRole, roleFromRequest, memberFromRequest, discord, discordEscape, getRiders: async () => (await fetchRoster()).riders, siteUrl: SITE_URL,
 });
@@ -3127,7 +3137,7 @@ const clubTheme = require('../lib/clubtheme')({ redis, HttpError, requireRole })
 const community = require('../lib/community')({ redis, HttpError, requireRole, memberFromRequest });   // newcomer buddies, anniversaries, the records board
 const tableViews = require('../lib/tableviews')({ redis, HttpError, requireRole });
 const feed = require('../lib/feed')({ redis, HttpError, requireRole, memberFromRequest, roleFromRequest });
-const clubDigest = require('../lib/clubdigest')({ redis, clubResults, feed });   // one line of club news in the bell every Monday
+const clubDigest = require('../lib/clubdigest')({ redis, clubResults, feed, rideOnWeek: now => rideOn.week(now) });   // one line of club news in the bell every Monday
 const streams = require('../lib/streams')({ redis, HttpError, memberFromRequest, roleFromRequest, teamsOf: async () => {
   const d = await zrl.load(); if (!d.round || !d.round.published) return {};   // team names only once the rosters are out
   const names = Object.fromEntries((d.round.teams || []).map(t => [t.id, t.name])); const out = {};

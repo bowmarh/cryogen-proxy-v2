@@ -1,0 +1,99 @@
+'use strict';
+// Direct messages for social rides: the rider who moves up a waitlist, and the rider who gets a Ride On.
+const { test, before, after, beforeEach } = require('node:test');
+const assert = require('node:assert/strict');
+const h = require('./helpers');
+
+h.setEnv();
+let app, world, admin;
+before(async () => { world = h.createWorld(); app = await h.startApp(world); admin = await app.login('admin'); });
+after(() => { delete process.env.DISCORD_BOT_TOKEN; return app.close(); });
+beforeEach(() => { app.world.db = {}; app.world.discord.length = 0; world.dms = []; world.dmFail = new Set(); process.env.DISCORD_BOT_TOKEN = 'bot'; });
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const D = z => `7${z}`.padStart(18, '0');                    // a Discord user id for a Zwift id
+const A = { get token() { return admin; } };
+const link = async (...zwids) => { for (const z of zwids) await app.post('/api/comms/link', { zwid: z, discordId: D(z) }, A); };
+let seq = 0;
+async function ride(extra) {
+  await sleep(2);
+  await app.post('/api/rides', { title: `Msg ride ${++seq}`, date: h.ymd(1), time: '07:30', max: 1, ...extra }, A);
+  return (await app.get('/api/state')).body.rides.find(r => r.title === `Msg ride ${seq}`);
+}
+const dmsTo = z => world.dms.filter(d => d.userId === D(z));
+
+test('a rider who moves up the waitlist gets a direct message, once, and only with automatic messages on and their Discord linked', async () => {
+  const [a, b] = [await app.memberSession('1002'), await app.memberSession('1003')];
+  const r = await ride({});
+  await app.post('/api/rsvps', { rideId: r.id }, { token: a }); await sleep(4); await app.post('/api/rsvps', { rideId: r.id }, { token: b });
+  await link('1003');
+  await app.post('/api/rsvps/cancel', { rideId: r.id }, { token: a });
+  assert.equal(world.dms.length, 0, 'automatic messages are off by default');
+  await app.post('/api/comms/auto', { nudge: true }, A);
+  await app.post('/api/rsvps', { rideId: r.id }, { token: a });   // back in, now behind b? b is going, a waits
+  await app.post('/api/rsvps/cancel', { rideId: r.id }, { token: b });   // b leaves: a moves up (a is not linked)
+  assert.equal(dmsTo('1003').length, 0, 'nobody is told about someone else moving up');
+  assert.equal(world.dms.length, 0, 'a rider whose Discord is not linked gets no message, and nothing fails');
+  // now the linked rider: b rejoins behind a, a leaves
+  await app.post('/api/rsvps', { rideId: r.id }, { token: b });
+  await app.post('/api/rsvps/cancel', { rideId: r.id }, { token: a });
+  const got = dmsTo('1003');
+  assert.equal(got.length, 1);
+  assert.match(got[0].body.content, /A place opened up on "Msg ride \d+"/);
+  assert.match(got[0].body.content, /off the waitlist and riding/);
+  assert.match(got[0].body.content, /at 07:30/);
+  // the same rider moving up on the same ride again does not send a second message
+  await app.post('/api/rsvps', { rideId: r.id }, { token: a });
+  await app.post('/api/rsvps/cancel', { rideId: r.id }, { token: b });
+  await app.post('/api/rsvps', { rideId: r.id }, { token: b });
+  await app.post('/api/rsvps/cancel', { rideId: r.id }, { token: a });
+  assert.equal(dmsTo('1003').length, 1, 'one message per rider per ride');
+});
+
+test('a guest who types a linked rider\'s Zwift ID cannot make that rider receive messages; the club channel still announces the move', async () => {
+  const a = await app.memberSession('1002');
+  await link('1003'); await app.post('/api/comms/auto', { nudge: true }, A);
+  const r = await ride({});
+  await app.post('/api/rsvps', { rideId: r.id }, { token: a }); await sleep(4);
+  await app.post('/api/rsvps', { rideId: r.id, name: 'Guest Gus', zwid: '1003' });   // a guest claiming rider 1003
+  app.world.discord.length = 0;
+  await app.post('/api/rsvps/cancel', { rideId: r.id }, { token: a });
+  assert.equal(world.dms.length, 0, 'the typed Zwift ID is ignored: only a signed-in member\'s own session links an RSVP to a rider');
+  assert.ok(app.world.discord.some(p => /Guest Gus\*\* moves up from the waitlist/.test(p.body.content)), 'the channel post is unchanged');
+});
+
+test('a Ride On sends the rider one anonymous message per ride, however many clubmates cheer them', async () => {
+  const [a, b, c] = [await app.memberSession('1002'), await app.memberSession('1003'), await app.memberSession('1004', { name: 'Cy Rider' })];
+  await link('1003'); await app.post('/api/comms/auto', { nudge: true }, A);
+  const r = await ride({ date: h.ymd(0), max: 10 });
+  for (const t of [a, b, c]) { await app.post('/api/rsvps', { rideId: r.id }, { token: t }); await sleep(4); }
+  const names = (await app.get('/api/state')).body.rsvps[r.id].map(x => x.name);
+  const bName = names[1], cName = names[2];
+  assert.equal((await app.post('/api/rides/rideon', { rideId: r.id, name: bName }, { token: a })).status, 200);
+  assert.equal(dmsTo('1003').length, 1);
+  assert.match(dmsTo('1003')[0].body.content, /A clubmate gave you a Ride On after "Msg ride \d+"/);
+  assert.doesNotMatch(dmsTo('1003')[0].body.content, new RegExp(names[0]), 'it never says who');
+  await app.post('/api/rides/rideon', { rideId: r.id, name: bName }, { token: c });                // a second clubmate cheers
+  await app.post('/api/rides/rideon', { rideId: r.id, name: bName }, { token: a });                // a takes theirs back
+  await app.post('/api/rides/rideon', { rideId: r.id, name: bName }, { token: a });                // and gives it again
+  assert.equal(dmsTo('1003').length, 1, 'one message per rider per ride');
+  const toC = await app.post('/api/rides/rideon', { rideId: r.id, name: cName }, { token: a });   // c has no linked Discord
+  assert.equal(toC.status, 200); assert.equal(world.dms.length, 1, 'cheering a rider with no linked Discord works and sends nothing');
+});
+
+test('nothing private leaks: the public state carries no Zwift IDs, and removing or cancelling clears the link', async () => {
+  const a = await app.memberSession('1002');
+  const r = await ride({ max: 5 });
+  await app.post('/api/rsvps', { rideId: r.id }, { token: a });
+  const state = (await app.get('/api/state')).body;
+  assert.deepEqual(Object.keys(state).sort(), ['locks', 'rides', 'rsvps', 'signups']);
+  assert.deepEqual(Object.keys(state.rsvps[r.id][0]).sort(), ['name', 'ts'], 'an RSVP is only a name and a time');
+  const links = () => Object.keys((app.world.db['cg:rsvp:zwid']) || {}).filter(f => f.startsWith(`${r.id}|`));
+  assert.equal(links().length, 1, 'the private link exists');
+  await app.post('/api/rsvps/cancel', { rideId: r.id }, { token: a });
+  assert.equal(links().length, 0, 'cancelling removes it');
+  await app.post('/api/rsvps', { rideId: r.id }, { token: a });
+  assert.equal(links().length, 1);
+  await app.post('/api/rides/remove', { id: r.id }, A);
+  assert.equal(links().length, 0, 'removing the ride removes it');
+});

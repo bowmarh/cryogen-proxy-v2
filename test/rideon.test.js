@@ -99,3 +99,18 @@ test('through the app: members cheer each other, associate members can use it, g
     assert.equal(JSON.stringify((await app.get('/api/state')).body).includes('rideon'), false);
   } finally { await app.close(); }
 });
+
+test('week(): counts the Ride Ons given on rides from the last seven days and names who got the most', async () => {
+  const NOW = Date.parse('2026-11-23T09:00:00Z'), d = n => new Date(NOW - n * 864e5).toISOString().slice(0, 10);
+  const state = {
+    rides: [ride({ id: '1', date: d(2) }), ride({ id: '2', date: d(5) }), ride({ id: '3', date: d(9) }), ride({ id: '4', date: d(-3) })],   // 3 is too old, 4 is still to come
+    rsvps: { 1: rsvp('Ann Able', 'Bo Brown'), 2: rsvp('Ann Able', 'Cy Cole'), 3: rsvp('Bo Brown'), 4: rsvp('Bo Brown') },
+  };
+  const t = build(state);
+  t.db['cg:rideon'] = { '1|bo brown': JSON.stringify([ '1', '2', '3' ]), '2|cy cole': JSON.stringify([ '1' ]), '2|ann able': JSON.stringify([ '9' ]), '3|bo brown': JSON.stringify([ '1', '2' ]), '4|bo brown': JSON.stringify([ '1' ]) };
+  assert.deepEqual(await t.r.week(NOW), { total: 5, top: { name: 'Bo Brown', n: 3 } }, 'old and future rides do not count; the name keeps its capitals');
+  t.db['cg:rideon'] = {};
+  assert.deepEqual(await t.r.week(NOW), { total: 0, top: null });
+  t.db['cg:rideon'] = { '1|bo brown': JSON.stringify([ '1' ]), '1|ann able': JSON.stringify([ '2' ]) };
+  assert.equal((await t.r.week(NOW)).top.name, 'Ann Able', 'a tie goes to the name that sorts first, so the line never flips between runs');
+});
