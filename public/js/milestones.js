@@ -46,6 +46,27 @@
       <div style="font-size:13px;margin-bottom:6px"><b>${challenge.done}</b> of ${challenge.goal} club race finishes${met ? ' · goal beaten, well done team!' : ` · ${challenge.goal - challenge.done} to go`}</div>
       <div role="progressbar" aria-valuemin="0" aria-valuemax="${challenge.goal}" aria-valuenow="${Math.min(challenge.done, challenge.goal)}" style="height:8px;border-radius:4px;background:rgba(255,255,255,0.1);overflow:hidden"><div style="height:100%;width:${pct}%;background:${met ? '#22c55e' : 'var(--accent)'}"></div></div></div>`;
   }
+  // A picture of the season to post or send: drawn in the browser, nothing is uploaded. Shared with the phone's share sheet where there is one, otherwise saved as a PNG.
+  function cardLines(rc) {
+    const l = [`${rc.races} race${rc.races === 1 ? '' : 's'} · ${rc.podiums} podium${rc.podiums === 1 ? '' : 's'} · ${rc.wins} win${rc.wins === 1 ? '' : 's'}`];
+    if (rc.best !== null) l.push(`Best finish #${rc.best}`);
+    if (rc.busiest) l.push(`Busiest month: ${rc.busiest.month} (${rc.busiest.races})`);
+    if (rc.streak >= 2) l.push(`Longest streak: ${rc.streak} weeks`);
+    return l;
+  }
+  async function shareCard(rc) {
+    const c = document.createElement('canvas'); c.width = 1080; c.height = 1080; const g = c.getContext('2d'); if (!g) return;
+    const accent = (getComputedStyle(document.documentElement).getPropertyValue('--accent') || '').trim() || '#22d3ee';
+    g.fillStyle = '#0b1220'; g.fillRect(0, 0, 1080, 1080); g.fillStyle = accent; g.fillRect(0, 0, 1080, 18);
+    g.fillStyle = '#fff'; g.font = '800 64px system-ui,sans-serif'; g.fillText('CRYO-GEN', 80, 170);
+    g.fillStyle = accent; g.font = '700 44px system-ui,sans-serif'; g.fillText('My season so far', 80, 240);
+    g.fillStyle = '#e5e7eb'; g.font = '600 52px system-ui,sans-serif'; cardLines(rc).forEach((t, i) => g.fillText(t, 80, 400 + i * 120));
+    g.fillStyle = '#8b95a5'; g.font = '500 34px system-ui,sans-serif'; g.fillText('club.cryogen.team', 80, 1000);
+    const blob = await new Promise(r => c.toBlob(r, 'image/png')); if (!blob) return;
+    const file = new File([blob], 'cryogen-season.png', { type: 'image/png' });
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'My CRYO-GEN season' }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'cryogen-season.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
   let last = null, showRecap = false;
   function render(list) {
     if (list) { last = list; if (list.length && (window.role || sessionStorage.getItem('role')) === 'member') loadChallenge(); }
@@ -60,9 +81,10 @@
       <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#8b95a5;margin-bottom:6px">Badges · ${got.length} of ${BADGES.length}</div><div style="display:flex;flex-wrap:wrap;gap:6px">${badges}</div>
       ${challengeHtml()}
       <div style="margin-top:10px"><button type="button" id="recap-toggle" class="btn" style="font-size:12px;padding:4px 12px">${showRecap ? 'Hide' : '📊 My season so far'}</button></div>
-      ${showRecap ? `<div style="margin-top:10px;font-size:13px;line-height:1.6">${rc.races ? `This season: <b>${rc.races}</b> race${rc.races === 1 ? '' : 's'}, <b>${rc.podiums}</b> podium${rc.podiums === 1 ? '' : 's'}, <b>${rc.wins}</b> win${rc.wins === 1 ? '' : 's'}${rc.best !== null ? `, best finish <b>#${rc.best}</b>` : ''}${rc.avg !== null ? `, average place <b>#${rc.avg}</b>` : ''}. ${rc.busiest ? `Busiest month: <b>${E(rc.busiest.month)}</b> (${rc.busiest.races}). ` : ''}${rc.streak >= 2 ? `Longest streak: <b>${rc.streak} weeks</b>.` : ''}` : 'No races yet this season. Your first one starts the story.'}</div>` : ''}</div>`;
+      ${showRecap ? `<div style="margin-top:10px;font-size:13px;line-height:1.6">${rc.races ? `This season: <b>${rc.races}</b> race${rc.races === 1 ? '' : 's'}, <b>${rc.podiums}</b> podium${rc.podiums === 1 ? '' : 's'}, <b>${rc.wins}</b> win${rc.wins === 1 ? '' : 's'}${rc.best !== null ? `, best finish <b>#${rc.best}</b>` : ''}${rc.avg !== null ? `, average place <b>#${rc.avg}</b>` : ''}. ${rc.busiest ? `Busiest month: <b>${E(rc.busiest.month)}</b> (${rc.busiest.races}). ` : ''}${rc.streak >= 2 ? `Longest streak: <b>${rc.streak} weeks</b>.` : ''}` : 'No races yet this season. Your first one starts the story.'}</div>${rc.races ? '<div style="margin-top:8px"><button type="button" id="recap-share" class="btn" style="font-size:12px;padding:4px 12px">📤 Share my season card</button></div>' : ''}` : ''}</div>`;
     el.querySelectorAll('.goal-btn').forEach(b => b.addEventListener('click', () => { setGoal(Number(b.dataset.n)); render(); }));
+    const sh = document.getElementById('recap-share'); if (sh) sh.addEventListener('click', () => shareCard(rc));
     const t = document.getElementById('recap-toggle'); if (t) t.addEventListener('click', () => { showRecap = !showRecap; render(); });
   }
-  window.Milestones = { render, stats, recap, BADGES, challengeHtml, setChallenge: c => { challenge = c; } };
+  window.Milestones = { shareCard, cardLines, render, stats, recap, BADGES, challengeHtml, setChallenge: c => { challenge = c; } };
 })();
