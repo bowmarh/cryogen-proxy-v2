@@ -5,6 +5,8 @@
   const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const KEY = 'cg:whatsnew:seen';
   const NOTES = [
+    { id: '2026-12-09', title: "What's new", all: ['Home now shows your social ride streak: how many weeks in a row you have joined a social ride. Join one every week to keep it going.'],
+      staff: [] },
     { id: '2026-12-08', title: "What's new", all: ['If a place opens up on a social ride waitlist, or a clubmate gives you a 💪 Ride On, you now get a direct message (when club messages are on in My Profile). The weekly club news also counts the week\'s Ride Ons.'],
       staff: [] },
     { id: '2026-12-07', title: "What's new", all: ['Home now tells you when clubmates give you a 💪 Ride On on your social rides.'],

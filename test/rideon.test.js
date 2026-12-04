@@ -114,3 +114,21 @@ test('week(): counts the Ride Ons given on rides from the last seven days and na
   t.db['cg:rideon'] = { '1|bo brown': JSON.stringify([ '1' ]), '1|ann able': JSON.stringify([ '2' ]) };
   assert.equal((await t.r.week(NOW)).top.name, 'Ann Able', 'a tie goes to the name that sorts first, so the line never flips between runs');
 });
+
+test('the Ride On list also carries the rider\'s social ride streak: only rides they were going on and that have happened', async () => {
+  const dayN = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  const state = {
+    rides: [ride({ id: 'a', date: dayN(0), max: 5 }), ride({ id: 'b', date: dayN(7), max: 5 }), ride({ id: 'c', date: dayN(14), max: 5 }),
+            ride({ id: 'w', date: dayN(21), max: 1 }),                       // Ann is on the waitlist here: no credit
+            ride({ id: 'f', date: dayN(-7), max: 5 }),                       // still to come: no credit
+            ride({ id: 'x', date: dayN(28), max: 5 })],                       // Ann did not ride this one
+    rsvps: { a: rsvp('Ann'), b: rsvp('Ann'), c: rsvp('Ann'), w: rsvp('Bo', 'Ann'), f: rsvp('Ann'), x: rsvp('Bo') },
+  };
+  const t = build(state), ann = { member: { zwid: '90001', name: 'Ann' } };
+  const v = await t.get(ann);
+  assert.deepEqual(v.streak, { current: 3, best: 3, thisWeek: true, total: 3 });
+  const bo = await t.get({ member: { zwid: '90002', name: 'Bo' } });
+  assert.equal(bo.streak.total, 2, 'Bo was really going on w (first in, so not waitlisted) and x, and nothing else');
+  assert.equal(bo.streak.current, 0, 'those were four and five weeks ago, so no live streak');
+  assert.equal((await t.get({ member: { zwid: '90003', name: 'Nobody' } })).streak.current, 0);
+});
