@@ -19,7 +19,9 @@
   function stats(list, now = Date.now()) {
     const done = (list || []).filter(r => r.time), ps = done.map(place).filter(p => p != null), weeks = [...new Set(done.map(r => weekOf(r.time)))].sort((a, b) => a - b);
     let best = 0, run = 0, prev = null; for (const w of weeks) { run = prev !== null && w === prev + 1 ? run + 1 : 1; best = Math.max(best, run); prev = w; }
-    return { races: done.length, podiums: ps.filter(p => p <= 3).length, wins: ps.filter(p => p === 1).length, best: ps.length ? Math.min(...ps) : null, bestStreak: best,
+    const wn = weekOf(now / 1000), lastW = weeks.length ? weeks[weeks.length - 1] : null; let cur = 0;
+    if (lastW !== null && wn - lastW <= 1) { cur = 1; for (let i = weeks.length - 2; i >= 0 && weeks[i] === weeks[i + 1] - 1; i--) cur++; }   // a run that reaches this week or last week is still alive
+    return { currentStreak: cur, weeksAway: lastW === null ? null : wn - lastW, races: done.length, podiums: ps.filter(p => p <= 3).length, wins: ps.filter(p => p === 1).length, best: ps.length ? Math.min(...ps) : null, bestStreak: best,
       thisWeek: done.filter(r => weekOf(r.time) === weekOf(now / 1000)).length };
   }
   function recap(list, now = Date.now()) {
@@ -30,6 +32,12 @@
   }
   const getGoal = () => { try { const n = parseInt(localStorage.getItem('cg:goal:week'), 10); return n > 0 && n <= 14 ? n : 0; } catch (e) { return 0; } };
   const setGoal = n => { try { localStorage.setItem('cg:goal:week', String(n)); } catch (e) { /* kept for this visit only */ } };
+  // One friendly line about momentum: a live streak to protect, or a gentle welcome back. Shown only on the rider's own page; nothing is sent to anyone.
+  function momentum(s) {
+    if (s.currentStreak >= 2) return { icon: '🔥', text: `${s.currentStreak}-week streak.${s.thisWeek ? ' Safe for this week.' : ' Race this week to keep it going.'}` };
+    if (s.weeksAway !== null && s.weeksAway >= 3) return { icon: '👋', text: `It has been ${s.weeksAway} weeks since your last race. Your club mates would love to see you back.` };
+    return null;
+  }
   function ring(done, goal) {
     const r = 26, c = 2 * Math.PI * r, f = goal ? Math.min(1, done / goal) : 0;
     return `<svg width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="${done} of ${goal} races this week"><circle cx="32" cy="32" r="${r}" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="7"/><circle cx="32" cy="32" r="${r}" fill="none" stroke="${f >= 1 ? '#22c55e' : 'var(--accent)'}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 32 32)"/><text x="32" y="37" text-anchor="middle" font-size="15" font-weight="800" fill="currentColor">${done}/${goal || '–'}</text></svg>`;
@@ -79,6 +87,7 @@
       <div style="flex:1;min-width:180px"><div style="font-weight:800">🎯 Weekly goal</div><div style="font-size:12px;color:#8b95a5;margin:2px 0 6px">${goal ? (s.thisWeek >= goal ? 'Goal reached. Nice week.' : `${goal - s.thisWeek} more race${goal - s.thisWeek === 1 ? '' : 's'} to fill the ring.`) : 'Pick how many races you want each week.'}</div>
         <div role="group" aria-label="Races a week goal">${[1, 2, 3, 4].map(n => `<button type="button" class="goal-btn" data-n="${n}" aria-pressed="${goal === n}" style="font-size:12px;padding:2px 10px;margin-right:4px;border-radius:10px;border:1px solid ${goal === n ? 'var(--accent)' : 'rgba(255,255,255,0.15)'};background:${goal === n ? 'rgba(var(--accent-rgb),0.15)' : 'transparent'};color:inherit;cursor:pointer">${n}</button>`).join('')}</div></div></div>
       <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#8b95a5;margin-bottom:6px">Badges · ${got.length} of ${BADGES.length}</div><div style="display:flex;flex-wrap:wrap;gap:6px">${badges}</div>
+      ${(m => m ? `<div role="status" style="font-size:13px;margin-top:10px;padding:8px 12px;border-radius:8px;background:rgba(255,255,255,0.05)">${m.icon} ${E(m.text)}</div>` : '')(momentum(s))}
       ${challengeHtml()}
       <div style="margin-top:10px"><button type="button" id="recap-toggle" class="btn" style="font-size:12px;padding:4px 12px">${showRecap ? 'Hide' : '📊 My season so far'}</button></div>
       ${showRecap ? `<div style="margin-top:10px;font-size:13px;line-height:1.6">${rc.races ? `This season: <b>${rc.races}</b> race${rc.races === 1 ? '' : 's'}, <b>${rc.podiums}</b> podium${rc.podiums === 1 ? '' : 's'}, <b>${rc.wins}</b> win${rc.wins === 1 ? '' : 's'}${rc.best !== null ? `, best finish <b>#${rc.best}</b>` : ''}${rc.avg !== null ? `, average place <b>#${rc.avg}</b>` : ''}. ${rc.busiest ? `Busiest month: <b>${E(rc.busiest.month)}</b> (${rc.busiest.races}). ` : ''}${rc.streak >= 2 ? `Longest streak: <b>${rc.streak} weeks</b>.` : ''}` : 'No races yet this season. Your first one starts the story.'}</div>${rc.races ? '<div style="margin-top:8px"><button type="button" id="recap-share" class="btn" style="font-size:12px;padding:4px 12px">📤 Share my season card</button></div>' : ''}` : ''}</div>`;
@@ -86,5 +95,5 @@
     const sh = document.getElementById('recap-share'); if (sh) sh.addEventListener('click', () => shareCard(rc));
     const t = document.getElementById('recap-toggle'); if (t) t.addEventListener('click', () => { showRecap = !showRecap; render(); });
   }
-  window.Milestones = { shareCard, cardLines, render, stats, recap, BADGES, challengeHtml, setChallenge: c => { challenge = c; } };
+  window.Milestones = { momentum, shareCard, cardLines, render, stats, recap, BADGES, challengeHtml, setChallenge: c => { challenge = c; } };
 })();
