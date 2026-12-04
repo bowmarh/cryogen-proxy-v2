@@ -1180,7 +1180,7 @@ function showTab(id,btn){
   document.getElementById('page-'+id).classList.add('active');
   btn.classList.add('active');
   if(id==='dashboard')loadResults();
-  if(id==='events')renderEvents();
+  if(id==='events'){renderEvents();if(window.CEvents)CEvents.load();}
   if(id==='profile')renderProfile(); if(id==='profile'&&role==='member'&&window.MemberCards) MemberCards.loadMyData();
   if(id==='rides'){ renderRidesTabs(); if(!isAssoc()) loadCover(); }
   if(id==='ttt'){ loadTtt(); syncAuto('ttt'); }
