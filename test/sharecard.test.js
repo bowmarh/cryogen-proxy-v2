@@ -14,3 +14,16 @@ test('the share card lists the season, leaving out what is not there', () => {
   assert.deepEqual(Array.from(M.cardLines({ races: 12, podiums: 3, wins: 1, best: 1, streak: 4, busiest: { month: 'March', races: 5 } })),
     ['12 races · 3 podiums · 1 win', 'Best finish #1', 'Busiest month: March (5)', 'Longest streak: 4 weeks']);
 });
+
+test('momentum: a live streak is cheered, a long gap is met kindly, otherwise nothing', () => {
+  const M = ctx.Milestones, day = 7 * 86400, now = Date.UTC(2026, 10, 25) / 1000;
+  const at = (...wk) => wk.map(w => ({ time: now - w * day }));
+  const s = l => M.stats(l, now * 1000);
+  assert.equal(s(at(2, 1, 0)).currentStreak, 3);
+  assert.match(M.momentum(s(at(2, 1, 0))).text, /3-week streak.*Safe/);
+  assert.match(M.momentum(s(at(2, 1))).text, /Race this week/);
+  assert.equal(s(at(5, 4)).currentStreak, 0, 'a run that ended weeks ago is over');
+  assert.match(M.momentum(s(at(6))).text, /6 weeks since your last race/);
+  assert.equal(M.momentum(s(at(1))), null);
+  assert.equal(M.momentum(s([])), null, 'someone who has never raced is not told they were missed');
+});
