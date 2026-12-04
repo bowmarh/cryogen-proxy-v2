@@ -29,6 +29,7 @@
       } else h += `<div style="margin-top:10px;font-size:12px;color:#9ca3af">Sign-ups are closed.${m ? ` You said <b style="color:${col[m.status]}">${E(lab[m.status])}</b>.` : ''}</div>`;
       if (m) h += `<div style="margin-top:6px;font-size:12px;color:${col[m.status]}">Your answer: <b>${E(lab[m.status])}</b></div>`;
     }
+    if (staff && e.share) h += `<div style="margin-top:10px;font-size:12px;color:#9ca3af">Share link: <a href="${E(e.share)}" target="_blank" rel="noopener noreferrer">${E(e.share)}</a> <button class="btn-ghost" style="width:auto;padding:2px 10px;font-size:11px" data-cev-copy="${E(e.share)}">Copy</button></div>`;
     if (staff) h += `<div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08);display:flex;gap:6px;flex-wrap:wrap"><button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-who>Who answered</button><button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-write>Write a message</button><button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-edit>Edit</button>${e.status === 'draft' ? '<button class="btn-cyan" style="width:auto;padding:6px 12px;font-size:12px" data-cev-pub>Open sign-ups</button>' : e.status === 'open' ? '<button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-close>Close sign-ups</button>' : '<button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-pub>Re-open</button>'}</div>`;
     if (who && who.event.id === e.id) h += whoHtml();
     if (writing && writing.id === e.id) h += writeHtml();
@@ -36,7 +37,7 @@
   }
   function whoHtml() {
     const w = who; let h = `<div style="margin-top:10px;font-size:13px"><b>${w.counts.in} in, ${w.counts.maybe} maybe</b> ${w.signups.length} answers`;
-    h += `<table style="width:100%;font-size:12px;margin-top:6px;border-collapse:collapse">${w.signups.map(a => `<tr><td style="padding:3px 6px">${E(a.name)}</td><td style="color:${col[a.status]};padding:3px 6px">${E(lab[a.status])}</td><td style="padding:3px 6px;color:#9ca3af">${E([a.team, a.note].filter(Boolean).join(' · '))}</td><td><button class="btn-ghost" style="width:auto;padding:2px 8px;font-size:11px" data-cev-rm="${E(a.zwid)}" aria-label="Remove ${E(a.name)}'s answer">✕</button></td></tr>`).join('') || '<tr><td style="color:#9ca3af">Nobody has answered yet.</td></tr>'}</table></div>`;
+    h += `<table style="width:100%;font-size:12px;margin-top:6px;border-collapse:collapse">${w.signups.map(a => `<tr><td style="padding:3px 6px">${E(a.name)}${a.guest ? ` <span style="color:#9ca3af">(guest · ${E(a.email || '')})</span>` : ''}</td><td style="color:${col[a.status]};padding:3px 6px">${E(lab[a.status])}</td><td style="padding:3px 6px;color:#9ca3af">${E([a.team, a.note].filter(Boolean).join(' · '))}</td><td><button class="btn-ghost" style="width:auto;padding:2px 8px;font-size:11px" data-cev-rm="${E(a.key || a.zwid)}" aria-label="Remove ${E(a.name)}'s answer">✕</button></td></tr>`).join('') || '<tr><td style="color:#9ca3af">Nobody has answered yet.</td></tr>'}</table></div>`;
     return h;
   }
   function writeHtml() {
@@ -52,6 +53,7 @@ ${f.note ? note(f.note) : ''}${inp('title', 'Name of the event', 'text', 'maxlen
 <label class="lbl" for="cf-details">Details</label><textarea class="inp" id="cf-details" rows="5" maxlength="4000" style="width:100%">${v('details')}</textarea>
 <div style="display:flex;gap:10px;flex-wrap:wrap"><div>${inp('start', 'Starts', 'date')}</div><div>${inp('end', 'Ends', 'date')}</div><div>${inp('deadline', 'Answer by', 'date')}</div></div>
 ${inp('audience', 'Who is it for? (optional)', 'text', 'maxlength="60"')}${inp('extraQuestion', 'Ask each person something (e.g. "Which team are you on?") – optional', 'text', 'maxlength="120"')}${inp('capacity', 'Places (0 = no limit)', 'number', 'min="0" max="500"')}
+<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-top:10px"><input type="checkbox" id="cf-autoLastCall"${f.autoLastCall ? ' checked' : ''} style="width:auto"> Post one automatic LAST CALL in Discord 2 days before the answer-by date</label>
 <label class="lbl" for="cf-links">Links, one per line (name | https://…)</label><textarea class="inp" id="cf-links" rows="3" style="width:100%">${E((f.links || []).map(l => `${l.label} | ${l.url}`).join('\n'))}</textarea>
 <div style="margin-top:10px;display:flex;gap:8px"><button class="btn-cyan" style="width:auto;padding:8px 16px" id="cf-save">Save</button><button class="btn-ghost" style="width:auto;padding:8px 16px" id="cf-cancel">Cancel</button>${f.id ? '<button class="btn-ghost" style="width:auto;padding:8px 16px;margin-left:auto" id="cf-del">Delete</button>' : ''}</div></div>`;
   }
@@ -62,12 +64,13 @@ ${inp('audience', 'Who is it for? (optional)', 'text', 'maxlength="60"')}${inp('
     if (msg) h += `<div role="status" style="font-size:12px;margin-bottom:8px;color:#6ee7b7">${E(msg)}</div>`;
     if (edit) h += form();
     h += st.events.length ? st.events.map(card).join('') : `<div class="card" style="padding:14px;font-size:13px;color:#8b95a5">No special events right now.${st.canManage ? ' Press “New event” to add one.' : ''}</div>`;
+    if (st.canManage && st.series && st.series.length) h += `<details style="margin-top:6px"><summary style="cursor:pointer;font-size:13px;color:#9ca3af">Share links for the regular series (ZRL, TTT, DIRT, Ladder, WTRL)</summary>${st.series.map(x => `<div style="font-size:12px;margin:6px 0"><b>${E(x.title)}</b> · ${x.counts.in} interested${x.counts.guests ? ` (${x.counts.guests} not yet members)` : ''}<br><a href="${E(x.share)}" target="_blank" rel="noopener noreferrer">${E(x.share)}</a> <button class="btn-ghost" style="width:auto;padding:2px 10px;font-size:11px" data-cev-copy="${E(x.share)}">Copy</button> <button class="btn-ghost" style="width:auto;padding:2px 10px;font-size:11px" data-cev-who-series="${E(x.id)}">Who</button></div>`).join('')}${who && who.event && st.series.some(x => x.id === who.event.id) ? whoHtml() : ''}</details>`;
     const keep = document.activeElement && document.activeElement.id === 'cev-text' ? document.getElementById('cev-text').value : null;
     el.innerHTML = h; if (keep != null && writing) writing.text = keep;
   }
   const readForm = () => {
     const g = k => (document.getElementById('cf-' + k) || {}).value || '';
-    return { id: edit.id, status: edit.status, title: g('title'), summary: g('summary'), details: g('details'), start: g('start'), end: g('end'), deadline: g('deadline'), audience: g('audience'), extraQuestion: g('extraQuestion'), capacity: g('capacity'),
+    return { id: edit.id, status: edit.status, title: g('title'), summary: g('summary'), details: g('details'), start: g('start'), end: g('end'), deadline: g('deadline'), audience: g('audience'), extraQuestion: g('extraQuestion'), capacity: g('capacity'), autoLastCall: !!(document.getElementById('cf-autoLastCall') || {}).checked,
       links: g('links').split('\n').map(l => { const [a, ...b] = l.split('|'); return b.length ? { label: a.trim(), url: b.join('|').trim() } : { label: 'Link', url: a.trim() }; }).filter(l => l.url) };
   };
   async function load() { try { st = await call('/api/cevents'); } catch (e) { st = null; } draw(); }
@@ -83,6 +86,9 @@ ${inp('audience', 'Who is it for? (optional)', 'text', 'maxlength="60"')}${inp('
       }
       if (t.id === 'cf-save') { const r = await call('/api/cevents/save', readForm()); edit = null; msg = 'Saved.'; return load(); }
       if (t.id === 'cf-del') { if (!confirm('Delete this event and everyone\'s answers?')) return; await call('/api/cevents/delete', { id: edit.id }); edit = null; msg = 'Deleted.'; return load(); }
+      if (t.dataset.cevCopy) { try { await navigator.clipboard.writeText(t.dataset.cevCopy); msg = 'Link copied.'; } catch (e) { msg = 'Copy it from the line above.'; } return draw(); }
+      if (t.dataset.cevWhoSeries) { who = await call('/api/cevents/who?id=' + encodeURIComponent(t.dataset.cevWhoSeries)); return draw(); }
+      if (t.dataset.cevRm && !id) { await call('/api/cevents/remove-answer', { id: who.event.id, key: t.dataset.cevRm }); who = await call('/api/cevents/who?id=' + encodeURIComponent(who.event.id)); return draw(); }
       if (!id) return;
       if (t.dataset.cevAns) {
         const note = c.querySelector('[data-cev-note]'), team = c.querySelector('[data-cev-team]');
@@ -92,7 +98,7 @@ ${inp('audience', 'Who is it for? (optional)', 'text', 'maxlength="60"')}${inp('
       if ('cevPub' in t.dataset) { const e = ev(id); await call('/api/cevents/save', { ...e, status: 'open' }); msg = 'Sign-ups are open.'; return load(); }
       if ('cevClose' in t.dataset) { const e = ev(id); await call('/api/cevents/save', { ...e, status: 'closed' }); msg = 'Sign-ups closed.'; return load(); }
       if ('cevWho' in t.dataset) { who = who && who.event.id === id ? null : await call('/api/cevents/who?id=' + encodeURIComponent(id)); return draw(); }
-      if (t.dataset.cevRm) { await call('/api/cevents/remove-answer', { id, zwid: t.dataset.cevRm }); who = await call('/api/cevents/who?id=' + encodeURIComponent(id)); return draw(); }
+      if (t.dataset.cevRm) { await call('/api/cevents/remove-answer', { id, key: t.dataset.cevRm }); who = await call('/api/cevents/who?id=' + encodeURIComponent(id)); return draw(); }
       if ('cevWrite' in t.dataset) { writing = writing && writing.id === id ? null : { id, kind: 'announce', text: '' }; return draw(); }
       if (t.dataset.cevKind) { writing.kind = t.dataset.cevKind; return draw(); }
       if ('cevGen' in t.dataset) { writing.busy = true; draw(); try { writing.text = (await call('/api/cevents/ai-message', { id, kind: writing.kind })).text; } catch (e) { msg = e.message; } writing.busy = false; return draw(); }
