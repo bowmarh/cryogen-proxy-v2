@@ -94,3 +94,7 @@ test('Google being unreachable is reported plainly', async () => {
     assert.match(r.body.error, /could not be reached/);
   } finally { world.sheet.fail = false; }
 });
+
+test('the rides endpoint is gone: nothing reads the Social Rides tab', async () => {
+  assert.equal((await app.get('/api/proxy?endpoint=rides')).status, 400);
+});

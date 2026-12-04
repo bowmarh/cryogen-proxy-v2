@@ -159,3 +159,17 @@ test('the real TEAM LIST layout: blocks found by their name tag, riders matched 
   assert.deepEqual(v.assign['rider 0'], [id('Hawks')]);
   assert.deepEqual(v.assign['newcomer nina'], [id('Kites')]);
 });
+
+test('a board with no team blocks applies as a no-op, even with prune: the sheet cannot empty the week', async () => {
+  await imp({ apply: true });
+  const teams = (await view()).week.teams, hawks = teams.find(t => t.name === 'Hawks').id;
+  await app.post('/api/ttt/assign', { name: 'Alice Example', teams: [hawks] }, A);
+  const before = await view();
+  world.sheet.tabs['TEAM LIST'] = { cols: ['A', 'B'], rows: [['TEAM LIST'], ['Total', 'many'], ['Average Power', 'high']] };
+  const done = await board({ apply: true, overwrite: true, prune: true });
+  assert.equal(done.status, 200);
+  assert.deepEqual(done.body.board, { created: 0, placed: 0, pruned: 0, skipped: [] });
+  const after = await view();
+  assert.deepEqual(after.assign, before.assign, 'placements untouched');
+  assert.deepEqual(after.signups, before.signups, 'sign-ups untouched');
+});

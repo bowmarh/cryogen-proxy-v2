@@ -12,8 +12,8 @@ const PUBLIC_DIR = path.join(__dirname, '..', 'public'); // local dev only; Verc
 // Sheets are read through the gviz endpoint, so the sheet must be shared as
 // "Anyone with the link can view". Override the ID with the SHEET_ID env var.
 const SHEET_ID = process.env.SHEET_ID || '1HvE7eyOYaWYdJL8zj1GoZIxVa5Qhlx1UTdSHcC0VIbw';
+const ZRL_SHEET_DEFAULT = '1s8lrYj3f-nD3qSmlA_kaSRJxzvun7-ZJfIl8kR5Pjsc';   // the club's ZRL tracker
 const SHEET_TABS = {
-  rides: process.env.SHEET_TAB_RIDES || 'Social Rides',
   'ttt-sheet': process.env.SHEET_TAB_TTT || 'TEAM LIST',
 };
 
@@ -2610,13 +2610,8 @@ async function handleSheet(endpoint, res){
     throw new HttpError(404, `The Google Sheet has no tab named "${tab}".`);
   }
   const { headers, rows } = parseGviz(body);
-  // Google silently falls back to the first tab when the named tab doesn't exist,
-  // so make sure this really looks like a rides tab before showing it as rides.
-  if (endpoint === 'rides' && !headers.some(h => /^(title|date)$/i.test(h))){
-    throw new HttpError(404, `No "${tab}" tab with Title and Date columns was found in the Google Sheet.`);
-  }
   const updated = new Date().toISOString();
-  sendJSON(res, 200, endpoint === 'rides' ? { rides: rows, headers, updated } : { headers, rows, updated });
+  sendJSON(res, 200, { headers, rows, updated });
 }
 
 // ── Static files (local dev and Hostinger; Vercel serves public/ itself) ──
@@ -2675,7 +2670,7 @@ const zrl = require('../lib/zrl')({
   staffNameOf: req => String((sessionFromRequest(req) || {}).staffName || ''),
   autoLog, notify: (...a) => comms.notify(...a),   // comms is created further down
   redis, HttpError, text, requireRole, roleFromRequest, memberFromRequest, identify, discord, discordEscape, fetchRoster,
-  validDate, ukTime, ukLabel, teamId, fetchGrid, siteUrl: SITE_URL,
+  validDate, ukTime, ukLabel, teamId, fetchGrid, zrlSheetId: process.env.ZRL_SHEET_ID || ZRL_SHEET_DEFAULT, siteUrl: SITE_URL,
   coverHonours: (since, now) => cover.honours(since, now),   // ride cover is created further down
 });
 
@@ -2924,7 +2919,6 @@ async function tttPull(){
   const b = await TTT_ROUTES['POST /api/ttt/import-board'](syncReq(), { apply: true, overwrite: true, prune: true });
   return { signups: a.imported, placed: b.board.placed, removed: b.board.pruned, created: b.board.created, skipped: b.board.skipped.length };
 }
-const ZRL_SHEET_DEFAULT = '1s8lrYj3f-nD3qSmlA_kaSRJxzvun7-ZJfIl8kR5Pjsc';   // the club's ZRL tracker
 const LADDER_SHEET_DEFAULT = '1qsmzuaA_92MngiFa2dfzLLjeceTrIG2OgdGP1JhG9RM', DRS_SHEET_DEFAULT = '1AjxdWtxzwAhnksxHZCiZf9Fjkk-TFKJtKaAJgaOCOxA';   // the club's Ladder and DIRT Series workbooks
 const sheetSync = require('../lib/sheetsync')({
   redis, HttpError, requireRole, roleFromRequest, gsheets,
