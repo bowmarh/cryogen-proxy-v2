@@ -41,16 +41,38 @@ test('an unconfigured club cannot start a connection, and a failing Zwift gives 
   assert.equal(await z.callback({ code: 'abc', state: q.get('state') }), 'failed');
 });
 
-test('notifications: recorded once, rubbish ignored with a 200, a disconnect removes the link, the key is checked', async () => {
+test('notifications: recorded once, rubbish ignored with a 204, a disconnect removes the link, the key is checked', async () => {
   const { z, db } = make({ ZWIFT_LINK_WEBHOOK_KEY: 'sesame' });
   db['cg:zwiftlink:links'] = { 1002: JSON.stringify({ user: UID }) }; db['cg:zwiftlink:byuser'] = { [UID]: '1002' };
   const act = { notificationType: 'ActivitySaved', userId: UID, activityId: '123456', notificationId: NID(1), metadata: { eventId: '77', eventSubgroupId: '88' } };
   assert.equal((await z.webhook(act, 'wrong')).status, 403);
-  assert.equal((await z.webhook(act, 'sesame')).status, 200);
+  assert.equal((await z.webhook(act, 'sesame')).status, 204);
   assert.equal((await z.webhook(act, 'sesame')).duplicate, true, 'Zwift retries are not recorded twice');
-  assert.equal((await z.webhook({ nope: 1 }, 'sesame')).status, 200, 'rubbish is acknowledged, not retried');
+  assert.equal((await z.webhook({ nope: 1 }, 'sesame')).status, 204, 'rubbish is acknowledged, not retried');
   const ev = (await z.routes['GET /api/zwiftlink/events']({})).events;
   assert.deepEqual([ev.length, ev[0].zwid, ev[0].activityId, ev[0].eventId, ev[0].subgroupId], [1, '1002', '123456', '77', '88']);
   await z.webhook({ notificationType: 'UserDisconnected', userId: UID, notificationId: NID(2) }, 'sesame');
   assert.equal((await z.routes['GET /api/me/zwiftlink']({})).connected, false);
+});
+
+test('activities: connecting subscribes, an ActivitySaved is fetched and kept as a summary, an expired token is refreshed', async () => {
+  const seen = [];
+  let first = true;
+  const f = async (url, o) => {
+    seen.push(`${o.method} ${url}`);
+    if (url.endsWith('/token')) return { ok: true, status: 200, json: async () => ({ access_token: jwt(UID), refresh_token: 'r2', expires_in: 1800 }) };
+    if (url.includes('/activity/123456') && first) { first = false; return { ok: false, status: 401, json: async () => ({}) }; }
+    if (url.includes('/activity/123456')) return { ok: true, status: 200, json: async () => ({ activityId: '123456', activityName: 'Zwift - Race', startDateTime: '2026-12-01T10:00:00Z', sport: 'CYCLING', distanceInMeters: 40000, avgWatts: 250, fitFileURL: 'https://secret/fit' }) };
+    return { ok: true, status: 204, json: async () => ({}) };
+  };
+  const { z, db } = make({ ZWIFT_LINK_API_BASE: 'https://api.test/' }, f);
+  const q = new URL((await z.routes['GET /api/me/zwiftlink/start']({})).url).searchParams;
+  assert.equal(await z.callback({ code: 'abc', state: q.get('state') }), 'ok');
+  await new Promise(r => setTimeout(r, 20));
+  assert.ok(seen.includes('POST https://api.test/api/thirdparty/activity/subscribe'));
+  await z.webhook({ notificationType: 'ActivitySaved', userId: UID, activityId: '123456', notificationId: NID(5) });
+  await new Promise(r => setTimeout(r, 50));
+  const a = (await z.routes['GET /api/me/zwiftlink/activities']({})).activities;
+  assert.deepEqual([a.length, a[0].name, a[0].w], [1, 'Zwift - Race', 250]);
+  assert.ok(!JSON.stringify(db).includes('secret/fit'), 'the FIT link is not kept');
 });

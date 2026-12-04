@@ -3429,7 +3429,8 @@ async function route(req, res){
   if (pathname === '/api/zwiftlink/webhook' && req.method === 'POST'){   // from Zwift's servers; always answers fast
     let j = {}; try { j = JSON.parse(await readRawBody(req)); } catch (e) { /* not JSON: ignored below */ }
     const out = await zwiftLink.webhook(j, parsed.query.k).catch(() => ({ status: 500 }));
-    return sendJSON(res, out.status, { ok: out.status === 200 });
+    if (out.status === 204) { res.writeHead(204); return res.end(); }
+    return sendJSON(res, out.status, { ok: false });
   }
 
   if (pathname === '/api/public/club' && req.method === 'GET'){
