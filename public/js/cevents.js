@@ -1,0 +1,107 @@
+'use strict';
+// Events page: special events (stage-race entries, charity rides…). Members answer In / Maybe / Not this time.
+// Staff add one by pasting the announcement (the AI fills the form in), see who answered, and get an AI-written reminder to read, change and post.
+(function () {
+  const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const hdr = () => { const h = { 'Content-Type': 'application/json' }, t = sessionStorage.getItem('token'); if (t) h.Authorization = 'Bearer ' + t; return h; };
+  async function call(path, body) {
+    const r = await fetch(path, body === undefined ? { headers: hdr() } : { method: 'POST', headers: hdr(), body: JSON.stringify(body) }), j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Something went wrong. Try again.'); return j;
+  }
+  let st = null, msg = '', edit = null, who = null, writing = null;
+  const root = () => document.getElementById('cevents-root');
+  const fmt = d => d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
+  const when = e => e.start ? (e.end && e.end !== e.start ? `${fmt(e.start)} – ${fmt(e.end)}` : fmt(e.start)) : 'Date to be confirmed';
+  const lab = { in: 'I\'m in', maybe: 'Maybe', out: 'Not this time' }, col = { in: '#6ee7b7', maybe: '#fcd34d', out: '#9ca3af' };
+  const say = t => { msg = t; draw(); };
+  const note = t => `<div role="status" style="font-size:12px;margin:0 0 10px;color:#fcd34d">${E(t)}</div>`;
+
+  function card(e) {
+    const m = e.mine, staff = st.canManage;
+    let h = `<div class="card" style="padding:16px;margin-bottom:12px" data-cev="${E(e.id)}"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><b style="font-size:16px">${E(e.title)}</b>${e.status === 'draft' ? ' <span style="font-size:11px;color:#fcd34d">DRAFT – only staff see this</span>' : ''}${e.status === 'closed' ? ' <span style="font-size:11px;color:#9ca3af">CLOSED</span>' : ''}<div style="font-size:12px;color:#9ca3af;margin-top:2px">${E(when(e))}${e.audience ? ' · ' + E(e.audience) : ''}${e.deadline ? ' · answer by ' + E(fmt(e.deadline)) : ''}</div></div><div style="font-size:12px;color:#9ca3af;text-align:right">${e.counts.in} in · ${e.counts.maybe} maybe${e.capacity ? ` · ${e.capacity} places` : ''}</div></div>`;
+    if (e.summary) h += `<p style="font-size:13px;margin:10px 0 0">${E(e.summary)}</p>`;
+    if (e.details) h += `<details style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;color:#9ca3af">More details</summary><div style="font-size:13px;white-space:pre-wrap;margin-top:6px">${E(e.details)}</div></details>`;
+    if (e.links.length) h += `<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${e.links.map(l => `<a href="${E(l.url)}" target="_blank" rel="noopener noreferrer" class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px">${E(l.label)} ↗</a>`).join('')}</div>`;
+    if (e.status !== 'draft') {
+      if (e.open) {
+        h += `<div style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">${['in', 'maybe', 'out'].map(s => `<button class="${m && m.status === s ? 'btn-cyan' : 'btn-ghost'}" style="width:auto;padding:7px 14px" data-cev-ans="${s}" aria-pressed="${!!(m && m.status === s)}">${lab[s]}</button>`).join('')}</div>`;
+        h += `<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${e.extraQuestion ? `<input class="inp" data-cev-team maxlength="80" placeholder="${E(e.extraQuestion)}" value="${E(m ? m.team : '')}" style="max-width:260px" aria-label="${E(e.extraQuestion)}">` : ''}<input class="inp" data-cev-note maxlength="200" placeholder="Anything we should know? (optional)" value="${E(m ? m.note : '')}" style="max-width:320px" aria-label="Note"></div>`;
+      } else h += `<div style="margin-top:10px;font-size:12px;color:#9ca3af">Sign-ups are closed.${m ? ` You said <b style="color:${col[m.status]}">${E(lab[m.status])}</b>.` : ''}</div>`;
+      if (m) h += `<div style="margin-top:6px;font-size:12px;color:${col[m.status]}">Your answer: <b>${E(lab[m.status])}</b></div>`;
+    }
+    if (staff) h += `<div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08);display:flex;gap:6px;flex-wrap:wrap"><button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-who>Who answered</button><button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-write>Write a message</button><button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-edit>Edit</button>${e.status === 'draft' ? '<button class="btn-cyan" style="width:auto;padding:6px 12px;font-size:12px" data-cev-pub>Open sign-ups</button>' : e.status === 'open' ? '<button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-close>Close sign-ups</button>' : '<button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-pub>Re-open</button>'}</div>`;
+    if (who && who.event.id === e.id) h += whoHtml();
+    if (writing && writing.id === e.id) h += writeHtml();
+    return h + '</div>';
+  }
+  function whoHtml() {
+    const w = who; let h = `<div style="margin-top:10px;font-size:13px"><b>${w.counts.in} in, ${w.counts.maybe} maybe</b> ${w.signups.length} answers`;
+    h += `<table style="width:100%;font-size:12px;margin-top:6px;border-collapse:collapse">${w.signups.map(a => `<tr><td style="padding:3px 6px">${E(a.name)}</td><td style="color:${col[a.status]};padding:3px 6px">${E(lab[a.status])}</td><td style="padding:3px 6px;color:#9ca3af">${E([a.team, a.note].filter(Boolean).join(' · '))}</td><td><button class="btn-ghost" style="width:auto;padding:2px 8px;font-size:11px" data-cev-rm="${E(a.zwid)}" aria-label="Remove ${E(a.name)}'s answer">✕</button></td></tr>`).join('') || '<tr><td style="color:#9ca3af">Nobody has answered yet.</td></tr>'}</table></div>`;
+    return h;
+  }
+  function writeHtml() {
+    const w = writing;
+    return `<div style="margin-top:10px"><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">${[['announce', 'Announcement'], ['last_call', 'LAST CALL'], ['thanks', 'Thank you']].map(([k, t]) => `<button class="${w.kind === k ? 'btn-cyan' : 'btn-ghost'}" style="width:auto;padding:5px 12px;font-size:12px" data-cev-kind="${k}">${t}</button>`).join('')}<button class="btn-ghost" style="width:auto;padding:5px 12px;font-size:12px" data-cev-gen ${w.busy ? 'disabled' : ''}>${w.busy ? 'Writing…' : '✨ Write it for me'}</button></div><textarea class="inp" id="cev-text" rows="8" maxlength="1900" style="width:100%" placeholder="${st.ai ? 'Press "Write it for me", then read and change it.' : 'Write your message here.'}">${E(w.text)}</textarea><div style="margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn-cyan" style="width:auto;padding:7px 14px" data-cev-post>Post to Discord</button><span style="font-size:12px;color:#9ca3af">Nothing is posted until you press this. No one is pinged.</span></div></div>`;
+  }
+  function form() {
+    const f = edit, v = k => E(f[k] || '');
+    const inp = (k, l, t = 'text', ex = '') => `<label class="lbl" for="cf-${k}">${l}</label><input class="inp" id="cf-${k}" type="${t}" value="${v(k)}" ${ex}>`;
+    return `<div class="card" style="padding:16px;margin-bottom:14px"><b>${f.id ? 'Edit event' : 'New event'}</b>
+${st.ai && !f.id ? `<label class="lbl" for="cf-paste">Paste the announcement and let the AI fill this in</label><textarea class="inp" id="cf-paste" rows="5" maxlength="6000" style="width:100%" placeholder="Paste the Discord message here…"></textarea><button class="btn-ghost" style="width:auto;padding:6px 14px;margin:6px 0 10px" id="cf-ai" ${f.busy ? 'disabled' : ''}>${f.busy ? 'Reading…' : '✨ Fill in from this'}</button>` : ''}
+${f.note ? note(f.note) : ''}${inp('title', 'Name of the event', 'text', 'maxlength="120"')}${inp('summary', 'One-line summary', 'text', 'maxlength="400"')}
+<label class="lbl" for="cf-details">Details</label><textarea class="inp" id="cf-details" rows="5" maxlength="4000" style="width:100%">${v('details')}</textarea>
+<div style="display:flex;gap:10px;flex-wrap:wrap"><div>${inp('start', 'Starts', 'date')}</div><div>${inp('end', 'Ends', 'date')}</div><div>${inp('deadline', 'Answer by', 'date')}</div></div>
+${inp('audience', 'Who is it for? (optional)', 'text', 'maxlength="60"')}${inp('extraQuestion', 'Ask each person something (e.g. "Which team are you on?") – optional', 'text', 'maxlength="120"')}${inp('capacity', 'Places (0 = no limit)', 'number', 'min="0" max="500"')}
+<label class="lbl" for="cf-links">Links, one per line (name | https://…)</label><textarea class="inp" id="cf-links" rows="3" style="width:100%">${E((f.links || []).map(l => `${l.label} | ${l.url}`).join('\n'))}</textarea>
+<div style="margin-top:10px;display:flex;gap:8px"><button class="btn-cyan" style="width:auto;padding:8px 16px" id="cf-save">Save</button><button class="btn-ghost" style="width:auto;padding:8px 16px" id="cf-cancel">Cancel</button>${f.id ? '<button class="btn-ghost" style="width:auto;padding:8px 16px;margin-left:auto" id="cf-del">Delete</button>' : ''}</div></div>`;
+  }
+  function draw() {
+    const el = root(); if (!el) return;
+    if (!st) { el.innerHTML = ''; return; }
+    let h = `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px"><h3 style="font-size:16px;font-weight:900">Special events</h3>${st.canManage ? '<button class="btn-cyan" style="width:auto;padding:7px 14px" id="cev-new">+ New event</button>' : ''}</div>`;
+    if (msg) h += `<div role="status" style="font-size:12px;margin-bottom:8px;color:#6ee7b7">${E(msg)}</div>`;
+    if (edit) h += form();
+    h += st.events.length ? st.events.map(card).join('') : `<div class="card" style="padding:14px;font-size:13px;color:#8b95a5">No special events right now.${st.canManage ? ' Press “New event” to add one.' : ''}</div>`;
+    const keep = document.activeElement && document.activeElement.id === 'cev-text' ? document.getElementById('cev-text').value : null;
+    el.innerHTML = h; if (keep != null && writing) writing.text = keep;
+  }
+  const readForm = () => {
+    const g = k => (document.getElementById('cf-' + k) || {}).value || '';
+    return { id: edit.id, status: edit.status, title: g('title'), summary: g('summary'), details: g('details'), start: g('start'), end: g('end'), deadline: g('deadline'), audience: g('audience'), extraQuestion: g('extraQuestion'), capacity: g('capacity'),
+      links: g('links').split('\n').map(l => { const [a, ...b] = l.split('|'); return b.length ? { label: a.trim(), url: b.join('|').trim() } : { label: 'Link', url: a.trim() }; }).filter(l => l.url) };
+  };
+  async function load() { try { st = await call('/api/cevents'); } catch (e) { st = null; } draw(); }
+  const ev = id => st.events.find(e => e.id === id);
+  async function click(t) {
+    const c = t.closest('[data-cev]'), id = c && c.dataset.cev;
+    try {
+      if (t.id === 'cev-new') { edit = { status: 'draft' }; return draw(); }
+      if (t.id === 'cf-cancel') { edit = null; return draw(); }
+      if (t.id === 'cf-ai') {
+        const text = document.getElementById('cf-paste').value; edit = { ...readForm(), busy: true }; draw();
+        try { const r = await call('/api/cevents/ai-draft', { text }); edit = { ...r.draft, status: 'draft', note: r.note || 'Read it through and fix anything wrong before you save.' }; } catch (e) { edit = { ...edit, busy: false, note: e.message }; } return draw();
+      }
+      if (t.id === 'cf-save') { const r = await call('/api/cevents/save', readForm()); edit = null; msg = 'Saved.'; return load(); }
+      if (t.id === 'cf-del') { if (!confirm('Delete this event and everyone\'s answers?')) return; await call('/api/cevents/delete', { id: edit.id }); edit = null; msg = 'Deleted.'; return load(); }
+      if (!id) return;
+      if (t.dataset.cevAns) {
+        const note = c.querySelector('[data-cev-note]'), team = c.querySelector('[data-cev-team]');
+        await call('/api/cevents/signup', { id, status: t.dataset.cevAns, note: note ? note.value : '', team: team ? team.value : '' }); msg = 'Thanks, your answer is saved.'; return load();
+      }
+      if ('cevEdit' in t.dataset) { const e = ev(id); edit = { ...e }; return draw(); }
+      if ('cevPub' in t.dataset) { const e = ev(id); await call('/api/cevents/save', { ...e, status: 'open' }); msg = 'Sign-ups are open.'; return load(); }
+      if ('cevClose' in t.dataset) { const e = ev(id); await call('/api/cevents/save', { ...e, status: 'closed' }); msg = 'Sign-ups closed.'; return load(); }
+      if ('cevWho' in t.dataset) { who = who && who.event.id === id ? null : await call('/api/cevents/who?id=' + encodeURIComponent(id)); return draw(); }
+      if (t.dataset.cevRm) { await call('/api/cevents/remove-answer', { id, zwid: t.dataset.cevRm }); who = await call('/api/cevents/who?id=' + encodeURIComponent(id)); return draw(); }
+      if ('cevWrite' in t.dataset) { writing = writing && writing.id === id ? null : { id, kind: 'announce', text: '' }; return draw(); }
+      if (t.dataset.cevKind) { writing.kind = t.dataset.cevKind; return draw(); }
+      if ('cevGen' in t.dataset) { writing.busy = true; draw(); try { writing.text = (await call('/api/cevents/ai-message', { id, kind: writing.kind })).text; } catch (e) { msg = e.message; } writing.busy = false; return draw(); }
+      if ('cevPost' in t.dataset) {
+        const text = (document.getElementById('cev-text') || {}).value || ''; if (!confirm('Post this to the club Discord now?')) return;
+        const r = await call('/api/cevents/post', { id, text }); msg = r.posted ? 'Posted to Discord.' : 'Discord did not take it. Check the Discord webhook setting.'; writing = null; return draw();
+      }
+    } catch (e) { msg = e.message; draw(); }
+  }
+  document.addEventListener('click', e => { const r = root(); if (r && r.contains(e.target)) { const b = e.target.closest('button'); if (b) click(b); } });
+  window.CEvents = { load };
+})();
