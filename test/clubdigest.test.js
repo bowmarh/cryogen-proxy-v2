@@ -51,3 +51,21 @@ test('no Ride Ons, or a Ride On lookup that fails, leaves the weekly line exactl
   const quiet = make([], {}, async () => ({ total: 0, top: null }));
   assert.deepEqual(await quiet.d.runSchedule(MON), [], 'nothing at all to say: nothing is posted');
 });
+
+test('the Monday post also goes to Discord with anniversaries and new records, and a Discord failure does not lose the bell line', async () => {
+  const db = {}, redis = async cmds => cmds.map(c => h.redisRun(db, c)), bell = [], discord = [];
+  const mk = post => require('../lib/clubdigest')({ redis, clubResults: { list: async () => [], leaderboard: async () => ({}) }, feed: { add: async (c, p) => bell.push(p.content) }, extra: async () => '🎂 Anniversaries this week: Ann (2 years).', post });
+  assert.deepEqual(await mk(async t => { discord.push(t); }).runSchedule(MON), ['🎂 Anniversaries this week: Ann (2 years).']);
+  assert.equal(discord.length, 1); assert.equal(bell.length, 1);
+  assert.equal((await mk(async () => { throw new Error('discord down'); }).runSchedule(MON + 8 * 864e5)).length, 1, 'bell still posted');
+  assert.equal(bell.length, 2);
+});
+
+test('the community desk builds the Monday line from anniversaries and recent records', async () => {
+  const db = {}, redis = async cmds => cmds.map(c => h.redisRun(db, c));
+  const c = require('../lib/community')({ redis, HttpError: Error, requireRole: () => 'admin', memberFromRequest: () => null, now: () => MON });
+  const y = Number(new Date(MON).toISOString().slice(0, 4)) - 2, d2 = new Date(MON + 2 * 864e5).toISOString().slice(4, 10);
+  await c.routes['POST /api/community/since']({}, { zwid: '5', name: 'Ann Able [CRYO]', date: `${y}${d2}` });
+  await c.routes['POST /api/community/record']({}, { title: 'Best 20 min', holder: 'Bo Brown', value: '4.3 w/kg' });
+  assert.equal(await c.weekLine(), '🎂 Anniversaries this week: Ann (2 years). 🏆 New records: Best 20 min: Bo 4.3 w/kg.');
+});

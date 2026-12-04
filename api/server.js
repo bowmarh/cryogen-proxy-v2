@@ -3139,7 +3139,7 @@ const rideDay = require('../lib/rideday')({ redis, HttpError, requireRole, membe
 const finder = require('../lib/finder')({ redis, HttpError, requireRole, memberFromRequest, roster: fetchRoster, ridesKey: KEYS.rides, rsvpsKey: KEYS.rsvps });   // staff search and who's riding
 const tableViews = require('../lib/tableviews')({ redis, HttpError, requireRole });
 const feed = require('../lib/feed')({ redis, HttpError, requireRole, memberFromRequest, roleFromRequest });
-const clubDigest = require('../lib/clubdigest')({ redis, clubResults, feed, rideOnWeek: now => rideOn.week(now) });   // one line of club news in the bell every Monday
+const clubDigest = require('../lib/clubdigest')({ redis, clubResults, feed, rideOnWeek: now => rideOn.week(now), extra: () => community.weekLine(), post: text => discord('public', { content: `📰 **CRYO-GEN week**\n${discordEscape(text)}` }) });   // one line of club news in the bell every Monday
 const streams = require('../lib/streams')({ redis, HttpError, memberFromRequest, roleFromRequest, teamsOf: async () => {
   const d = await zrl.load(); if (!d.round || !d.round.published) return {};   // team names only once the rosters are out
   const names = Object.fromEntries((d.round.teams || []).map(t => [t.id, t.name])); const out = {};
