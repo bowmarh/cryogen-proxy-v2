@@ -1998,6 +1998,14 @@ async function handleWpAdminSummary(req, res){
 // App -> WordPress pull for ONE member's own club summary, shown in the members area of cryogen.team. Signed like the admin summary, and the Zwift ID is
 // part of the signed path, so a request for one member cannot be turned into a request for another. It returns only that rider's own numbers
 // (their recent results, Ride Ons received, social ride streak and the rides they have a place on): never another rider's name, email or Discord details.
+// The member's year so far (for the website's "Your year with CRYO-GEN" card): social rides and weeks ridden, Ride Ons received on them,
+// and the club races they finished this year. Only their own numbers. Race times are epoch seconds.
+function yearSummary(ro, results) {
+  const y = (ro && ro.year) || new Date().getUTCFullYear(), mine = (results || []).filter(r => r.time && new Date(r.time * 1000).getUTCFullYear() === y);
+  const places = mine.map(r => Number(r.pos)).filter(n => n > 0);
+  return { year: y, rides: ro ? ro.rides : 0, weeks: ro ? ro.weeks : 0, rideOns: ro ? ro.rideOns : 0, races: mine.length,
+    podiums: places.filter(n => n <= 3).length, wins: places.filter(n => n === 1).length, best: places.length ? Math.min(...places) : null };
+}
 async function handleWpMemberSummary(req, res, zwid){
   wpSignedRequest(req, `/api/wp/member-summary/${zwid}`);
   let rider = null;
@@ -2011,6 +2019,7 @@ async function handleWpMemberSummary(req, res, zwid){
     name: rider.name,
     results: results.status === 'fulfilled' ? results.value.slice(0, 3).map(r => ({ title: r.title, time: r.time, pos: r.pos, catPos: r.catPos, cat: r.cat, field: r.field, kudos: r.kudos })) : [],
     rideOn: o ? { received: o.received, streak: o.streak, upcoming: o.upcoming } : null,
+    year: yearSummary(o && o.year, results.status === 'fulfilled' ? results.value : []),
   });
 }
 
