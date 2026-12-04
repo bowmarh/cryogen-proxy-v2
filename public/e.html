@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Team CRYO-GEN event</title>
+<meta name="robots" content="noindex"/><meta name="theme-color" content="#0b1220"/>
+<style>body{font-family:system-ui,Arial,sans-serif;background:#0b1220;color:#e5e7eb;margin:0}main{max-width:480px;margin:28px auto;padding:0 16px}h1{font-size:24px;margin:0 0 4px}.sub{color:#9ca3af;font-size:14px;margin:0 0 14px}.card{background:#111a2e;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:16px;margin-bottom:14px}label{display:block;margin:10px 0 4px;font-size:13px;color:#cbd5e1}input,textarea{width:100%;box-sizing:border-box;padding:11px;border-radius:8px;border:1px solid #334155;background:#0b1220;color:#e5e7eb;font-size:16px}.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.row button{flex:1 1 30%;min-width:96px;padding:14px 8px;border-radius:10px;border:1px solid #334155;background:#1e293b;color:#e5e7eb;font-size:16px;font-weight:700;cursor:pointer}.row button.go{background:#22d3ee;color:#04202a;border-color:#22d3ee}.row button:disabled{opacity:.5}a{color:#67e8f9}.ok{color:#6ee7b7}.bad{color:#fca5a5}.hp{position:absolute;left:-5000px}.det{white-space:pre-wrap;font-size:14px;margin-top:10px}.chip{display:inline-block;margin:6px 8px 0 0;padding:6px 12px;border:1px solid #334155;border-radius:999px;font-size:13px;text-decoration:none}</style></head>
+<body><main id="m"><p class="sub">Loading…</p></main>
+<script>
+(function () {
+  const q = new URLSearchParams(location.search), id = q.get('e') || '', tok = q.get('t') || '', m = document.getElementById('m');
+  const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const hdr = () => { const h = { 'Content-Type': 'application/json' }; try { const t = sessionStorage.getItem('token'); if (t) h.Authorization = 'Bearer ' + t; } catch (e) {} return h; };
+  const fmt = d => d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
+  const lab = { in: "I'm in", maybe: 'Maybe', out: 'Not this time' };
+  let d = null, done = null, saved = {};
+  try { saved = JSON.parse(localStorage.getItem('cg:cev:guest') || '{}') || {}; } catch (e) {}
+  async function load() {
+    try { const r = await fetch('/api/public/event?e=' + encodeURIComponent(id) + (tok ? '&t=' + encodeURIComponent(tok) : ''), { headers: hdr() }); d = await r.json(); if (!r.ok) throw 0; document.title = d.event.title + ' | Team CRYO-GEN'; }
+    catch (e) { d = null; } draw();
+  }
+  function draw() {
+    if (!d) { m.innerHTML = '<h1>Event not found</h1><p class="sub">This link is not working. Ask the club for a new one.</p><a href="/">Team CRYO-GEN</a>'; return; }
+    const e = d.event, when = e.start ? (e.end && e.end !== e.start ? fmt(e.start) + ' – ' + fmt(e.end) : fmt(e.start)) : '';
+    let h = `<h1>${E(e.title)}</h1><p class="sub">${[when, e.audience, e.deadline ? 'answer by ' + fmt(e.deadline) : ''].filter(Boolean).map(E).join(' · ')}</p>`;
+    h += `<div class="card">${e.summary ? '<p style="margin:0">' + E(e.summary) + '</p>' : ''}${e.details ? '<div class="det">' + E(e.details) + '</div>' : ''}${(e.links || []).map(l => `<a class="chip" href="${E(l.url)}" target="_blank" rel="noopener noreferrer">${E(l.label)} ↗</a>`).join('')}${d.going ? `<p class="sub" style="margin:10px 0 0">${d.going} ${d.going === 1 ? 'person is' : 'people are'} in so far.</p>` : ''}</div>`;
+    if (done) {
+      h += `<div class="card"><b class="ok">${done.status === 'in' ? "You're in! 🎉" : done.status === 'maybe' ? 'Thanks, we have you down as a maybe.' : 'Thanks for letting us know.'}</b><p class="sub" style="margin:6px 0 0">${done.who === 'guest' ? 'We have emailed you a copy. ' : ''}You can change your answer any time with this same link.</p><div class="row"><button id="again">Change my answer</button></div></div>`;
+      if (done.who === 'guest') h += `<div class="card"><b>Like what you see?</b><p class="sub" style="margin:6px 0 10px">Team CRYO-GEN is a friendly Zwift club with racing, team time trials and social rides.</p><a class="chip" href="/join.html">Ask to join the club</a></div>`;
+      else if (e.tab) h += `<a class="chip" href="/">Open the club app</a>`;
+      m.innerHTML = h; const a = document.getElementById('again'); if (a) a.onclick = () => { done = null; draw(); }; return;
+    }
+    if (!d.open) h += '<div class="card"><b>Sign-ups are closed.</b><p class="sub" style="margin:6px 0 0">Ask a club volunteer if you still want in.</p></div>';
+    else {
+      const y = d.you;
+      h += `<form class="card" id="f" novalidate>`;
+      if (y) h += `<b>Hi ${E(y.name.split(' ')[0])} 👋</b><p class="sub" style="margin:4px 0 0">${y.status ? 'You said <b>' + E(lab[y.status]) + '</b>. Tap to change it.' : 'One tap and you are done.'}</p>`;
+      else h += `<b>Are you in?</b><label for="name">Your name</label><input id="name" autocomplete="name" required maxlength="80" value="${E(saved.name || '')}"/><label for="email">Email address</label><input id="email" type="email" autocomplete="email" required maxlength="160" value="${E(saved.email || '')}"/><div class="hp" aria-hidden="true"><label for="website">Leave empty</label><input id="website" tabindex="-1" autocomplete="off"/></div><label style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input id="consent" type="checkbox" style="width:auto;margin-top:3px"${saved.email ? ' checked' : ''}/> <span>Email me about this event.</span></label>`;
+      if (e.extraQuestion) h += `<label for="team">${E(e.extraQuestion)}</label><input id="team" maxlength="80" value="${E(y ? y.team : '')}"/>`;
+      h += `<div class="row">${['in', 'maybe', 'out'].map(s => `<button type="button" data-s="${s}" class="${s === 'in' ? 'go' : ''}">${E(lab[s])}</button>`).join('')}</div><div id="msg" role="status" class="sub" style="margin-top:10px"></div></form>`;
+    }
+    m.innerHTML = h;
+    m.querySelectorAll('[data-s]').forEach(b => b.onclick = () => send(b.dataset.s));
+  }
+  async function send(status) {
+    const v = k => (document.getElementById(k) || {}).value || '', msg = document.getElementById('msg'); msg.className = 'sub'; msg.textContent = 'Saving…'; m.querySelectorAll('[data-s]').forEach(b => b.disabled = true);
+    try {
+      const body = { e: id, t: tok, status, team: v('team'), name: v('name'), email: v('email'), website: v('website'), consent: !!(document.getElementById('consent') || {}).checked };
+      const r = await fetch('/api/public/event/answer', { method: 'POST', headers: hdr(), body: JSON.stringify(body) }), j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
+      if (j.who === 'guest') { try { localStorage.setItem('cg:cev:guest', JSON.stringify({ name: v('name'), email: v('email') })); } catch (e) {} }
+      done = j; if (typeof j.going === 'number') d.going = j.going; draw();
+    } catch (x) { msg.className = 'sub bad'; msg.textContent = x.message; m.querySelectorAll('[data-s]').forEach(b => b.disabled = false); }
+  }
+  load();
+})();
+</script></body></html>
