@@ -68,6 +68,18 @@
     d.buddies.forEach(b => parts.push(`<div style="font-size:13px;margin-bottom:8px">🤝 ${b.role === 'newcomer' ? `Your club buddy is <b>${E(b.with)}</b>` : `You are looking after <b>${E(b.with)}</b>`} · ${b.done} of ${b.of} first steps done</div>`));
     if (d.records.length) parts.push(`<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#8b95a5;margin-bottom:4px">🏆 Club records</div>${d.records.map(r => `<div style="font-size:13px;padding:3px 0"><b>${E(r.title)}</b> · ${E(r.holder)} · ${E(r.value)}${r.date ? ` <span style="color:#8b95a5">(${E(r.date)})</span>` : ''}</div>`).join('')}`);
     try {
+      const zl = await api('/api/me/zwiftlink');
+      if (zl.configured) {
+        const hint = (location.hash.match(/zwiftlink=(\w+)/) || [])[1], msg = { ok: 'Connected. Your numbers will appear in a minute.', denied: 'No problem, nothing was connected.', expired: 'That link timed out. Please try again.', failed: 'Something went wrong. Please try again.' }[hint] || '';
+        let body;
+        if (zl.connected) {
+          const pr = (await api('/api/me/zwiftlink/profile')).profile, bits = pr ? [['Racing score', pr.racingScore], ['zFTP', pr.zftp ? pr.zftp + ' W' : null], ['zMAP', pr.zmap ? pr.zmap + ' W' : null], ['Category', pr.category]].filter(x => x[1]).map(x => `<span style="margin-right:14px"><b>${E(String(x[1]))}</b> <span style="color:#8b95a5">${x[0]}</span></span>`).join('') : '';
+          body = `<div style="font-size:13px;margin-bottom:6px">${bits || 'Connected. Your numbers will appear after your next ride.'}</div><button type="button" class="btn" style="font-size:12px;padding:3px 12px" onclick="communityZwiftOff()">Disconnect</button>`;
+        } else body = `<div style="font-size:13px;margin-bottom:8px">Connect your Zwift account and the club sees your racing score, zFTP and category automatically. You can disconnect any time.</div><button type="button" class="btn" style="font-size:13px;padding:5px 14px" onclick="communityZwiftOn()">Connect Zwift</button>`;
+        parts.push(`<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#8b95a5;margin:8px 0 4px">⚡ Zwift Link</div>${msg ? `<div role="status" style="font-size:12px;margin-bottom:6px">${E(msg)}</div>` : ''}${body}`);
+      }
+    } catch (e) { /* Zwift Link is optional */ }
+    try {
       const so = await api('/api/me/shoutouts');
       if (so.mine.length) parts.push(`<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#8b95a5;margin-bottom:4px">💛 Thanks for you</div>${so.mine.map(x => `<div style="font-size:13px;padding:2px 0"><b>${E(x.fromName)}</b>: ${E(x.msg)}</div>`).join('')}`);
       parts.push(`<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#8b95a5;margin:8px 0 4px">🙌 Thank a clubmate${so.leftToday < 5 ? ` · ${so.leftToday} left today` : ''}</div>
@@ -77,6 +89,8 @@
     } catch (e) { /* the thank-you box is optional */ }
     el.innerHTML = parts.length ? `<div class="card" style="padding:14px 16px;margin-bottom:16px">${parts.join('')}</div>` : '';
   }
+  window.communityZwiftOn = async () => { try { location.href = (await api('/api/me/zwiftlink/start')).url; } catch (e) { alert(e.message); } };
+  window.communityZwiftOff = async () => { if (!confirm('Disconnect Zwift from the club app?')) return; try { await api('/api/me/zwiftlink/disconnect', {}); } catch (e) { alert(e.message); } loadCard(); };
   let soTo = '', sot = null;
   window.communityShoutFind = q => { clearTimeout(sot); soTo = ''; sot = setTimeout(async () => { const out = document.getElementById('so-found'); if (!out) return; if (q.trim().length < 2) { out.innerHTML = ''; return; } try { const r = (await api('/api/me/shoutouts/find?q=' + encodeURIComponent(q.trim()))).riders; out.innerHTML = r.map(x => `<button type="button" class="btn" style="font-size:12px;padding:2px 10px;margin:0 4px 4px 0" onclick="communityShoutPick('${E(x.zwid)}','${E(x.name).replace(/'/g, '')}')">${E(x.name)}</button>`).join('') || '<span style="font-size:12px;color:#9ca3af">Nobody found.</span>'; } catch (e) { out.innerHTML = ''; } }, 250); };
   window.communityShoutPick = (z, n) => { soTo = z; document.getElementById('so-q').value = n; document.getElementById('so-found').innerHTML = ''; };
