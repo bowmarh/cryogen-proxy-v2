@@ -6,7 +6,7 @@
   const admin = () => sessionStorage.getItem('role') === 'admin';
   function html(d) {
     const head = '<div class="lbl">Discord roles: Full and Associate follow cryogen.team</div>';
-    if (!d.configured) return `<div class="card" style="padding:14px 16px;margin:14px 0">${head}<p style="font-size:13px;margin-top:6px">Not set up yet. Add these in Vercel → Settings → Environment Variables, then redeploy: <b>${d.missing.map(E).join(', ')}</b>.</p>
+    if (!d.configured) return `<div class="card" style="padding:14px 16px;margin:14px 0">${head}<p style="font-size:13px;margin-top:6px">Not set up yet. Add these in Hostinger → Settings → Environment Variables, then redeploy: <b>${d.missing.map(E).join(', ')}</b>.</p>
       <ol style="font-size:12px;color:#8b95a5;margin:6px 0 0 18px;line-height:1.6"><li>In Discord turn on Developer Mode (User Settings → Advanced).</li><li>Server Settings → Roles: right-click the Full member role → Copy Role ID → <code>DISCORD_ROLE_FULL</code>; the same for the Associate role → <code>DISCORD_ROLE_ASSOCIATE</code>.</li><li>Give the bot's role <b>Manage Roles</b> and drag it <b>above</b> both roles.</li></ol></div>`;
     const rows = d.changes.map(c => `<tr><td>${E(c.name)}</td><td>${E(c.status)} · ${E(c.tier)}</td><td><b>${E(c.summary)}</b></td></tr>`).join('');
     const last = d.last ? `Last run ${E(d.last.at.slice(0, 16).replace('T', ' '))} (${E(d.last.by)}): ${d.last.done} updated${d.last.failed.length ? `, <span style="color:#f87171">${d.last.failed.length} failed: ${E(d.last.failed[0].error)}</span>` : ''}.` : 'Not run yet.';

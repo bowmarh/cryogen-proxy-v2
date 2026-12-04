@@ -71,3 +71,7 @@ test('the records board: staff edit it, riders read it, and bad entries are refu
   await app.post('/api/community/record/delete', { id: r.id }, { token: admin });
   assert.equal((await app.get('/api/me/community', { token: rider })).body.records.length, 0);
 });
+
+test('a rider asking a team to answer before any ZRL round exists is told no, not given an error', async () => {
+  assert.equal((await app.post('/api/me/cockpit/nudge', {}, { token: rider })).status, 403);
+});
