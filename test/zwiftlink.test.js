@@ -1,0 +1,56 @@
+'use strict';
+// Zwift Link: connecting a rider, keeping the tokens sealed, and receiving Zwift's notifications safely.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const h = require('./helpers');
+
+const UID = '11111111-2222-4333-8444-555555555555', NID = n => `aaaaaaaa-bbbb-4ccc-8ddd-${String(n).padStart(12, '0')}`;
+const jwt = sub => `x.${Buffer.from(JSON.stringify({ sub })).toString('base64url')}.y`;
+function make(env = {}, fetchImpl) {
+  const db = {}, redis = async cmds => cmds.map(c => h.redisRun(db, c)), calls = [];
+  const states = {};
+  const z = require('../lib/zwiftlink')({ redis, HttpError: class extends Error { constructor(s, m) { super(m); this.status = s; } }, requireRole: () => 'admin', memberFromRequest: () => ({ zwid: '1002', name: 'Rider' }), siteUrl: 'https://club.test',
+    signState: p => { const k = `s${Object.keys(states).length}`; states[k] = p; return k; }, readState: t => states[t] || null,
+    env: { ZWIFT_LINK_CLIENT_ID: 'cid', ZWIFT_LINK_CLIENT_SECRET: 'secret', ADMIN_PASSWORD: 'pw', ...env },
+    fetchImpl: fetchImpl || (async (url, o) => { calls.push([url, String(o.body)]); return { ok: true, json: async () => ({ access_token: jwt(UID), refresh_token: 'r-token', expires_in: 1800, scope: 'activity' }) }; }) });
+  return { z, db, calls };
+}
+
+test('connecting: the start link carries the right client and redirect; the callback seals the tokens and works once', async () => {
+  const { z, db, calls } = make();
+  const url = (await z.routes['GET /api/me/zwiftlink/start']({})).url;
+  assert.match(url, /^https:\/\/secure\.zwift\.com\/auth\/realms\/zwift\/protocol\/openid-connect\/auth\?/);
+  const q = new URL(url).searchParams;
+  assert.deepEqual([q.get('client_id'), q.get('response_type'), q.get('redirect_uri')], ['cid', 'code', 'https://club.test/api/zwiftlink/callback']);
+  assert.equal(await z.callback({ code: 'abc', state: q.get('state') }), 'ok');
+  assert.match(calls[0][1], /grant_type=authorization_code/); assert.match(calls[0][1], /client_secret=secret/);
+  const stored = db['cg:zwiftlink:links']['1002'];
+  assert.equal(stored.includes('r-token'), false, 'the refresh token is not stored in the clear');
+  assert.equal(db['cg:zwiftlink:byuser'][UID], '1002');
+  assert.equal(await z.callback({ code: 'abc', state: q.get('state') }), 'expired', 'a connect link works once');
+  assert.equal(await z.callback({ error: 'access_denied', state: q.get('state') }), 'denied');
+  assert.equal(await z.callback({ code: 'x', state: 'nonsense' }), 'expired');
+  assert.equal((await z.routes['GET /api/me/zwiftlink']({})).connected, true);
+});
+
+test('an unconfigured club cannot start a connection, and a failing Zwift gives "failed"', async () => {
+  const off = make({ ZWIFT_LINK_CLIENT_ID: '' });
+  await assert.rejects(() => off.z.routes['GET /api/me/zwiftlink/start']({}), /not switched on/);
+  const { z } = make({}, async () => ({ ok: false, status: 500, json: async () => ({}) }));
+  const q = new URL((await z.routes['GET /api/me/zwiftlink/start']({})).url).searchParams;
+  assert.equal(await z.callback({ code: 'abc', state: q.get('state') }), 'failed');
+});
+
+test('notifications: recorded once, rubbish ignored with a 200, a disconnect removes the link, the key is checked', async () => {
+  const { z, db } = make({ ZWIFT_LINK_WEBHOOK_KEY: 'sesame' });
+  db['cg:zwiftlink:links'] = { 1002: JSON.stringify({ user: UID }) }; db['cg:zwiftlink:byuser'] = { [UID]: '1002' };
+  const act = { notificationType: 'ActivitySaved', userId: UID, activityId: '123456', notificationId: NID(1), metadata: { eventId: '77', eventSubgroupId: '88' } };
+  assert.equal((await z.webhook(act, 'wrong')).status, 403);
+  assert.equal((await z.webhook(act, 'sesame')).status, 200);
+  assert.equal((await z.webhook(act, 'sesame')).duplicate, true, 'Zwift retries are not recorded twice');
+  assert.equal((await z.webhook({ nope: 1 }, 'sesame')).status, 200, 'rubbish is acknowledged, not retried');
+  const ev = (await z.routes['GET /api/zwiftlink/events']({})).events;
+  assert.deepEqual([ev.length, ev[0].zwid, ev[0].activityId, ev[0].eventId, ev[0].subgroupId], [1, '1002', '123456', '77', '88']);
+  await z.webhook({ notificationType: 'UserDisconnected', userId: UID, notificationId: NID(2) }, 'sesame');
+  assert.equal((await z.routes['GET /api/me/zwiftlink']({})).connected, false);
+});
