@@ -70,6 +70,14 @@
     el.innerHTML = parts.length ? `<div class="card" style="padding:14px 16px;margin-bottom:16px">${parts.join('')}</div>` : '';
   }
   window.communityRate = async (id, score) => { try { await api('/api/me/ride-feedback', { rideId: id, score }); } catch (e) { alert(e.message); } loadCard(); };
+  // A moderator limited to some areas only sees the staff tools of those areas.
+  const NAV = { 'nav-comms': 'comms', 'nav-mail': 'comms', 'nav-studio': 'comms', 'nav-fair': 'fairplay', 'nav-inv': 'fairplay', 'nav-control': '*', 'nav-aidesk': '', 'nav-clubstats': '', 'nav-admin-btn': '' };
+  async function limitNav() {
+    if ((window.role || sessionStorage.getItem('role')) !== 'mod') return;
+    let a; try { a = (await api('/api/staff/my-areas')).areas; } catch (e) { return; }
+    if (!a) return;
+    Object.entries(NAV).forEach(([id, area]) => { const b = document.getElementById(id); if (b && !(area === '*' || (area && a.includes(area)))) b.style.display = 'none'; });
+  }
   window.Community = { load: loadCard };
-  setTimeout(loadCard, 2000); setTimeout(loadCard, 8000);
+  setTimeout(loadCard, 2000); setTimeout(loadCard, 8000); setTimeout(limitNav, 2500); setTimeout(limitNav, 9000);
 })();
