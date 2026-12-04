@@ -15,7 +15,8 @@
   // ── Staff ──
   const root = () => document.getElementById('comm-root');
   const say = (m, bad) => { note = m ? `<div role="status" style="margin:8px 0;padding:8px 12px;border-radius:8px;font-size:13px;background:${bad ? 'rgba(248,113,113,.12);color:#fca5a5' : 'rgba(52,211,153,.12);color:#6ee7b7'}">${E(m)}</div>` : ''; };
-  async function load() { try { staff = await api('/api/community/staff'); } catch (e) { say(e.message, true); } renderStaff(); }
+  let rd = null;
+  async function load() { try { staff = await api('/api/community/staff'); rd = { fb: (await api('/api/community/ridefeedback')).rides, cl: await api('/api/community/checklist') }; } catch (e) { say(e.message, true); } renderStaff(); }
   function renderStaff() {
     const el = root(); if (!el) return;
     if (!staff) { el.innerHTML = note || 'Loading…'; return; }
@@ -25,7 +26,10 @@
     const ann = staff.anniversaries.map(a => `<div style="font-size:13px;padding:4px 0">🎂 <b>${E(a.name)}</b> · ${a.years} year${a.years === 1 ? '' : 's'} · ${a.inDays === 0 ? 'today' : a.inDays < 0 ? Math.abs(a.inDays) + ' day(s) ago' : 'in ' + a.inDays + ' day(s)'} (${E(a.on)})</div>`).join('') || '<div style="font-size:13px;color:#9ca3af">None in the next 30 days.</div>';
     const since = staff.since.map(s => `<span style="display:inline-block;margin:2px 6px 2px 0;font-size:12px">${E(s.name)} ${E(s.date)} <button type="button" style="${btn};padding:1px 6px" aria-label="Remove ${E(s.name)}" onclick="communityDel('since','${E(s.zwid)}')">✕</button></span>`).join('');
     const recs = staff.records.map(r => `<div style="font-size:13px;padding:6px 0;border-top:1px solid rgba(255,255,255,0.08)"><span style="color:#8b95a5">${E(r.category)}</span> · <b>${E(r.title)}</b>: ${E(r.holder)} · ${E(r.value)}${r.date ? ' · ' + E(r.date) : ''} <button type="button" style="${btn};padding:1px 8px" onclick="communityDel('record','${E(r.id)}')">Remove</button></div>`).join('') || '<div style="font-size:13px;color:#9ca3af">No records yet.</div>';
-    el.innerHTML = `${note}` +
+    const FACE = ['', '😕', '😊', '🤩'];
+    const fbH = rd && rd.fb.length ? rd.fb.map(r => `<div style="font-size:13px;padding:6px 0;border-top:1px solid rgba(255,255,255,0.08)"><b>${E(r.title)}</b> (${E(r.date)}) · ${FACE[Math.round(r.avg)]} ${r.avg} of 3 from ${r.count}${r.notes.length ? `<ul style="margin:4px 0 0 18px;color:#9ca3af">${r.notes.map(n => `<li>${E(n)}</li>`).join('')}</ul>` : ''}</div>`).join('') : '<div style="font-size:13px;color:#9ca3af">No ratings yet. Riders are asked after each ride.</div>';
+    const clH = rd && rd.cl.rides.length ? rd.cl.rides.map(r => `<div style="padding:6px 0;border-top:1px solid rgba(255,255,255,0.08)"><b style="font-size:13px">${E(r.title)}</b> <span style="color:#8b95a5;font-size:12px">${E(r.date)}</span>${rd.cl.items.map((t, i) => `<label style="display:block;font-size:13px;margin-top:4px"><input type="checkbox" ${r.done.includes(i) ? 'checked' : ''} onchange="communityCheck('${E(r.id)}',${i},this.checked)"/> ${E(t)}</label>`).join('')}</div>`).join('') : '<div style="font-size:13px;color:#9ca3af">No upcoming rides.</div>';
+    el.innerHTML = `${note}` + sect('✅ Ride-day checklist', 'Tick things off for the next rides.', clH) + sect('💬 How the rides went', 'Anonymous: riders rate 1 to 3 after a ride. Names are never shown.', fbH) +
       sect('🤝 Newcomer buddies', 'Pair a new rider with a friendly member and tick off their first rides. Nothing is sent to anyone: it is your checklist.', `${buddies}<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0 10px;margin-top:8px">${field('cb-nz', 'Newcomer Zwift ID', 'inputmode="numeric"')}${field('cb-nn', 'Newcomer name')}${field('cb-bz', 'Buddy Zwift ID', 'inputmode="numeric"')}${field('cb-bn', 'Buddy name')}</div>${field('cb-note', 'Note (staff only)', 'maxlength="200"')}<button type="button" style="${btn}" onclick="communityAdd('buddy')">Add pair</button>`) +
       sect('🎂 Anniversaries', 'Riders reaching a year or more with CRYO-GEN. Enter each rider\'s join date once.', `${ann}<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0 10px;margin-top:8px">${field('cs-z', 'Zwift ID', 'inputmode="numeric"')}${field('cs-n', 'Name')}${field('cs-d', 'Joined (2025-03-14)', 'placeholder="YYYY-MM-DD"')}</div><button type="button" style="${btn}" onclick="communityAdd('since')">Save join date</button><div style="margin-top:8px">${since}</div>`) +
       sect('🏆 Club records', 'Riders see these on their home page.', `${recs}<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0 10px;margin-top:8px">${field('cr-t', 'Record (Best 20 min)')}${field('cr-h', 'Held by')}${field('cr-v', 'Result (4.3 w/kg)')}${field('cr-c', 'Group (Power)')}${field('cr-d', 'Date (optional)', 'placeholder="YYYY-MM-DD"')}</div><button type="button" style="${btn}" onclick="communityAdd('record')">Save record</button>`);
@@ -40,6 +44,7 @@
     } catch (e) { say(e.message, true); }
     await load();
   };
+  window.communityCheck = async (rideId, item, done) => { try { await api('/api/community/checklist', { rideId, item, done }); } catch (e) { say(e.message, true); renderStaff(); } };
   window.communityStep = async (id, step, done) => { try { await api('/api/community/buddy/step', { id, step, done }); say(''); } catch (e) { say(e.message, true); } await load(); };
   window.communityDel = async (kind, id) => {
     if (!confirm('Remove this?')) return;
@@ -52,12 +57,15 @@
     const el = document.getElementById('community-card'); if (!el) return;
     if ((window.role || sessionStorage.getItem('role')) !== 'member') { el.innerHTML = ''; return; }
     let d; try { d = await api('/api/me/community'); } catch (e) { el.innerHTML = ''; return; }
+    let due = []; try { due = (await api('/api/me/ride-feedback')).rides; } catch (e) { /* no prompt */ }
     const parts = [];
+    due.forEach(r => parts.push(`<div data-ride="${E(r.id)}" style="margin-bottom:10px"><div style="font-size:13px;margin-bottom:6px">How was <b>${E(r.title)}</b> (${E(r.date)})?</div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${[[1, '😕', 'Not great'], [2, '😊', 'Good'], [3, '🤩', 'Brilliant']].map(([n, f, l]) => `<button type="button" class="btn" aria-label="${l}" style="font-size:20px;padding:2px 12px" onclick="communityRate('${E(r.id)}',${n})">${f}</button>`).join('')}</div></div>`));
     if (d.anniversary && d.anniversary.today) parts.push(`<div style="font-size:15px;font-weight:800;margin-bottom:8px">🎂 Happy ${d.anniversary.years}-year anniversary with CRYO-GEN!</div>`);
     d.buddies.forEach(b => parts.push(`<div style="font-size:13px;margin-bottom:8px">🤝 ${b.role === 'newcomer' ? `Your club buddy is <b>${E(b.with)}</b>` : `You are looking after <b>${E(b.with)}</b>`} · ${b.done} of ${b.of} first steps done</div>`));
     if (d.records.length) parts.push(`<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#8b95a5;margin-bottom:4px">🏆 Club records</div>${d.records.map(r => `<div style="font-size:13px;padding:3px 0"><b>${E(r.title)}</b> · ${E(r.holder)} · ${E(r.value)}${r.date ? ` <span style="color:#8b95a5">(${E(r.date)})</span>` : ''}</div>`).join('')}`);
     el.innerHTML = parts.length ? `<div class="card" style="padding:14px 16px;margin-bottom:16px">${parts.join('')}</div>` : '';
   }
+  window.communityRate = async (id, score) => { try { await api('/api/me/ride-feedback', { rideId: id, score }); } catch (e) { alert(e.message); } loadCard(); };
   window.Community = { load: loadCard };
   setTimeout(loadCard, 2000); setTimeout(loadCard, 8000);
 })();
