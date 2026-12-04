@@ -63,6 +63,7 @@ test('activities: connecting subscribes, an ActivitySaved is fetched and kept as
     if (url.endsWith('/token')) return { ok: true, status: 200, json: async () => ({ access_token: jwt(UID), refresh_token: 'r2', expires_in: 1800 }) };
     if (url.includes('/activity/123456') && first) { first = false; return { ok: false, status: 401, json: async () => ({}) }; }
     if (url.includes('/activity/123456')) return { ok: true, status: 200, json: async () => ({ activityId: '123456', activityName: 'Zwift - Race', startDateTime: '2026-12-01T10:00:00Z', sport: 'CYCLING', distanceInMeters: 40000, avgWatts: 250, fitFileURL: 'https://secret/fit' }) };
+    if (url.includes('power-profile')) return { ok: true, status: 200, json: async () => ({ zftp: 260, zmap: 330, vo2max: 55.1, category: 'B', categoryWomen: 'B', weightInGrams: 72500, validPowerProfile: true }) };
     return { ok: true, status: 204, json: async () => ({}) };
   };
   const { z, db } = make({ ZWIFT_LINK_API_BASE: 'https://api.test/' }, f);
@@ -74,5 +75,8 @@ test('activities: connecting subscribes, an ActivitySaved is fetched and kept as
   await new Promise(r => setTimeout(r, 50));
   const a = (await z.routes['GET /api/me/zwiftlink/activities']({})).activities;
   assert.deepEqual([a.length, a[0].name, a[0].w], [1, 'Zwift - Race', 250]);
+  const pr = (await z.routes['GET /api/me/zwiftlink/profile']({})).profile;
+  assert.deepEqual([pr.zftp, pr.zmap, pr.category, pr.kg], [260, 330, 'B', 72.5]);
+  assert.equal((await z.routes['GET /api/zwiftlink/events']({})).profiles.length, 1);
   assert.ok(!JSON.stringify(db).includes('secret/fit'), 'the FIT link is not kept');
 });
