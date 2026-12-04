@@ -88,14 +88,29 @@
   window.communityRate = async (id, score) => { try { await api('/api/me/ride-feedback', { rideId: id, score }); } catch (e) { alert(e.message); } loadCard(); };
   // ── Race sign-ups: every series on one card, pre-filled, with what is missing flagged ──
   const FIX = { profile: ['My Profile', 'profile'] };
+  // "Getting started" (the Duolingo / Notion checklist idea): five small steps for a new rider, hidden when done or dismissed. Pure, so it can be tested.
+  function startSteps(d, ls) {
+    const goal = k => { const n = parseInt(ls[k], 10); return n > 0; };
+    return [
+      { id: 'discord', text: 'Link your Discord', done: !!d.profile.discord, tab: 'profile' },
+      { id: 'zone', text: 'Set your time zone', done: !!d.profile.zone, tab: 'profile' },
+      { id: 'goal', text: 'Pick a weekly or season goal', done: goal('cg:goal:week') || goal('cg:goal:season'), tab: '' },
+      { id: 'series', text: 'Sign up for a race series', done: d.series.some(x => x.signedUp), tab: '' },
+      { id: 'rides', text: 'Join a social ride', done: !!ls['cg:started:ride'], tab: 'rides' },
+    ];
+  }
   async function loadSignups() {
     const el = document.getElementById('signup-card'); if (!el) return;
     if ((window.role || sessionStorage.getItem('role')) !== 'member') { el.innerHTML = ''; return; }
     let d; try { d = await api('/api/me/signups'); } catch (e) { el.innerHTML = ''; return; }
     const warn = d.missing.map(m => `<div style="font-size:12px;color:#fcd34d;margin-bottom:4px">⚠️ <b>${E(m.label)}</b> · ${E(m.why)}${FIX[m.fix] ? ` <a href="#" onclick="showTab('${FIX[m.fix][1]}');return false">Fix in ${FIX[m.fix][0]}</a>` : ''}</div>`).join('');
     const rows = d.series.map(s => `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid rgba(255,255,255,0.08)"><div style="flex:1;min-width:160px"><b style="font-size:13px">${E(s.label)}</b> <span style="font-size:12px;color:${s.signedUp ? '#6ee7b7' : '#9ca3af'}">${s.signedUp ? '✅ ' : ''}${E(s.note || '')}</span></div>${s.open ? (s.signedUp ? `<button type="button" class="btn" style="font-size:12px;padding:4px 12px" onclick="communitySignup('${s.id}',true)">Withdraw</button>` : `<button type="button" class="btn" style="font-size:12px;padding:4px 12px;border-color:var(--accent,#22d3ee)" onclick="communitySignup('${s.id}',false)">${s.id === 'ladder' || s.id === 'dirt' ? 'Put my name forward' : 'Sign me up'}</button>`) : ''}</div>`).join('');
-    el.innerHTML = `<div class="card" style="padding:14px 16px;margin-bottom:16px"><div style="font-weight:800;margin-bottom:2px">🏁 Race sign-ups</div><div style="font-size:12px;color:#8b95a5;margin-bottom:8px">One tap per series. Your details (${E(d.profile.name)}, ${E(d.profile.zwid)}${d.profile.cat ? ', category ' + E(d.profile.cat) : ''}${d.profile.zone ? ', ' + E(d.profile.zone) : ''}) are filled in for you.</div>${warn}${rows}</div>`;
+    let ls = {}; try { ls = { 'cg:goal:week': localStorage.getItem('cg:goal:week'), 'cg:goal:season': localStorage.getItem('cg:goal:season'), 'cg:started:ride': localStorage.getItem('cg:started:ride'), 'cg:started:hide': localStorage.getItem('cg:started:hide') }; } catch (e) { /* storage blocked */ }
+    const steps = startSteps(d, ls), left = steps.filter(x => !x.done).length;
+    const start = left && !ls['cg:started:hide'] ? `<div class="card" style="padding:14px 16px;margin-bottom:16px"><div style="display:flex;justify-content:space-between;align-items:center"><div style="font-weight:800">🚀 Getting started · ${steps.length - left} of ${steps.length}</div><button type="button" class="btn" style="font-size:11px;padding:2px 10px" onclick="communityHideStart()">Hide</button></div><div role="progressbar" aria-label="Getting started" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${steps.length - left}" style="height:6px;border-radius:3px;background:rgba(255,255,255,0.1);overflow:hidden;margin:8px 0"><div style="height:100%;width:${Math.round((steps.length - left) / steps.length * 100)}%;background:var(--accent,#22d3ee)"></div></div>${steps.map(x => `<div style="font-size:13px;padding:2px 0;color:${x.done ? '#6ee7b7' : '#e5e7eb'}">${x.done ? '✅' : '⬜'} ${x.tab && !x.done ? `<a href="#" onclick="showTab('${x.tab}');return false">${E(x.text)}</a>` : E(x.text)}</div>`).join('')}</div>` : '';
+    el.innerHTML = start + `<div class="card" style="padding:14px 16px;margin-bottom:16px"><div style="font-weight:800;margin-bottom:2px">🏁 Race sign-ups</div><div style="font-size:12px;color:#8b95a5;margin-bottom:8px">One tap per series. Your details (${E(d.profile.name)}, ${E(d.profile.zwid)}${d.profile.cat ? ', category ' + E(d.profile.cat) : ''}${d.profile.zone ? ', ' + E(d.profile.zone) : ''}) are filled in for you.</div>${warn}${rows}</div>`;
   }
+  window.communityHideStart = () => { try { localStorage.setItem('cg:started:hide', '1'); } catch (e) { /* hidden for this visit */ } loadSignups(); };
   window.communitySignup = async (series, out) => {
     try { await api('/api/me/signups', { series, out }); }
     catch (e) {
@@ -114,6 +129,6 @@
     if (!a) return;
     Object.entries(NAV).forEach(([id, area]) => { const b = document.getElementById(id); if (b && !(area === '*' || (area && a.includes(area)))) b.style.display = 'none'; });
   }
-  window.Community = { load: loadCard };
+  window.Community = { load: loadCard, startSteps };
   setTimeout(loadSignups, 1800); setTimeout(loadSignups, 8000); setTimeout(loadCard, 2000); setTimeout(loadCard, 8000); setTimeout(limitNav, 2500); setTimeout(limitNav, 9000);
 })();

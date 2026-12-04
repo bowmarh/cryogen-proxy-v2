@@ -2947,7 +2947,7 @@ function confirmRsvp(id){
   const cur=rsvps[id]||[];
   if(cur.find(r=>r.name.toLowerCase()===name.toLowerCase())){alert("Already RSVP'd!");return;}
   const ride=(rides||[]).find(x=>String(x.id)===String(id)),wasFull=cur.length>=((ride&&parseInt(ride.max))||25);
-  sharedWrite('/api/rsvps',{rideId:id,name}).then(ok=>{if(ok){rsvpId=null;renderRides();if(wasFull)setTimeout(()=>alert("This ride is full, so you're on the waitlist. If someone cancels you move up automatically and the club channel will say so."),50);}});
+  sharedWrite('/api/rsvps',{rideId:id,name}).then(ok=>{if(ok){try{localStorage.setItem('cg:started:ride','1');}catch(e){}rsvpId=null;renderRides();if(wasFull)setTimeout(()=>alert("This ride is full, so you're on the waitlist. If someone cancels you move up automatically and the club channel will say so."),50);}});
 }
 function cancelRsvp(id,name){if(confirm(`Cancel ${name}'s RSVP?`))sharedWrite('/api/rsvps/cancel',{rideId:id,name});}
 function createRide(){

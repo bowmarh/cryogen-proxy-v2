@@ -36,3 +36,13 @@ test('season goal progress: percentage, races a week still needed, and goal met'
   assert.ok(p.weeksLeft >= 25 && p.weeksLeft <= 27 && p.perWeek >= 0.7 && p.perWeek < 0.9, JSON.stringify(p));
   assert.deepEqual([M.seasonProgress(35, 30, now).pct, M.seasonProgress(35, 30, now).met, M.seasonProgress(35, 30, now).perWeek], [100, true, 0]);
 });
+
+test('getting started: five steps, ticked from what the app knows', () => {
+  const src = fs.readFileSync(__dirname + '/../public/js/community.js', 'utf8'), c2 = { window: {}, document: { getElementById: () => null }, sessionStorage: { getItem: () => null }, localStorage: { getItem: () => null }, fetch: async () => ({}), setTimeout: () => 0, console };
+  c2.window = c2; vm.createContext(c2); vm.runInContext(src, c2);
+  const steps = (d, ls) => Array.from(c2.Community.startSteps(d, ls)).map(s => s.done);
+  const blank = { profile: { discord: false, zone: '' }, series: [{ signedUp: false }] };
+  assert.deepEqual(steps(blank, {}), [false, false, false, false, false]);
+  assert.deepEqual(steps({ profile: { discord: true, zone: 'Europe/London' }, series: [{ signedUp: true }] }, { 'cg:goal:week': '3', 'cg:started:ride': '1' }), [true, true, true, true, true]);
+  assert.deepEqual(steps(blank, { 'cg:goal:season': '20' }), [false, false, true, false, false], 'a season goal counts too');
+});
