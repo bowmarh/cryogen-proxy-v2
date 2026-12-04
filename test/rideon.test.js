@@ -126,7 +126,7 @@ test('the Ride On list also carries the rider\'s social ride streak: only rides 
   };
   const t = build(state), ann = { member: { zwid: '90001', name: 'Ann' } };
   const v = await t.get(ann);
-  assert.deepEqual(v.streak, { current: 3, best: 3, thisWeek: true, total: 3 });
+  assert.deepEqual(v.streak, { current: 3, best: 3, thisWeek: true, total: 3, frozen: false });
   const bo = await t.get({ member: { zwid: '90002', name: 'Bo' } });
   assert.equal(bo.streak.total, 2, 'Bo was really going on w (first in, so not waitlisted) and x, and nothing else');
   assert.equal(bo.streak.current, 0, 'those were four and five weeks ago, so no live streak');

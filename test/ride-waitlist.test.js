@@ -118,15 +118,21 @@ test('lib/ridecap: weeks run Monday to Sunday and consecutive weeks are consecut
 
 test('lib/ridecap: the social ride streak counts weeks in a row, stays alive until the week is over, and ignores duplicates, future days and junk', () => {
   const W = ridecap.weeklyStreak, T = '2026-11-26';   // a Thursday
-  assert.deepEqual(W(['2026-11-10', '2026-11-17', '2026-11-24'], T), { current: 3, best: 3, thisWeek: true, total: 3 }, 'three weeks in a row including this one');
-  assert.deepEqual(W(['2026-11-10', '2026-11-17'], T), { current: 2, best: 2, thisWeek: false, total: 2 }, 'last week was the latest: still alive, this week still to ride');
-  assert.deepEqual(W(['2026-11-03', '2026-11-10'], T), { current: 0, best: 2, thisWeek: false, total: 2 }, 'two weeks ago was the latest: the streak is over but the best is kept');
-  assert.deepEqual(W(['2026-11-03', '2026-11-04', '2026-11-05'], '2026-11-06'), { current: 1, best: 1, thisWeek: true, total: 3 }, 'several rides in a week are one week of streak (but all count as rides)');
-  assert.equal(W(['2026-11-10', '2026-11-24'], T).current, 1, 'a missed week breaks it');
+  assert.deepEqual(W(['2026-11-10', '2026-11-17', '2026-11-24'], T), { current: 3, best: 3, thisWeek: true, total: 3, frozen: false }, 'three weeks in a row including this one');
+  assert.deepEqual(W(['2026-11-10', '2026-11-17'], T), { current: 2, best: 2, thisWeek: false, total: 2, frozen: false }, 'last week was the latest: still alive, this week still to ride');
+  assert.deepEqual(W(['2026-11-03', '2026-11-10'], T), { current: 2, best: 2, thisWeek: false, total: 2, frozen: true }, 'two weeks ago was the latest: last week was skipped so a freeze holds it until this week is over');
+  assert.deepEqual(W(['2026-11-03', '2026-11-04', '2026-11-05'], '2026-11-06'), { current: 1, best: 1, thisWeek: true, total: 3, frozen: false }, 'several rides in a week are one week of streak (but all count as rides)');
+  assert.deepEqual(W(['2026-11-10', '2026-11-24'], T), { current: 2, best: 2, thisWeek: true, total: 2, frozen: true }, 'one missed week is bridged by the freeze');
+  assert.equal(W(['2026-11-03', '2026-11-10', '2026-11-24'], T).current, 3, 'one freeze, then ridden again: still going');
+  assert.equal(W(['2026-10-27', '2026-11-10', '2026-11-24'], T).current, 1, 'a second missed week only two weeks after the first breaks it (the freeze comes back after 12)');
+  assert.equal(W(['2026-11-03', '2026-11-24'], T).current, 1, 'two weeks missed in a row breaks it');
+  assert.equal(W(['2026-10-13', '2026-10-27', '2026-11-10', '2026-11-24'], T).current, 1, 'a second missed week inside 12 weeks breaks it');
+  assert.equal(W(['2026-08-04', '2026-08-18', '2026-11-10', '2026-11-17', '2026-11-24'], T).current, 3, 'old history does not matter');
   assert.equal(W(['2026-12-30', '2027-01-06'], '2027-01-07').current, 2, 'across New Year');
   assert.equal(W(['2026-11-30'], '2026-11-30').current, 1, 'a ride on the day itself counts');
-  assert.deepEqual(W(['2026-12-01', 'nope', '', null, undefined], T), { current: 0, best: 0, thisWeek: false, total: 0 }, 'future days and junk are ignored');
-  assert.deepEqual(W([], T), { current: 0, best: 0, thisWeek: false, total: 0 });
+  assert.deepEqual(W(['2026-12-01', 'nope', '', null, undefined], T), { current: 0, best: 0, thisWeek: false, total: 0, frozen: false }, 'future days and junk are ignored');
+  assert.deepEqual(W([], T), { current: 0, best: 0, thisWeek: false, total: 0, frozen: false });
   assert.equal(W(['2026-11-17'], '2026-11-23').current, 1, 'on the Monday after, last week still counts');
-  assert.equal(W(['2026-11-17'], '2026-11-30').current, 0, 'but a week later it is gone');
+  assert.equal(W(['2026-11-17'], '2026-11-30').current, 1, 'a week later a freeze still holds it');
+  assert.equal(W(['2026-11-17'], '2026-12-07').current, 0, 'but two missed weeks and it is gone');
 });

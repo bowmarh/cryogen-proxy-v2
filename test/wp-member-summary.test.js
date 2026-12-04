@@ -32,7 +32,8 @@ test('a signed request returns that member\'s own results, Ride On numbers and u
   assert.deepEqual(res.body.results.map(x => [x.title, x.pos, x.catPos, x.cat]), [['Club race', 9, 3, 'B']]);
   assert.equal(res.body.rideOn.upcoming.length, 1);
   assert.deepEqual([res.body.rideOn.upcoming[0].title, res.body.rideOn.upcoming[0].status], [r.title, 'going']);
-  assert.deepEqual(Object.keys(res.body.rideOn.streak).sort(), ['best', 'current', 'thisWeek', 'total']);
+  assert.deepEqual(Object.keys(res.body.rideOn.streak).sort(), ['best', 'current', 'frozen', 'thisWeek', 'total']);
+  assert.deepEqual(res.body.year, { year: new Date().getUTCFullYear(), rides: 0, weeks: 0, rideOns: 0, races: 1, podiums: 0, wins: 0, best: 9 }, 'the member\'s year so far: their own race, no rides yet');
   const text = JSON.stringify(res.body);
   assert.doesNotMatch(text, /Rider 3|1003/, 'another rider\'s name or Zwift ID never appears (not even the clubmates just ahead of or behind them in a race)');
   assert.doesNotMatch(text, /@|discord|email|password|secret/i, 'no contact details or secrets');
