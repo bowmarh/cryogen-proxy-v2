@@ -179,6 +179,7 @@ function handleWp(world, u, opts) {
 
 function handleSheet(world, u, opts = {}) {
   const name = u.searchParams.get('sheet');
+  (world.sheetReads = world.sheetReads || []).push({ sheet: (/\/d\/([^/]+)/.exec(u.pathname) || [])[1] || '', tab: name });
   if (world.sheet.fail) return Promise.reject(new TypeError('fetch failed'));
   if (world.sheet.hang && opts.signal) { // never answers; ends only when the caller's timeout aborts the request
     return new Promise((_, reject) => opts.signal.addEventListener('abort', () => reject(opts.signal.reason)));

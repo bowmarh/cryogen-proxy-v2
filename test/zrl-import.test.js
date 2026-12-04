@@ -185,3 +185,33 @@ test('the board\'s league label is kept on each team, and a refresh updates only
   assert.deepEqual([alpha.slot, alpha.captain], ['Tue 18:00 UTC', '4378027'], 'race time and captain untouched');
   assert.ok(Object.keys(v.assign).length >= 5, 'placements untouched');
 });
+
+test('apply with no teams on the sheet refuses and changes nothing', async () => {
+  await imp({ apply: true, regions: { 'cryo-beta': 'ap' } });
+  const before = await view(admin);
+  assert.ok(before.round.teams.length > 0 && Object.keys(before.assign).length > 0);
+  app.world.sheet.tabs['Empty board'] = { cols: ['A', 'B'], rows: [['', ''], ['Division 2', 'Division 1'], ['Open B', 'C'], ['Rider', 'Rider']] };
+  const r = await imp({ tab: 'Empty board', apply: true });
+  assert.equal(r.status, 409);
+  assert.match(r.body.error, /No teams were found/);
+  const after = await view(admin);
+  assert.deepEqual(after.round.teams, before.round.teams);
+  assert.deepEqual(after.assign, before.assign);
+  assert.equal((await imp({ tab: 'Empty board', apply: true, refresh: true })).status, 409);
+});
+
+test('a blank sheet means the ZRL tracker, not the club sheet', async () => {
+  const ZRL_SHEET = '1s8lrYj3f-nD3qSmlA_kaSRJxzvun7-ZJfIl8kR5Pjsc';   // ZRL_SHEET_DEFAULT in api/server.js
+  const lastRead = () => app.world.sheetReads[app.world.sheetReads.length - 1];
+  await imp({});
+  assert.equal(lastRead().sheet, ZRL_SHEET);
+  const other = 'abcdefghijklmnopqrstuvwxyz0123456789ABCD';
+  await imp({ sheet: other });
+  assert.equal(lastRead().sheet, other);
+  await sup({});
+  assert.equal(lastRead().sheet, ZRL_SHEET);
+  await imp({ apply: true, regions: { 'cryo-beta': 'ap' } });
+  const synced = await app.post('/api/zrl/sync-board', { tab: 'ZRL' }, { token: admin });
+  assert.equal(synced.status, 200, JSON.stringify(synced.body));
+  assert.equal(lastRead().sheet, ZRL_SHEET);
+});
