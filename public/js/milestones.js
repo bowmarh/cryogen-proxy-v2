@@ -30,6 +30,16 @@
     const busiest = Object.entries(byMonth).sort((a, b) => b[1] - a[1])[0];
     return { races: mine.length, podiums: st.podiums, wins: st.wins, best: st.best, streak: st.bestStreak, busiest: busiest ? { month: busiest[0], races: busiest[1] } : null, avg: ps.length ? Math.round(ps.reduce((a, b) => a + b, 0) / ps.length) : null };
   }
+  // A season target (the Strava / Duolingo yearly-goal idea): races to finish this season, kept on the rider's own device.
+  const SEASON_CHOICES = [10, 20, 30, 50];
+  const getSeasonGoal = () => { try { const n = parseInt(localStorage.getItem('cg:goal:season'), 10); return n > 0 && n <= 500 ? n : 0; } catch (e) { return 0; } };
+  const setSeasonGoal = n => { try { localStorage.setItem('cg:goal:season', String(n)); } catch (e) { /* kept for this visit only */ } };
+  function seasonProgress(done, goal, now = Date.now()) {
+    if (!goal) return null;
+    const from = seasonFrom(now) * 1000, end = Date.UTC(new Date(from).getUTCFullYear() + 1, 8, 1), pct = Math.min(100, Math.round(done / goal * 100));
+    const left = Math.max(0, Math.ceil((end - now) / (7 * 864e5))), need = Math.max(0, goal - done);
+    return { pct, done, goal, need, weeksLeft: left, perWeek: need && left ? Math.round(need / left * 10) / 10 : 0, met: done >= goal };
+  }
   const getGoal = () => { try { const n = parseInt(localStorage.getItem('cg:goal:week'), 10); return n > 0 && n <= 14 ? n : 0; } catch (e) { return 0; } };
   const setGoal = n => { try { localStorage.setItem('cg:goal:week', String(n)); } catch (e) { /* kept for this visit only */ } };
   // One friendly line about momentum: a live streak to protect, or a gentle welcome back. Shown only on the rider's own page; nothing is sent to anyone.
@@ -87,13 +97,15 @@
       <div style="flex:1;min-width:180px"><div style="font-weight:800">🎯 Weekly goal</div><div style="font-size:12px;color:#8b95a5;margin:2px 0 6px">${goal ? (s.thisWeek >= goal ? 'Goal reached. Nice week.' : `${goal - s.thisWeek} more race${goal - s.thisWeek === 1 ? '' : 's'} to fill the ring.`) : 'Pick how many races you want each week.'}</div>
         <div role="group" aria-label="Races a week goal">${[1, 2, 3, 4].map(n => `<button type="button" class="goal-btn" data-n="${n}" aria-pressed="${goal === n}" style="font-size:12px;padding:2px 10px;margin-right:4px;border-radius:10px;border:1px solid ${goal === n ? 'var(--accent)' : 'rgba(255,255,255,0.15)'};background:${goal === n ? 'rgba(var(--accent-rgb),0.15)' : 'transparent'};color:inherit;cursor:pointer">${n}</button>`).join('')}</div></div></div>
       <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#8b95a5;margin-bottom:6px">Badges · ${got.length} of ${BADGES.length}</div><div style="display:flex;flex-wrap:wrap;gap:6px">${badges}</div>
+      ${(g => { const sp = seasonProgress(rc.races, g); return `<div style="margin-top:12px"><div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#8b95a5;margin-bottom:4px">🏁 Season goal</div>${sp ? `<div style="font-size:13px;margin-bottom:6px"><b>${sp.done}</b> of ${sp.goal} races${sp.met ? ' · goal reached, brilliant!' : ` · about ${sp.perWeek} a week to get there`}</div><div role="progressbar" aria-label="Season goal" aria-valuemin="0" aria-valuemax="${sp.goal}" aria-valuenow="${Math.min(sp.done, sp.goal)}" style="height:8px;border-radius:4px;background:rgba(255,255,255,0.1);overflow:hidden;margin-bottom:6px"><div style="height:100%;width:${sp.pct}%;background:var(--accent,#22d3ee)"></div></div>` : '<div style="font-size:12px;color:#8b95a5;margin-bottom:6px">Pick a target for the season.</div>'}<div role="group" aria-label="Races this season goal">${SEASON_CHOICES.map(n => `<button type="button" class="season-btn" data-n="${n}" aria-pressed="${g === n}" style="font-size:12px;padding:2px 10px;margin-right:4px;border-radius:10px;border:1px solid rgba(255,255,255,0.18);background:${g === n ? 'var(--accent,#22d3ee)' : 'transparent'};color:${g === n ? '#000' : '#e5e7eb'};cursor:pointer">${n}</button>`).join('')}</div></div>`; })(getSeasonGoal())}
       ${(m => m ? `<div role="status" style="font-size:13px;margin-top:10px;padding:8px 12px;border-radius:8px;background:rgba(255,255,255,0.05)">${m.icon} ${E(m.text)}</div>` : '')(momentum(s))}
       ${challengeHtml()}
       <div style="margin-top:10px"><button type="button" id="recap-toggle" class="btn" style="font-size:12px;padding:4px 12px">${showRecap ? 'Hide' : '📊 My season so far'}</button></div>
       ${showRecap ? `<div style="margin-top:10px;font-size:13px;line-height:1.6">${rc.races ? `This season: <b>${rc.races}</b> race${rc.races === 1 ? '' : 's'}, <b>${rc.podiums}</b> podium${rc.podiums === 1 ? '' : 's'}, <b>${rc.wins}</b> win${rc.wins === 1 ? '' : 's'}${rc.best !== null ? `, best finish <b>#${rc.best}</b>` : ''}${rc.avg !== null ? `, average place <b>#${rc.avg}</b>` : ''}. ${rc.busiest ? `Busiest month: <b>${E(rc.busiest.month)}</b> (${rc.busiest.races}). ` : ''}${rc.streak >= 2 ? `Longest streak: <b>${rc.streak} weeks</b>.` : ''}` : 'No races yet this season. Your first one starts the story.'}</div>${rc.races ? '<div style="margin-top:8px"><button type="button" id="recap-share" class="btn" style="font-size:12px;padding:4px 12px">📤 Share my season card</button></div>' : ''}` : ''}</div>`;
     el.querySelectorAll('.goal-btn').forEach(b => b.addEventListener('click', () => { setGoal(Number(b.dataset.n)); render(); }));
+    el.querySelectorAll('.season-btn').forEach(b => b.addEventListener('click', () => { setSeasonGoal(Number(b.dataset.n)); render(); }));
     const sh = document.getElementById('recap-share'); if (sh) sh.addEventListener('click', () => shareCard(rc));
     const t = document.getElementById('recap-toggle'); if (t) t.addEventListener('click', () => { showRecap = !showRecap; render(); });
   }
-  window.Milestones = { momentum, shareCard, cardLines, render, stats, recap, BADGES, challengeHtml, setChallenge: c => { challenge = c; } };
+  window.Milestones = { seasonProgress, momentum, shareCard, cardLines, render, stats, recap, BADGES, challengeHtml, setChallenge: c => { challenge = c; } };
 })();
