@@ -416,6 +416,8 @@ const DATA_ROUTES = {
     // a guest-typed Zwift ID could point a message at somebody else.
     const m = memberFromRequest(req);
     if (m) await redis([['HSET', KEYS.rsvpZwid, `${id}|${name.toLowerCase()}`, m.zwid]]);
+    // Staff signing a rider up from the roster pick that rider's Zwift ID, so reminders and the waitlist reach them too.
+    else if (['admin', 'mod'].includes(roleFromRequest(req)) && /^\d{1,12}$/.test(String(body.zwid || ''))) await redis([['HSET', KEYS.rsvpZwid, `${id}|${name.toLowerCase()}`, String(body.zwid)]]);
   },
 
   'POST /api/rsvps/cancel': async (req, body) => {
