@@ -420,6 +420,22 @@ const DATA_ROUTES = {
     else if (['admin', 'mod'].includes(roleFromRequest(req)) && /^\d{1,12}$/.test(String(body.zwid || ''))) await redis([['HSET', KEYS.rsvpZwid, `${id}|${name.toLowerCase()}`, String(body.zwid)]]);
   },
 
+  // Bring a friend: a going member adds one +1 guest. The guest takes a place (and waits if the ride is full) and goes when the member does.
+  'POST /api/rsvps/guest': async (req, body) => {
+    const m = memberFromRequest(req); if (!m) throw new HttpError(401, 'Sign in with your cryogen.team account.');
+    const id = rideId(body.rideId), guest = text(body.guest, 'friend\'s name', 40).replace(/\s+/g, ' ');
+    const [mine] = await redis([['HGET', KEYS.rsvps, `${id}|${m.name.toLowerCase()}`]]);
+    if (!mine) throw new HttpError(400, 'RSVP yourself first, then you can bring a friend.');
+    const entry = { name: `${guest} (+1 ${m.name})`, ts: new Date().toISOString() };
+    const [added] = await redis([['HSETNX', KEYS.rsvps, `${id}|+1:${m.zwid}`, JSON.stringify(entry)]]);
+    if (!added) throw new HttpError(409, 'You already have a friend coming. Take them off first to swap.');
+    return { name: entry.name };
+  },
+  'POST /api/rsvps/guest/remove': async (req, body) => {
+    const m = memberFromRequest(req); if (!m) throw new HttpError(401, 'Sign in with your cryogen.team account.');
+    await redis([['HDEL', KEYS.rsvps, `${rideId(body.rideId)}|+1:${m.zwid}`]]);
+  },
+
   'POST /api/rsvps/cancel': async (req, body) => {
     const id = rideId(body.rideId), { name } = identify(req, body);
     // If a going rider cancels a full ride, the first waitlisted rider moves up automatically; say so in the club channel.
@@ -429,7 +445,8 @@ const DATA_ROUTES = {
       ride = state.rides.find(r => r.id === id) || null;
       if (ride) moved = ridecap.promotedOnCancel(state.rsvps[id], name, ridecap.maxOf(ride));
     } catch (e) { console.error('Waitlist check:', e.message); }
-    await redis([['HDEL', KEYS.rsvps, `${id}|${name.toLowerCase()}`], ['HDEL', KEYS.rsvpZwid, `${id}|${name.toLowerCase()}`]]);
+    const cm = memberFromRequest(req);
+    await redis([['HDEL', KEYS.rsvps, `${id}|${name.toLowerCase()}`], ['HDEL', KEYS.rsvpZwid, `${id}|${name.toLowerCase()}`], ...(cm ? [['HDEL', KEYS.rsvps, `${id}|+1:${cm.zwid}`]] : [])]);   // a member who drops out takes their +1 with them
     if (moved) {
       await discord('public', { content: `🎉 **${discordEscape(moved.name)}** moves up from the waitlist and is now riding **${discordEscape(ride.title)}** (${ride.date}${ride.time ? ` at ${discordEscape(ride.time)}` : ''}).` })
         .catch(e => console.error('Waitlist post:', e.message));
@@ -1845,6 +1862,15 @@ async function handleTtt(tttRoute, req, res){
 
 // A club-created ride that is today or tomorrow (UTC date) is announced once in the club channel: when, where, how many are riding and how many
 // places are left. Rides copied in from the club sheet have no RSVPs here, so they are not announced.
+// A ride's start in the rider's own named time zone, e.g. "19:30 Europe/London". Rides are stored in UTC; '' when the rider has no named zone or there is no time.
+function localRideTime(ride, zone){
+  if (!ride || !ride.time || !/^\d{1,2}:\d{2}$/.test(ride.time) || !zone || zone === 'device' || zone === 'UTC') return '';
+  try {
+    const d = new Date(`${ride.date}T${ride.time.padStart(5, '0')}:00Z`);
+    return `${new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hour12: false }).format(d)} ${zone.split('/').pop().replace(/_/g, ' ')}`;
+  } catch (e) { return ''; }
+}
+
 async function runRidesSchedule(now = Date.now()){
   const state = await loadState();
   const today = new Date(now).toISOString().slice(0, 10), tomorrow = new Date(now + DAY_MS).toISOString().slice(0, 10);
@@ -1865,7 +1891,9 @@ async function runRidesSchedule(now = Date.now()){
       for (const g of goingList.slice(0, 80)) {
         const zw = zmap[`${ride.id}|${String(g.name).toLowerCase()}`]; if (!zw) continue;
         const t = signToken('ridelink', { id: ride.id, zwid: zw, name: g.name }, 2 * DAY_MS);
-        await comms.notify(zw, `🚴 ${ride.title} is ${ride.date === today ? 'today' : 'tomorrow'}${ride.time ? ` at ${ride.time}` : ''}. See you there! Can't make it? One tap frees your place for someone on the waitlist: ${SITE_URL}/skip.html?t=${t}`, { kind: 'rides', key: `ridenudge:${ride.id}:${zw}` }).catch(() => false);
+        const [tzRaw] = await redis([['HGET', profile.KEYS.tz, zw]]).catch(() => [null]);
+        const mine = localRideTime(ride, (() => { try { return JSON.parse(tzRaw || '{}').zone; } catch (e) { return ''; } })());
+        await comms.notify(zw, `🚴 ${ride.title} is ${ride.date === today ? 'today' : 'tomorrow'}${ride.time ? ` at ${ride.time} UTC` : ''}${mine ? ` (${mine} for you)` : ''}. See you there! Can't make it? One tap frees your place for someone on the waitlist: ${SITE_URL}/skip.html?t=${t}`, { kind: 'rides', key: `ridenudge:${ride.id}:${zw}` }).catch(() => false);
       }
     } catch (e) { console.error('Ride nudges:', e.message); }
   }
@@ -2793,7 +2821,7 @@ const assoc = require('../lib/assoc')({
 const ASSOCIATE_ALLOWED = new Set(['GET /api/cevents', 'POST /api/cevents/signup', 'GET /api/results', 'GET /api/results/leaderboard', 'GET /api/me/results', 'GET /api/me', 'GET /api/me/details', 'POST /api/me/prefs', 'POST /api/me/request', 'GET /api/access/me', 'POST /api/feedback', 'GET /api/me/referral', 'GET /api/state', 'GET /api/roster', 'GET /api/proxy',
   'GET /api/ttt', 'GET /api/ttt/mine', 'GET /api/ttt/season', 'GET /api/ttt/archive', 'POST /api/ttt/signup', 'POST /api/ttt/withdraw', 'POST /api/ttt/repeat',
   'GET /api/zrl', 'GET /api/zrl/mine', 'GET /api/zrl/standings', 'GET /api/zrl/links', 'GET /api/feed', 'GET /api/streams', 'POST /api/zrl/signup', 'POST /api/zrl/withdraw', 'POST /api/zrl/availability',
-  'POST /api/signups', 'POST /api/rsvps', 'POST /api/rsvps/cancel', 'GET /api/rides/rideon', 'POST /api/rides/rideon', 'GET /api/rides/photos', 'POST /api/rides/photos', 'POST /api/rides/photos/remove',
+  'POST /api/signups', 'POST /api/rsvps', 'POST /api/rsvps/cancel', 'POST /api/rsvps/guest', 'POST /api/rsvps/guest/remove', 'GET /api/rides/rideon', 'POST /api/rides/rideon', 'GET /api/rides/photos', 'POST /api/rides/photos', 'POST /api/rides/photos/remove',
   'GET /api/me/week', 'GET /api/me/tz', 'POST /api/me/tz', 'GET /api/me/calendar', 'POST /api/me/calendar', 'POST /api/me/calendar/remove', 'GET /api/me/discord', 'GET /api/me/discord/start', 'POST /api/me/discord', 'POST /api/me/discord/verify', 'POST /api/me/discord/prefs', 'POST /api/me/discord/remove', 'POST /api/me/discord/test', 'GET /api/assoc/status', 'POST /api/assoc/discord', 'POST /api/assoc/request']);
 async function handleAssoc(assocRoute, req, res){
   const body = req.method === 'POST' ? await readJSONBody(req) : {};
