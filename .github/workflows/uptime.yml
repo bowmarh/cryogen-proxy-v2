@@ -64,6 +64,6 @@ jobs:
           age=$(( ( $(date +%s) - $(date -d "$last" +%s) ) / 60 ))
           echo "Last successful scheduled run: $last ($age minutes ago)"
           if [ "$age" -gt 1080 ]; then
-            echo "::error::No successful scheduled run for $age minutes (over 12 hours). Check the TTT schedule workflow and the CRON_SECRET secret."
+            echo "::error::No successful scheduled run for $age minutes (over 18 hours). Check the TTT schedule workflow and the CRON_SECRET secret."
             exit 1
           fi
