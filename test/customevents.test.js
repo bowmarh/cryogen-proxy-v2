@@ -19,10 +19,12 @@ function fake({ aiOn = true, reply = '{}' } = {}) {
   class HttpError extends Error { constructor(s, m) { super(m); this.status = s; } }
   let role = 'admin', me = { zwid: '1', name: 'Amy' }, posted = [], mails = [], notes = [], clock = Date.parse('2027-01-01T10:00:00Z');
   const ai = { enabled: () => aiOn, complete: async () => reply, json: t => { try { return JSON.parse(t); } catch (e) { return null; } } };
-  const ce = create({ redis, HttpError, ai, roster: async () => ({ members: [{ zwift_id: '1', name: 'Amy' }, { zwift_id: '2', name: 'Bo' }, { zwift_id: '3', name: 'Cy' }] }), now: () => clock, mail: { sendDirect: async m => { mails.push(m); } }, notify: async (z, t) => { notes.push([z, t]); return true; }, readToken: t => t === 'good' ? { zwid: '7' } : null, tokenFor: z => 'tok' + z, hashIp: x => x, siteUrl: 'https://club.example',
+  const hubState = { zrl: { open: true, signedUp: false, note: 'Sign-ups are open.', regions: [{ id: 'eu', name: 'Europe' }] }, ttt: { open: false, signedUp: false, note: 'No TTT week is open yet.' }, ladder: { open: true, signedUp: false, note: '' }, dirt: { open: true, signedUp: false, note: '' } }, hubCalls = [];
+  const hub = { handles: id => !!hubState[id], stateOf: async (m, id) => ({ id, ...hubState[id] }), actAs: async (m, id, b, assoc) => { if (assoc) throw new HttpError(403, 'Race series are for full members.'); if (id === 'zrl' && !b.out && !(b.regions && b.regions.length)) throw new HttpError(400, 'Pick the time zone(s) you can race in (or set your time zone in My Profile).'); hubCalls.push([m.zwid, id, !!b.out]); hubState[id] = { ...hubState[id], signedUp: !b.out }; } };
+  const ce = create({ redis, HttpError, ai, hub, memberByEmail: async e => (e === 'amy@x.org' ? { zwid: '1', name: 'Amy' } : null), sessionFor: async z => ({ zwid: z, name: 'Amy', assoc: z === '9', token: 'tok-' + z }), signLink: p => 'L' + Buffer.from(JSON.stringify(p)).toString('base64url'), readLink: t => (String(t).startsWith('L') ? JSON.parse(Buffer.from(t.slice(1), 'base64url')) : null), roster: async () => ({ members: [{ zwift_id: '1', name: 'Amy' }, { zwift_id: '2', name: 'Bo' }, { zwift_id: '3', name: 'Cy' }] }), now: () => clock, mail: { sendDirect: async m => { mails.push(m); } }, notify: async (z, t) => { notes.push([z, t]); return true; }, readToken: t => t === 'good' ? { zwid: '7' } : t === 'assoc' ? { zwid: '9' } : null, tokenFor: z => 'tok' + z, hashIp: x => x, siteUrl: 'https://club.example',
     requireRole: (r, roles) => { if (!roles.includes(role)) throw new HttpError(403, 'no'); },
     roleFromRequest: () => role, memberFromRequest: () => me, discord: async (c, p) => { posted.push(p); return true; } });
-  return { h, ce, mails, notes, tick: v => { clock = Date.parse(v); }, set: (r, m) => { role = r; if (m !== undefined) me = m; }, posted, HttpError };
+  return { h, hubCalls, hubState, ce, mails, notes, tick: v => { clock = Date.parse(v); }, set: (r, m) => { role = r; if (m !== undefined) me = m; }, posted, HttpError };
 }
 const R = (f, n) => f.ce.routes[n];
 
@@ -156,4 +158,46 @@ test('a member saying In on the Ladder or DIRT link is also on the captains\' li
   assert.ok(f.h['cg:interest:drs']['5']);
   await R(f, 'POST /api/cevents/signup')({}, { id: 'ladder', status: 'out' });
   assert.equal(f.h['cg:interest:ladder']['5'], undefined);
+});
+
+test('a member\'s In on a series link signs them up in the real list; ZRL asks only for the time zones; closed or associate sign-ups say so', async () => {
+  const f = fake(); f.set('member', { zwid: '1', name: 'Amy' });
+  let r = await f.ce.publicAnswer({}, { e: 'zrl', status: 'in' }, '1.1.1.1');
+  assert.equal(r.hub.needs, 'regions'); assert.equal(r.hub.regions[0].id, 'eu'); assert.equal(f.hubCalls.length, 0);
+  r = await f.ce.publicAnswer({}, { e: 'zrl', status: 'in', regions: ['eu'] }, '1.1.1.1');
+  assert.equal(r.hub.signedUp, true); assert.deepEqual(f.hubCalls[0], ['1', 'zrl', false]);
+  r = await f.ce.publicAnswer({}, { e: 'zrl', status: 'out' }, '1.1.1.1'); assert.equal(r.hub.signedUp, false);
+  r = await f.ce.publicAnswer({}, { e: 'ttt', status: 'in' }, '1.1.1.1');   // TTT not open: interest only, with the reason
+  assert.match(r.hub.note, /No TTT week/); assert.equal(f.hubCalls.filter(c => c[1] === 'ttt').length, 0);
+  f.set('admin'); const g = (await R(f, 'GET /api/cevents/who')({}, {}, { id: 'ttt' })).signups; assert.equal(g[0].status, 'in');
+  f.set('guest', null);   // an associate arriving by a personal link
+  r = await f.ce.publicAnswer({}, { e: 'ladder', status: 'in', t: 'assoc' }, '1.1.1.1');
+  assert.match(r.hub.note, /full members/); assert.equal(f.hubCalls.filter(c => c[1] === 'ladder').length, 0);
+});
+test('email sign-in link: sent only to a member address, the same reply either way, one use, 20 minutes, rate-limited', async () => {
+  const f = fake(); f.set('guest', null);
+  assert.deepEqual(await f.ce.signIn({ e: 'zrl', email: 'nobody@x.org' }, '2.2.2.2'), { ok: true }); assert.equal(f.mails.length, 0);
+  assert.deepEqual(await f.ce.signIn({ e: 'zrl', email: 'amy@x.org' }, '2.2.2.2'), { ok: true }); assert.equal(f.mails.length, 1);
+  const k = decodeURIComponent(/k=([^)\s&]+)/.exec(f.mails[0].body)[1]);
+  const c = await f.ce.claim({ k }); assert.equal(c.token, 'tok-1');
+  await assert.rejects(f.ce.claim({ k }), { status: 400 });   // used already
+  await assert.rejects(f.ce.claim({ k: 'junk' }), { status: 400 });
+  f.tick('2027-01-01T10:30:00Z'); await f.ce.signIn({ e: 'zrl', email: 'amy@x.org' }, '3.3.3.3'); const k2 = decodeURIComponent(/k=([^)\s&]+)/.exec(f.mails[1].body)[1]);
+  f.tick('2027-01-01T10:55:00Z'); await assert.rejects(f.ce.claim({ k: k2 }), { status: 400 });   // older than 20 minutes
+  for (let i = 0; i < 3; i++) await f.ce.signIn({ e: 'zrl', email: 'rate@x.org' }, '4.4.4.4');
+  await assert.rejects(f.ce.signIn({ e: 'zrl', email: 'rate@x.org' }, '4.4.4.4'), { status: 429 });
+});
+test('a guest who types a member\'s address gets the same reply, plus a link that finishes the real sign-up', async () => {
+  const f = fake(); f.set('guest', null);
+  const r = await f.ce.publicAnswer({}, { e: 'zrl', status: 'in', name: 'Amy L', email: 'amy@x.org', consent: true }, '5.5.5.5');
+  assert.equal(r.who, 'guest'); assert.ok(f.mails.some(m => /one-tap link/.test(m.subject)));
+});
+test('"sign-ups are open": tells members who said In on the series link but are not on the real list yet, once', async () => {
+  const f = fake(); f.set('member', { zwid: '1', name: 'Amy' });
+  await R(f, 'POST /api/cevents/signup')({}, { id: 'ttt', status: 'in' });
+  f.hubState.ttt.open = true; f.set('admin');
+  assert.equal((await R(f, 'POST /api/cevents/nudge')({}, { id: 'ttt', preview: true, audience: 'interested' })).waiting, 1);
+  const r = await R(f, 'POST /api/cevents/nudge')({}, { id: 'ttt', audience: 'interested' });
+  assert.equal(r.sent, 1); assert.match(f.notes[0][1], /sign-ups are open/);
+  await assert.rejects(R(f, 'POST /api/cevents/nudge')({}, { id: 'zzz', audience: 'interested' }), { status: 404 });
 });

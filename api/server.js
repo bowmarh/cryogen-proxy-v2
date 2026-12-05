@@ -2023,6 +2023,14 @@ async function handleWpMemberSummary(req, res, zwid){
   });
 }
 
+// A signed-in member session for a Zwift ID, built the same way as at sign-in (the associate check included). Used by the one-time email links.
+async function memberSessionFor(zwid){
+  const { members, riders } = await fetchRoster(), record = members && uniqueMembers(members).find(m => String(m.zwift_id) === zwid), rider = (riders || []).find(r => String(r.riderId) === zwid);
+  if (!record && !rider) return null;
+  if (record && record.status === 'left') return null;
+  const associate = await assoc.classify({ zwid, record, rider }), name = (rider && rider.name) || (record && record.name); if (!name) return null;
+  return { zwid, name, assoc: !!associate, token: signToken('member', { zwid, name, ...(associate ? { assoc: true } : {}) }) };
+}
 async function fetchRoster(){
   if (rosterCache && Date.now() - rosterCache.at < ROSTER_TTL_MS && await membersChangedAt() <= rosterCache.at) return rosterCache;
   const auth = process.env.WP_API_USER && process.env.WP_API_APP_PASSWORD
@@ -2852,6 +2860,7 @@ const profile = require('../lib/profile')({ redis, HttpError, requireRole, membe
 // One sign-up page for every race series: what the app already knows about the rider fills the form in, and what is missing is flagged.
 const regionsOf = zone => /^(Europe|Africa|Atlantic)\//.test(zone || '') ? ['eu'] : /^America\//.test(zone || '') ? ['am'] : /^(Asia|Australia|Pacific|Indian)\//.test(zone || '') ? ['ap'] : [];
 const signupHub = require('../lib/signuphub')({ redis, HttpError, requireRole, memberFromRequest, sessionFromRequest, regionsOf,
+  asMember: (z, n) => asMember(z, n),
   details: async m => {
     const [links, [tz], zd] = await Promise.all([comms.loadLinks().catch(() => ({})), redis([['HGET', profile.KEYS.tz, m.zwid]]), zrl.load().catch(() => ({ signups: [] }))]);
     let zone = ''; try { zone = (JSON.parse(tz) || {}).zone || ''; } catch (e) { /* not set */ }
@@ -3125,7 +3134,8 @@ const studio = require('../lib/studio')({ redis, HttpError, requireRole, memberF
     const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(`${r.status} ${String(d.message || '').slice(0, 120)}`.trim()); return d;
   } } });
 const aiplans = require('../lib/aiplans')({ redis, HttpError, memberFromRequest, ai, coach, support, notify: (...a) => comms.notify(...a), live: { events: (...a) => live.events(...a) }, adminReq: () => syncReq(), fetchRoster, siteUrl: SITE_URL, coachSystem: coach.SYSTEM, asMember });
-const customEvents = require('../lib/customevents')({ roster: fetchRoster, redis, HttpError, requireRole, memberFromRequest, roleFromRequest, ai, discord, siteUrl: SITE_URL, mail, notify: (...a) => comms.notify(...a), readToken: t => mail.readToken(t), tokenFor: (z, e) => mail.tokenFor(z, e),
+const customEvents = require('../lib/customevents')({ roster: fetchRoster, hub: signupHub, sessionFor: memberSessionFor, signLink: p => signToken('eventlink', p), readLink: t => { const s = sessionFromRequest({ headers: { authorization: `Bearer ${t}` } }); return s && s.role === 'eventlink' ? s : null; },
+  memberByEmail: async email => { const d = await mail.directory(); for (const [z, v] of d.byZwid) if (v.email === email) return { zwid: z, name: d.names.get(z) || z }; return null; }, redis, HttpError, requireRole, memberFromRequest, roleFromRequest, ai, discord, siteUrl: SITE_URL, mail, notify: (...a) => comms.notify(...a), readToken: t => mail.readToken(t), tokenFor: (z, e) => mail.tokenFor(z, e),
   hashIp: ip => require('crypto').createHash('sha256').update(`${ip}:${process.env.SESSION_SECRET || process.env.ADMIN_PASSWORD || 'cg'}`).digest('hex').slice(0, 16) });   // special events: sign-up and AI help
 const aiStaff = require('../lib/aistaff')({ redis, HttpError, requireRole, memberFromRequest, roleFromRequest, ai, zrl, lifecycle: { quiet: () => lifecycle.quiet() }, discord, publicClub: now => publicClub(now), fetchRoster, siteUrl: SITE_URL,
   // The facts the weekly report is written from: counts and titles, no rider names.
@@ -3522,6 +3532,8 @@ async function route(req, res){
   // The public join form (public/join.html) posts here: a request goes in a queue for staff; nothing is created.
   // The public event link (public/e.html): look at an event, and answer it with one tap (a member) or a name and an email (anyone).
   if (pathname === '/api/public/event' && req.method === 'GET') return sendJSON(res, 200, await customEvents.publicView(req, parsed.query));
+  if (pathname === '/api/public/event/signin' && req.method === 'POST') return sendJSON(res, 200, await customEvents.signIn(await readJSONBody(req, 2000), clientIp(req)));
+  if (pathname === '/api/public/event/claim' && req.method === 'POST') return sendJSON(res, 200, await customEvents.claim(await readJSONBody(req, 3000)));
   if (pathname === '/api/public/event/answer' && req.method === 'POST') return sendJSON(res, 200, await customEvents.publicAnswer(req, await readJSONBody(req, 3000), clientIp(req)));
   if (pathname === '/api/join' && req.method === 'POST') return sendJSON(res, 200, await join.submit(await readJSONBody(req, 5000), clientIp(req)));
   if (pathname === '/api/mail/unsubscribe' && (req.method === 'GET' || req.method === 'POST')){

@@ -44,6 +44,7 @@
       ${Object.keys(CH).map(c => `<div style="margin-top:8px"><b>${CH[c]}</b> <button ${b} data-cev-copy="${E(k.texts[c])}">Copy message</button> <button ${b} data-cev-copy="${E(k.links[c])}">Copy link</button><div style="white-space:pre-wrap;color:#9ca3af;margin-top:3px">${E(k.texts[c])}</div></div>`).join('')}
       <div style="margin-top:10px"><b>QR code</b> (for posters and screens) <button ${b} data-cev-copy="${E(k.links.qr)}">Copy link</button><div style="background:#fff;display:inline-block;padding:6px;margin-top:4px;border-radius:6px;line-height:0">${k.qr}</div></div>
       <div style="margin-top:10px"><b>How it is going</b>${rows ? `<table style="margin-top:4px;border-collapse:collapse">${rows}</table>` : '<div style="color:#9ca3af">Nothing yet. Share the links above.</div>'}</div>
+      ${k.interested ? `<div style="margin-top:10px">${k.interested} member${k.interested === 1 ? '' : 's'} said they were in but are not on the real sign-up list yet. <button ${b} data-cev-tell>Sign-ups are open: tell them</button></div>` : ''}
       <div style="margin-top:10px">${k.waiting != null ? `${k.waiting} member${k.waiting === 1 ? ' has' : 's have'} not answered. <button ${b} data-cev-nudge>Nudge them (personal message with a one-tap link)</button>` : ''}</div></div>`;
   }
   function whoHtml() {
@@ -100,8 +101,12 @@ ${inp('audience', 'Who is it for? (optional)', 'text', 'maxlength="60"')}${inp('
       if (t.dataset.cevCopy) { try { await navigator.clipboard.writeText(t.dataset.cevCopy); msg = 'Link copied.'; } catch (e) { msg = 'Copy it from the line above.'; } return draw(); }
       if (t.dataset.cevKitSeries || 'cevKit' in t.dataset) {
         const kid = t.dataset.cevKitSeries || id; if (kit && kit.id === kid) { kit = null; return draw(); }
-        const [k, stt, w] = await Promise.all([call('/api/cevents/kit?id=' + encodeURIComponent(kid)), call('/api/cevents/stats?id=' + encodeURIComponent(kid)), call('/api/cevents/nudge', { id: kid, preview: true }).catch(() => null)]);
-        kit = { ...k, stats: stt, waiting: w ? w.waiting : null }; return draw();
+        const [k, stt, w, i] = await Promise.all([call('/api/cevents/kit?id=' + encodeURIComponent(kid)), call('/api/cevents/stats?id=' + encodeURIComponent(kid)), call('/api/cevents/nudge', { id: kid, preview: true }).catch(() => null), (st.series || []).some(x => x.id === kid) ? call('/api/cevents/nudge', { id: kid, preview: true, audience: 'interested' }).catch(() => null) : null]);
+        kit = { ...k, stats: stt, waiting: w ? w.waiting : null, interested: i ? i.waiting : null }; return draw();
+      }
+      if ('cevTell' in t.dataset) {
+        if (!confirm(`Tell the ${kit.interested} member${kit.interested === 1 ? '' : 's'} who said they were in that sign-ups are open? Each gets a personal message with a one-tap link.`)) return;
+        const r = await call('/api/cevents/nudge', { id: kit.id, audience: 'interested' }); msg = `Told ${r.sent} member${r.sent === 1 ? '' : 's'}${r.waiting ? `, ${r.waiting} more waiting (press again later)` : ''}.`; kit.interested = r.waiting; return draw();
       }
       if ('cevNudge' in t.dataset) {
         if (!confirm(`Send a personal message to the ${kit.waiting} members who have not answered? Each gets one, with their own one-tap link.`)) return;
