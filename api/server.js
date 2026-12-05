@@ -3533,6 +3533,7 @@ async function route(req, res){
   }
   // The public join form (public/join.html) posts here: a request goes in a queue for staff; nothing is created.
   // The public event link (public/e.html): look at an event, and answer it with one tap (a member) or a name and an email (anyone).
+  if (pathname === '/api/public/event/ics' && req.method === 'GET') { const ics = await customEvents.ics(parsed.query); res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'attachment; filename="event.ics"', 'Content-Length': Buffer.byteLength(ics) }); return res.end(ics); }
   if (pathname === '/api/public/event' && req.method === 'GET') return sendJSON(res, 200, await customEvents.publicView(req, parsed.query));
   if (pathname === '/api/public/event/signin' && req.method === 'POST') return sendJSON(res, 200, await customEvents.signIn(await readJSONBody(req, 2000), clientIp(req)));
   if (pathname === '/api/public/event/code' && req.method === 'POST') return sendJSON(res, 200, await customEvents.verifyCode(await readJSONBody(req, 2000), clientIp(req)));
