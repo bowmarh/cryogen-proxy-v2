@@ -3,7 +3,7 @@ const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const h = require('./helpers');
 
-h.setEnv();
+h.setEnv({ HOSTINGER_MAIL_TOKEN: 'mail-token', HOSTINGER_MAIL_MAILBOX_ID: 'mbx_1' });
 let app, world, admin, mod;
 const DRAFT = { discord: 'Great race! {R1} was brilliant. https://club.test/club.html', telegram: 'Telegram: race done. {R1}', bluesky: 'Race done {R1} https://club.test/club.html', facebook: 'FB post', instagram: 'IG caption #CRYOGEN', whatsapp: 'WA text', strava: 'Strava text', website: { title: 'Race report', body: 'Para one.\n\nPara two {R1}.' }, email: { subject: 'Race report', body: 'Email body' } };
 const CH = ['DISCORD_WEBHOOK_PUBLIC', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID', 'BLUESKY_HANDLE', 'BLUESKY_APP_PASSWORD', 'STUDIO_HOOK_FACEBOOK', 'STUDIO_HOOK_INSTAGRAM', 'STUDIO_HOOK_OTHER', 'STUDIO_HOOK_EMAIL'];
@@ -178,4 +178,15 @@ test('rider milestones for riders who opted in, a tip of the week (only with the
   assert.equal(rec.key, 'month:2026-12'); assert.equal(rec.headline, 'December at CRYO-GEN'); assert.ok(rec.facts.lines.some(l => /Ladder, CRYO-GEN: 5 won, 2 lost/.test(l)) && rec.facts.lines.some(l => /ZRL Division 1: 1\. Alpha \(30\)/.test(l)) && rec.facts.lines.some(l => /120 points/.test(l)));
   await studio.runSchedule(thu); aiOn = false; const posts = Object.values(store['cg:studio:posts'] || {}).length;
   await studio.runSchedule(Date.parse('2026-11-12T09:00:00Z')); assert.equal(Object.values(store['cg:studio:posts'] || {}).length, posts, 'no tip is posted without the AI');
+});
+
+test('Facebook without a Zapier hook: the approved post is emailed to the Zap address, as plain text, and shows as connected', async () => {
+  delete process.env.STUDIO_HOOK_FACEBOOK; process.env.STUDIO_EMAIL_FACEBOOK = 'cryogen.abc123@zapiermail.com'; world.mails = [];
+  const fb = (await app.get('/api/studio', admin)).body.channels.find(c => c.id === 'facebook'); assert.equal(fb.configured, true);
+  const p = await draft('Sunday social ride');
+  const r = (await app.post('/api/studio/approve', { id: p.id, channels: ['facebook'] }, mod)).body.post;
+  assert.equal(world.mails.length, 1); assert.deepEqual(world.mails[0].to, ['cryogen.abc123@zapiermail.com']);
+  assert.equal(world.mails[0].text, p.variants.facebook); assert.equal(world.hooks.length, 0);
+  assert.ok(r.results.facebook && r.results.facebook.ok !== false);
+  delete process.env.STUDIO_EMAIL_FACEBOOK;
 });
