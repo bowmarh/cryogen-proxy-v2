@@ -2865,7 +2865,9 @@ const signupHub = require('../lib/signuphub')({ redis, HttpError, requireRole, m
     const [links, [tz], zd] = await Promise.all([comms.loadLinks().catch(() => ({})), redis([['HGET', profile.KEYS.tz, m.zwid]]), zrl.load().catch(() => ({ signups: [] }))]);
     let zone = ''; try { zone = (JSON.parse(tz) || {}).zone || ''; } catch (e) { /* not set */ }
     const own = (zd.signups || []).find(x => x.zwid === m.zwid), t = await loadTtt().catch(() => null), last = t && t.week ? await lastSettings(t, m, t.week).catch(() => null) : null;
-    return { discord: !!links[m.zwid], zone, cat: (own && own.cat) || (last && last.cat) || '' };
+    let cat = (own && own.cat) || (last && last.cat) || '';
+    if (!cat) { const zp = await zwiftLink.profileOf(m.zwid).catch(() => null); if (zp && /^[A-E]$/.test(zp.category || '')) cat = zp.category; }   // nobody has set one: use the category Zwift recommends
+    return { discord: !!links[m.zwid], zone, cat };
   },
   series: {
     zrl: {

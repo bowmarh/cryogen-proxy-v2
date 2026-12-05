@@ -79,6 +79,7 @@ test('activities: connecting subscribes, an ActivitySaved is fetched and kept as
   const pr = (await z.routes['GET /api/me/zwiftlink/profile']({})).profile;
   assert.deepEqual([pr.zftp, pr.zmap, pr.category, pr.kg], [260, 330, 'B', 72.5]);
   assert.equal(pr.racingScore, 250.7);
+  assert.equal((await z.profileOf('1002')).category, 'B'); assert.equal(await z.profileOf('999'), null);
   assert.ok(seen.includes('POST https://api.test/api/thirdparty/racing-score/subscribe') && seen.includes('POST https://api.test/api/thirdparty/power-curve/subscribe'));
   assert.equal((await z.webhook({ notificationType: 'RacingScoreUpdated', userId: UID, notificationId: NID(6) })).status, 204);
   assert.equal((await z.routes['GET /api/zwiftlink/events']({})).profiles.length, 1);
