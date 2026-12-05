@@ -1856,6 +1856,16 @@ async function runRidesSchedule(now = Date.now()){
     const link = ride.link && !/[<>\s]/.test(ride.link) ? `\nZwift event: <${ride.link}>` : '';
     await discord('public', { content: `🚴 **${discordEscape(ride.title)}** is ${ride.date === today ? 'today' : 'tomorrow'}${ride.time ? ` at ${discordEscape(ride.time)}` : ''}.${details ? `\n${details}` : ''}\n${going} riding, ${Math.max(0, max - going)} place${max - going === 1 ? '' : 's'} left${waitlist.length ? ` (${waitlist.length} on the waitlist)` : ''}. RSVP: ${SITE_URL} → 🚴 Social Rides${link}` });
     done.push('ride-reminder');
+    // Each going rider whose Discord is linked also gets their own message, with a one-tap "can't make it" that frees the place for the waitlist.
+    try {
+      const flat = (await redis([['HGETALL', KEYS.rsvpZwid]]))[0] || [], zmap = {};
+      for (let i = 0; i < flat.length; i += 2) zmap[flat[i]] = flat[i + 1];
+      for (const g of goingList.slice(0, 80)) {
+        const zw = zmap[`${ride.id}|${String(g.name).toLowerCase()}`]; if (!zw) continue;
+        const t = signToken('ridelink', { id: ride.id, zwid: zw, name: g.name }, 2 * DAY_MS);
+        await comms.notify(zw, `🚴 ${ride.title} is ${ride.date === today ? 'today' : 'tomorrow'}${ride.time ? ` at ${ride.time}` : ''}. See you there! Can't make it? One tap frees your place for someone on the waitlist: ${SITE_URL}/skip.html?t=${t}`, { kind: 'rides', key: `ridenudge:${ride.id}:${zw}` }).catch(() => false);
+      }
+    } catch (e) { console.error('Ride nudges:', e.message); }
   }
   return done;
 }
@@ -3534,6 +3544,12 @@ async function route(req, res){
   // The public join form (public/join.html) posts here: a request goes in a queue for staff; nothing is created.
   // The public event link (public/e.html): look at an event, and answer it with one tap (a member) or a name and an email (anyone).
   if (pathname === '/api/public/event/ics' && req.method === 'GET') { const ics = await customEvents.ics(parsed.query); res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'attachment; filename="event.ics"', 'Content-Length': Buffer.byteLength(ics) }); return res.end(ics); }
+  if (pathname === '/api/public/ride/skip' && req.method === 'POST') {   // one tap from the rider's own message: only a POST changes anything
+    const b = await readJSONBody(req, 2000), sess = sessionFromRequest({ headers: { authorization: `Bearer ${String(b.t || '')}` } });
+    if (!sess || sess.role !== 'ridelink') return sendJSON(res, 400, { error: 'This link has run out. Open the app to change your answer.' });
+    await DATA_ROUTES['POST /api/rsvps/cancel'](asMember(sess.zwid, sess.name), { rideId: sess.id });
+    return sendJSON(res, 200, { ok: true });
+  }
   if (pathname === '/api/public/event' && req.method === 'GET') return sendJSON(res, 200, await customEvents.publicView(req, parsed.query));
   if (pathname === '/api/public/event/signin' && req.method === 'POST') return sendJSON(res, 200, await customEvents.signIn(await readJSONBody(req, 2000), clientIp(req)));
   if (pathname === '/api/public/event/code' && req.method === 'POST') return sendJSON(res, 200, await customEvents.verifyCode(await readJSONBody(req, 2000), clientIp(req)));

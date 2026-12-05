@@ -97,3 +97,18 @@ test('nothing private leaks: the public state carries no Zwift IDs, and removing
   await app.post('/api/rides/remove', { id: r.id }, A);
   assert.equal(links().length, 0, 'removing the ride removes it');
 });
+
+test('the day-before ride message goes to each going rider with a linked Discord, with a one-tap link that frees the place', async () => {
+  const [a, b] = [await app.memberSession('1002'), await app.memberSession('1003')];
+  const r = await ride({ max: 5 });
+  await app.post('/api/rsvps', { rideId: r.id }, { token: a }); await sleep(4); await app.post('/api/rsvps', { rideId: r.id }, { token: b });
+  await link('1002'); await app.post('/api/comms/auto', { nudge: true }, A);
+  await app.call('GET', '/api/cron/tick', { headers: { Authorization: 'Bearer cron-secret' } });
+  assert.equal(dmsTo('1003').length, 0, 'not linked, no message');
+  const got = dmsTo('1002'); assert.equal(got.length, 1);
+  const t = /skip\.html\?t=([\w.-]+)/.exec(got[0].body.content)[1];
+  assert.equal((await app.post('/api/public/ride/skip', { t: 'bad' })).status, 400);
+  assert.equal((await app.post('/api/public/ride/skip', { t })).status, 200);
+  const state = (await app.get('/api/state')).body;
+  assert.deepEqual((state.rsvps[r.id] || []).map(x => x.name).length, 1, 'one rider left on the ride');
+});

@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Can't make it | Team CRYO-GEN</title>
+<style>body{margin:0;background:#060a14;color:#e5e7eb;font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;padding:16px}main{max-width:420px;text-align:center}button{background:#00d4ff;color:#000;border:0;border-radius:10px;padding:14px 22px;font-size:16px;font-weight:700;cursor:pointer}a{color:#00d4ff}</style></head><body><main>
+<h1>Can't make the ride?</h1><p id="t">One tap and your place goes to the next person on the waitlist.</p><button id="go" type="button">Yes, I can't make it</button><p><a href="/">Open the app</a></p></main>
+<script>
+var t=new URLSearchParams(location.search).get('t')||'';
+document.getElementById('go').onclick=function(){var b=this;b.disabled=true;fetch('/api/public/ride/skip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({t:t})}).then(function(r){return r.json()}).then(function(j){document.getElementById('t').textContent=j.ok?'Done. Thanks for letting us know, your place is freed up.':(j.error||'Something went wrong.');if(j.ok)b.remove();else b.disabled=false}).catch(function(){document.getElementById('t').textContent='Something went wrong. Please try again.';b.disabled=false})};
+</script></body></html>
