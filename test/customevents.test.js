@@ -48,8 +48,23 @@ test('drafts are hidden from members, sign-ups close after the deadline, capacit
   await assert.rejects(R(f, 'POST /api/cevents/signup')({}, { id: late.id, status: 'in' }), { status: 409 });
   await R(f, 'POST /api/cevents/signup')({}, { id: cap.id, status: 'in' });
   f.set('member', { zwid: '2', name: 'Bea' });
-  await assert.rejects(R(f, 'POST /api/cevents/signup')({}, { id: cap.id, status: 'in' }), { status: 409 });
+  assert.equal((await R(f, 'POST /api/cevents/signup')({}, { id: cap.id, status: 'in' })).mine.status, 'wait');   // full: waiting list, not an error
   await R(f, 'POST /api/cevents/signup')({}, { id: cap.id, status: 'maybe' });
+});
+
+test('waiting list: the longest-waiting person is moved in when a place opens', async () => {
+  const f = fake();
+  const ev = (await R(f, 'POST /api/cevents/save')({}, { title: 'Small', status: 'open', capacity: 1 })).event;
+  const say = async (z, status) => { f.set('member', { zwid: z, name: 'M' + z }); return R(f, 'POST /api/cevents/signup')({}, { id: ev.id, status }); };
+  assert.equal((await say('1', 'in')).mine.status, 'in');
+  assert.equal((await say('2', 'in')).mine.status, 'wait');
+  assert.equal((await say('3', 'in')).mine.status, 'wait');
+  assert.equal((await say('1', 'out')).counts.in, 1);   // first in line is moved in
+  f.set('admin');
+  const who = await R(f, 'GET /api/cevents/who')({}, {}, { id: ev.id });
+  assert.equal(who.signups.find(x => x.zwid === '2').status, 'in');
+  assert.equal(who.signups.find(x => x.zwid === '3').status, 'wait');
+  assert.equal(who.counts.wait, 1);
 });
 test('AI draft keeps only links that were in the pasted text', async () => {
   const f = fake({ reply: JSON.stringify({ title: 'Tour de Boudicca', start: '2027-01-08', end: '2027-01-10', audience: 'Women', links: [{ label: 'Race Bible', url: 'https://docs.google.com/real' }, { label: 'Made up', url: 'https://evil.example/x' }] }) });
@@ -218,4 +233,14 @@ test('sign-in options: a six-digit code (once, five tries), the Discord link, an
   const t = /&t=(\S+)/.exec(f.notes.at(-1)[1])[1]; f.set('guest', null);
   assert.equal((await f.ce.publicView({}, { e: ev.id, t })).you.name, 'Club member');   // a personal link works for answering…
   await assert.rejects(f.ce.claim({ k: t }), { status: 400 });                          // …but is never a sign-in
+});
+
+test('add-to-calendar gives a valid all-day .ics; drafts and undated events are not found', async () => {
+  const f = fake(), save = b => R(f, 'POST /api/cevents/save')({}, b).then(r => r.event);
+  const ev = await save({ title: 'Tour; Boudicca', status: 'open', start: '2026-12-12', end: '2026-12-13' });
+  const out = await f.ce.ics({ e: ev.id });
+  assert.match(out, /^BEGIN:VCALENDAR\r\n/); assert.match(out, /DTSTART;VALUE=DATE:20261212\r\nDTEND;VALUE=DATE:20261214\r\n/);   // all-day end is exclusive
+  assert.match(out, /SUMMARY:Tour\\; Boudicca/);
+  await assert.rejects(f.ce.ics({ e: (await save({ title: 'No date', status: 'open' })).id }), { status: 404 });
+  await assert.rejects(f.ce.ics({ e: (await save({ title: 'Draft', status: 'draft', start: '2026-12-12' })).id }), { status: 404 });
 });
