@@ -5,44 +5,66 @@
 <body><main id="m"><p class="sub">Loading…</p></main>
 <script>
 (function () {
-  const q = new URLSearchParams(location.search), id = q.get('e') || '', tok = q.get('t') || '', src = q.get('s') || '', m = document.getElementById('m');
+  const q = new URLSearchParams(location.search), id = q.get('e') || '', tok = q.get('t') || '', src = q.get('s') || '', link = q.get('k') || '', m = document.getElementById('m');
   const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const hdr = () => { const h = { 'Content-Type': 'application/json' }; try { const t = sessionStorage.getItem('token'); if (t) h.Authorization = 'Bearer ' + t; } catch (e) {} return h; };
   const fmt = d => d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
   const lab = { in: "I'm in", maybe: 'Maybe', out: 'Not this time' };
   let d = null, done = null, saved = {};
   try { saved = JSON.parse(localStorage.getItem('cg:cev:guest') || '{}') || {}; } catch (e) {}
+  let banner = '';
   async function load() {
+    if (link) {   // the one-time link from the email: it signs this device in as the member, once
+      try { const r = await fetch('/api/public/event/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ k: link }) }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'That link did not work.'); sessionStorage.setItem('token', j.token); banner = 'Signed in as ' + j.name + '.'; }
+      catch (x) { banner = x.message; }
+      try { history.replaceState(null, '', location.pathname + '?e=' + encodeURIComponent(id) + (src ? '&s=' + encodeURIComponent(src) : '')); } catch (x) {}
+    }
     try { const r = await fetch('/api/public/event?e=' + encodeURIComponent(id) + (tok ? '&t=' + encodeURIComponent(tok) : '') + (src ? '&s=' + encodeURIComponent(src) : ''), { headers: hdr() }); d = await r.json(); if (!r.ok) throw 0; document.title = d.event.title + ' | Team CRYO-GEN'; }
     catch (e) { d = null; } draw();
+  }
+  // What the sign-up did on the real series list: signed up, not open yet, or one more detail needed (the time zones for ZRL).
+  function hubLine(x) {
+    if (!x) return '';
+    let o = x.signedUp ? '<p class="ok" style="margin:8px 0 0"><b>✅ You are signed up.</b></p>' : '';
+    if (x.note && !x.needs) o += `<p class="sub" style="margin:8px 0 0">${E(x.note)}</p>`;
+    if (x.needs === 'regions' && x.regions) o += `<p class="sub" style="margin:10px 0 4px">One more thing: which time zones can you race in?</p>${x.regions.map(r => `<label style="display:flex;gap:8px;font-size:14px;margin:4px 0"><input type="checkbox" data-reg="${E(r.id)}" style="width:auto"/> ${E(r.name)}</label>`).join('')}<div class="row"><button type="button" id="regsend" class="go">Sign me up</button></div><div id="regmsg" class="sub bad"></div>`;
+    return o;
   }
   function draw() {
     if (!d) { m.innerHTML = '<h1>Event not found</h1><p class="sub">This link is not working. Ask the club for a new one.</p><a href="/">Team CRYO-GEN</a>'; return; }
     const e = d.event, when = e.start ? (e.end && e.end !== e.start ? fmt(e.start) + ' – ' + fmt(e.end) : fmt(e.start)) : '';
-    let h = `<h1>${E(e.title)}</h1><p class="sub">${[when, e.audience, e.deadline ? 'answer by ' + fmt(e.deadline) : ''].filter(Boolean).map(E).join(' · ')}</p>`;
+    let h = banner ? `<p class="sub" role="status"><b>${E(banner)}</b></p>` : ''; h += `<h1>${E(e.title)}</h1><p class="sub">${[when, e.audience, e.deadline ? 'answer by ' + fmt(e.deadline) : ''].filter(Boolean).map(E).join(' · ')}</p>`;
     h += `<div class="card">${e.summary ? '<p style="margin:0">' + E(e.summary) + '</p>' : ''}${e.details ? '<div class="det">' + E(e.details) + '</div>' : ''}${(e.links || []).map(l => `<a class="chip" href="${E(l.url)}" target="_blank" rel="noopener noreferrer">${E(l.label)} ↗</a>`).join('')}${d.going ? `<p class="sub" style="margin:10px 0 0">${d.going} ${d.going === 1 ? 'person is' : 'people are'} in so far.</p>` : ''}</div>`;
     if (done) {
-      h += `<div class="card"><b class="ok">${done.status === 'in' ? "You're in! 🎉" : done.status === 'maybe' ? 'Thanks, we have you down as a maybe.' : 'Thanks for letting us know.'}</b><p class="sub" style="margin:6px 0 0">${done.who === 'guest' ? 'We have emailed you a copy. ' : ''}You can change your answer any time with this same link.</p><div class="row"><button id="again">Change my answer</button></div></div>`;
+      h += `<div class="card"><b class="ok">${done.status === 'in' ? "You're in! 🎉" : done.status === 'maybe' ? 'Thanks, we have you down as a maybe.' : 'Thanks for letting us know.'}</b><p class="sub" style="margin:6px 0 0">${done.who === 'guest' ? 'We have emailed you a copy. ' : ''}You can change your answer any time with this same link.</p>${hubLine(done.hub)}<div class="row"><button id="again">Change my answer</button></div></div>`;
       if (done.who === 'guest') h += `<div class="card"><b>Like what you see?</b><p class="sub" style="margin:6px 0 10px">Team CRYO-GEN is a friendly Zwift club with racing, team time trials and social rides.</p><a class="chip" href="/join.html">Ask to join the club</a></div>`;
       else if (e.tab) h += `<a class="chip" href="/">Open the club app</a>`;
-      m.innerHTML = h; const a = document.getElementById('again'); if (a) a.onclick = () => { done = null; draw(); }; return;
+      m.innerHTML = h; const a = document.getElementById('again'); if (a) a.onclick = () => { done = null; draw(); };
+      const rb = document.getElementById('regsend'); if (rb) rb.onclick = () => { const r = [...m.querySelectorAll('[data-reg]:checked')].map(x => x.dataset.reg); if (!r.length) { document.getElementById('regmsg').textContent = 'Tick at least one.'; return; } send('in', r); };
+      return;
     }
     if (!d.open) h += '<div class="card"><b>Sign-ups are closed.</b><p class="sub" style="margin:6px 0 0">Ask a club volunteer if you still want in.</p></div>';
     else {
       const y = d.you;
       h += `<form class="card" id="f" novalidate>`;
-      if (y) h += `<b>Hi ${E(y.name.split(' ')[0])} 👋</b><p class="sub" style="margin:4px 0 0">${y.status ? 'You said <b>' + E(lab[y.status]) + '</b>. Tap to change it.' : 'One tap and you are done.'}</p>`;
+      if (y) h += `<b>Hi ${E(y.name.split(' ')[0])} 👋</b><p class="sub" style="margin:4px 0 0">${y.status ? 'You said <b>' + E(lab[y.status]) + '</b>. Tap to change it.' : 'One tap and you are done.'}</p>${d.hub ? (d.hub.signedUp ? '<p class="ok" style="margin:6px 0 0"><b>✅ You are on the sign-up list.</b></p>' : d.hub.note ? '<p class="sub" style="margin:6px 0 0">' + E(d.hub.note) + '</p>' : '') : ''}`;
       else h += `<b>Are you in?</b><label for="name">Your name</label><input id="name" autocomplete="name" required maxlength="80" value="${E(saved.name || '')}"/><label for="email">Email address</label><input id="email" type="email" autocomplete="email" required maxlength="160" value="${E(saved.email || '')}"/><div class="hp" aria-hidden="true"><label for="website">Leave empty</label><input id="website" tabindex="-1" autocomplete="off"/></div><label style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input id="consent" type="checkbox" style="width:auto;margin-top:3px"${saved.email ? ' checked' : ''}/> <span>Email me about this event.</span></label>`;
       if (e.extraQuestion) h += `<label for="team">${E(e.extraQuestion)}</label><input id="team" maxlength="80" value="${E(y ? y.team : '')}"/>`;
       h += `<div class="row">${['in', 'maybe', 'out'].map(s => `<button type="button" data-s="${s}" class="${s === 'in' ? 'go' : ''}">${E(lab[s])}</button>`).join('')}</div><div id="msg" role="status" class="sub" style="margin-top:10px"></div></form>`;
+      if (!y) h += `<details class="card" id="mbr"><summary style="cursor:pointer"><b>Already a club member?</b></summary><p class="sub" style="margin:8px 0">Pop in the email address you joined with and we will send you a one-tap link. It works once, for 20 minutes.</p><label for="memail">Email address</label><input id="memail" type="email" autocomplete="email" maxlength="160"/><div class="hp" aria-hidden="true"><label for="mweb">Leave empty</label><input id="mweb" tabindex="-1" autocomplete="off"/></div><div class="row"><button type="button" id="msend">Email me a link</button></div><div id="mmsg" role="status" class="sub" style="margin-top:8px"></div></details>`;
     }
     m.innerHTML = h;
     m.querySelectorAll('[data-s]').forEach(b => b.onclick = () => send(b.dataset.s));
+    const ms = document.getElementById('msend'); if (ms) ms.onclick = async () => {
+      const mm = document.getElementById('mmsg'); mm.textContent = 'Sending…';
+      try { const r = await fetch('/api/public/event/signin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ e: id, email: document.getElementById('memail').value, website: document.getElementById('mweb').value }) }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Something went wrong.'); mm.className = 'sub ok'; mm.textContent = 'Done. If that address is on the club list, a link is on its way. Check your inbox (and junk).'; }
+      catch (x) { mm.className = 'sub bad'; mm.textContent = x.message; }
+    };
   }
-  async function send(status) {
-    const v = k => (document.getElementById(k) || {}).value || '', msg = document.getElementById('msg'); msg.className = 'sub'; msg.textContent = 'Saving…'; m.querySelectorAll('[data-s]').forEach(b => b.disabled = true);
+  async function send(status, regions) {
+    const v = k => (document.getElementById(k) || {}).value || '', msg = document.getElementById('msg') || document.createElement('div'); msg.className = 'sub'; msg.textContent = 'Saving…'; m.querySelectorAll('[data-s]').forEach(b => b.disabled = true);
     try {
-      const body = { e: id, t: tok, s: src, status, team: v('team'), name: v('name'), email: v('email'), website: v('website'), consent: !!(document.getElementById('consent') || {}).checked };
+      const body = { e: id, t: tok, s: src, status, regions: regions || undefined, team: v('team'), name: v('name'), email: v('email'), website: v('website'), consent: !!(document.getElementById('consent') || {}).checked };
       const r = await fetch('/api/public/event/answer', { method: 'POST', headers: hdr(), body: JSON.stringify(body) }), j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
       if (j.who === 'guest') { try { localStorage.setItem('cg:cev:guest', JSON.stringify({ name: v('name'), email: v('email') })); } catch (e) {} }
