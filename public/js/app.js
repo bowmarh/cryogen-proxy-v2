@@ -2913,6 +2913,7 @@ function renderRides(){
         <div style="width:${pct}%;height:100%;background:${pct>85?'#F87171':'var(--accent)'};border-radius:2px"></div>
       </div>
       ${(att.length||wait.length)?`<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px">${att.slice(0,8).map(r=>`<button data-ride="${rid}" data-name="${esc(r.name)}" onclick="cancelRsvp(this.dataset.ride,this.dataset.name)" title="Click to cancel" style="font-size:11px;background:rgba(255,255,255,0.05);color:#9ca3af;border:1px solid rgba(255,255,255,0.08);padding:2px 10px;border-radius:99px">${esc(r.name)}</button>`).join('')}${att.length>8?`<span style="font-size:11px;color:#9aa3b2;align-self:center">+${att.length-8} more</span>`:''}${wait.map((r,i)=>`<button data-ride="${rid}" data-name="${esc(r.name)}" onclick="cancelRsvp(this.dataset.ride,this.dataset.name)" title="On the waitlist, place ${i+1}. Click to cancel" style="font-size:11px;background:rgba(251,191,36,0.08);color:#fbbf24;border:1px solid rgba(251,191,36,0.25);padding:2px 10px;border-radius:99px">⏳ ${i+1}. ${esc(r.name)}</button>`).join('')}</div>`:''}
+      ${role==='member'&&memberRider&&att.concat(wait).some(r=>String(r.name).toLowerCase()===String(memberRider.name||'').toLowerCase())&&!att.concat(wait).some(r=>/\(\+1 (.+)\)$/.exec(r.name)&&/\(\+1 (.+)\)$/.exec(r.name)[1].toLowerCase()===String(memberRider.name||'').toLowerCase())?`<button data-ride="${rid}" onclick="bringFriend(this.dataset.ride)" style="margin-bottom:8px;padding:6px 14px;font-size:12px;background:rgba(255,255,255,0.05);color:#e5e7eb;border:1px solid rgba(255,255,255,0.15);border-radius:8px;cursor:pointer">➕ Bring a friend</button>`:''}
       ${String(rsvpId)===String(ride.id)?
         `<div style="display:flex;gap:8px;flex-wrap:wrap">
           ${role==='member'&&memberRider?`<input id="rsvp-${rid}" type="hidden" value="${esc(memberRider.name||'')}"/>
@@ -2953,7 +2954,20 @@ function confirmRsvp(id){
   const hit=(role==='admin'||role==='mod')?(riders||[]).filter(r=>String(r.name).toLowerCase()===name.toLowerCase()):[],zwid=hit.length===1?String(hit[0].id||hit[0].zwid||''):'';
   sharedWrite('/api/rsvps',{rideId:id,name,zwid}).then(ok=>{if(ok){try{localStorage.setItem('cg:started:ride','1');}catch(e){}rsvpId=null;renderRides();if(wasFull)setTimeout(()=>alert("This ride is full, so you're on the waitlist. If someone cancels you move up automatically and the club channel will say so."),50);}});
 }
-function cancelRsvp(id,name){if(confirm(`Cancel ${name}'s RSVP?`))sharedWrite('/api/rsvps/cancel',{rideId:id,name});}
+function cancelRsvp(id,name){
+  const m=/\(\+1 (.+)\)$/.exec(name);
+  if(m){ // a friend brought along: only their member (or staff) can take them off
+    const me=(memberRider&&memberRider.name)||'';
+    if(role==='member'&&me&&m[1].toLowerCase()===me.toLowerCase()){ if(confirm(`Take ${name.replace(/ \(\+1 .+\)$/,'')} off the ride?`))sharedWrite('/api/rsvps/guest/remove',{rideId:id}); }
+    else alert(`${name} is coming with ${m[1]}. Ask them to change it.`);
+    return;
+  }
+  if(confirm(`Cancel ${name}'s RSVP?`))sharedWrite('/api/rsvps/cancel',{rideId:id,name});
+}
+function bringFriend(id){
+  const g=(prompt("Your friend's name (they ride as your +1):")||'').trim(); if(!g)return;
+  sharedWrite('/api/rsvps/guest',{rideId:id,guest:g});
+}
 function createRide(){
   const title=(document.getElementById('nr-title')||{value:''}).value.trim();
   const date=(document.getElementById('nr-date')||{value:''}).value;

@@ -137,3 +137,30 @@ test('staff signing a rider up by name and Zwift ID links the rider; a guest-typ
   assert.equal(links[`${r.id}|staffed rider`], '1010');
   assert.equal(links[`${r.id}|guest rider`], undefined);
 });
+
+test('a going member can bring one friend, who takes a place and leaves with the member', async () => {
+  const m = await app.memberSession('1020');
+  const r = await ride({ max: 5 });
+  assert.equal((await app.post('/api/rsvps/guest', { rideId: r.id, guest: 'Pal' }, { token: m })).status, 400);   // not going yet
+  await app.post('/api/rsvps', { rideId: r.id }, { token: m });
+  assert.equal((await app.post('/api/rsvps/guest', { rideId: r.id, guest: 'Pal' }, { token: m })).status, 200);
+  assert.equal((await app.post('/api/rsvps/guest', { rideId: r.id, guest: 'Other' }, { token: m })).status, 409);   // one +1 each
+  let rs = (await app.get('/api/state')).body.rsvps[r.id];
+  assert.equal(rs.length, 2); assert.ok(rs.some(x => /^Pal \(\+1 /.test(x.name))); assert.ok(rs.every(x => x.guestOf === undefined));
+  await app.post('/api/rsvps/cancel', { rideId: r.id }, { token: m });
+  rs = (await app.get('/api/state')).body.rsvps[r.id] || [];
+  assert.equal(rs.length, 0);
+});
+
+test('the personal reminder shows the ride time in the rider\'s own time zone', async () => {
+  const [z] = ['1021'];
+  const m = await app.memberSession(z);
+  await app.post('/api/me/tz', { zone: 'America/New_York' }, { token: m });
+  await link(z); await app.post('/api/comms/auto', { nudge: true }, A);
+  const r = await ride({ date: h.ymd(0), time: '12:00', max: 5 });
+  await app.post('/api/rsvps', { rideId: r.id }, { token: m });
+  await app.call('GET', '/api/cron/tick', { headers: { Authorization: 'Bearer cron-secret' } });
+  await sleep(50);
+  const dm = dmsTo(z).map(d => d.content || d.text || JSON.stringify(d)).join(' ');
+  assert.match(dm, /12:00 UTC/); assert.match(dm, /New York for you/);
+});
