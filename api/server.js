@@ -103,8 +103,8 @@ function tokenSecret(){
     .digest('hex');
 }
 
-function signToken(role, extra = {}){
-  const payload = Buffer.from(JSON.stringify({ ...extra, role, iat: Date.now(), exp: Date.now() + TOKEN_TTL_MS })).toString('base64url');
+function signToken(role, extra = {}, ttlMs = TOKEN_TTL_MS){
+  const payload = Buffer.from(JSON.stringify({ ...extra, role, iat: Date.now(), exp: Date.now() + ttlMs })).toString('base64url');
   const sig = crypto.createHmac('sha256', tokenSecret()).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
@@ -3136,7 +3136,7 @@ const studio = require('../lib/studio')({ redis, HttpError, requireRole, memberF
     const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(`${r.status} ${String(d.message || '').slice(0, 120)}`.trim()); return d;
   } } });
 const aiplans = require('../lib/aiplans')({ redis, HttpError, memberFromRequest, ai, coach, support, notify: (...a) => comms.notify(...a), live: { events: (...a) => live.events(...a) }, adminReq: () => syncReq(), fetchRoster, siteUrl: SITE_URL, coachSystem: coach.SYSTEM, asMember });
-const customEvents = require('../lib/customevents')({ roster: fetchRoster, hub: signupHub, sessionFor: memberSessionFor, signLink: p => signToken('eventlink', p), readLink: t => { const s = sessionFromRequest({ headers: { authorization: `Bearer ${t}` } }); return s && s.role === 'eventlink' ? s : null; },
+const customEvents = require('../lib/customevents')({ roster: fetchRoster, hub: signupHub, sessionFor: memberSessionFor, signLink: (p, ttl) => signToken('eventlink', p, ttl || 30 * 60 * 1000), readLink: t => { const s = sessionFromRequest({ headers: { authorization: `Bearer ${t}` } }); return s && s.role === 'eventlink' ? s : null; },
   memberByEmail: async email => { const d = await mail.directory(); for (const [z, v] of d.byZwid) if (v.email === email) return { zwid: z, name: d.names.get(z) || z }; return null; }, redis, HttpError, requireRole, memberFromRequest, roleFromRequest, ai, discord, siteUrl: SITE_URL, mail, notify: (...a) => comms.notify(...a), readToken: t => mail.readToken(t), tokenFor: (z, e) => mail.tokenFor(z, e),
   hashIp: ip => require('crypto').createHash('sha256').update(`${ip}:${process.env.SESSION_SECRET || process.env.ADMIN_PASSWORD || 'cg'}`).digest('hex').slice(0, 16) });   // special events: sign-up and AI help
 const aiStaff = require('../lib/aistaff')({ redis, HttpError, requireRole, memberFromRequest, roleFromRequest, ai, zrl, lifecycle: { quiet: () => lifecycle.quiet() }, discord, publicClub: now => publicClub(now), fetchRoster, siteUrl: SITE_URL,
@@ -3535,6 +3535,7 @@ async function route(req, res){
   // The public event link (public/e.html): look at an event, and answer it with one tap (a member) or a name and an email (anyone).
   if (pathname === '/api/public/event' && req.method === 'GET') return sendJSON(res, 200, await customEvents.publicView(req, parsed.query));
   if (pathname === '/api/public/event/signin' && req.method === 'POST') return sendJSON(res, 200, await customEvents.signIn(await readJSONBody(req, 2000), clientIp(req)));
+  if (pathname === '/api/public/event/code' && req.method === 'POST') return sendJSON(res, 200, await customEvents.verifyCode(await readJSONBody(req, 2000), clientIp(req)));
   if (pathname === '/api/public/event/claim' && req.method === 'POST') return sendJSON(res, 200, await customEvents.claim(await readJSONBody(req, 3000)));
   if (pathname === '/api/public/event/answer' && req.method === 'POST') return sendJSON(res, 200, await customEvents.publicAnswer(req, await readJSONBody(req, 3000), clientIp(req)));
   if (pathname === '/api/join' && req.method === 'POST') return sendJSON(res, 200, await join.submit(await readJSONBody(req, 5000), clientIp(req)));
