@@ -112,3 +112,19 @@ test('the day-before ride message goes to each going rider with a linked Discord
   const state = (await app.get('/api/state')).body;
   assert.deepEqual((state.rsvps[r.id] || []).map(x => x.name).length, 1, 'one rider left on the ride');
 });
+
+test('ride photos: only a rider who was going adds one, bad or big pictures are refused, members see it, owner or staff remove it', async () => {
+  const [a, b] = [await app.memberSession('1002'), await app.memberSession('1003')];
+  const r = await ride({ date: h.ymd(0), max: 5 });
+  await app.post('/api/rsvps', { rideId: r.id }, { token: a });
+  const img = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
+  assert.equal((await app.post('/api/rides/photos', { rideId: r.id, img }, { token: b })).status, 403, 'not on the ride');
+  assert.equal((await app.post('/api/rides/photos', { rideId: r.id, img: 'http://evil/x.jpg' }, { token: a })).status, 400);
+  assert.equal((await app.post('/api/rides/photos', { rideId: r.id, img: 'data:image/jpeg;base64,' + 'A'.repeat(230000) }, { token: a })).status, 413);
+  assert.equal((await app.post('/api/rides/photos', { rideId: r.id, img, caption: 'Great <b>ride</b>' }, { token: a })).status, 200);
+  const seen = (await app.get('/api/rides/photos', { token: b })).body;
+  assert.equal(seen.photos.length, 1); assert.equal(seen.photos[0].mine, false); assert.equal(seen.canAdd.length, 0);
+  assert.equal((await app.post('/api/rides/photos/remove', { id: seen.photos[0].id }, { token: b })).status, 401);   // someone else's: staff only
+  assert.equal((await app.post('/api/rides/photos/remove', { id: seen.photos[0].id }, { token: admin })).status, 200);
+  assert.equal((await app.get('/api/rides/photos', { token: a })).body.photos.length, 0);
+});
