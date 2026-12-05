@@ -410,6 +410,7 @@ async function loginScreenSetup(err){
 }
 async function ssoLogin(token,resumed){
   sessionStorage.setItem('token',token); if(!resumed) sessionStorage.setItem('justSignedIn','1');
+  try{ const nx=sessionStorage.getItem('cg:after-login'); if(nx){ sessionStorage.removeItem('cg:after-login'); if(/^\/e\.html\?e=[\w-]+(&s=\w+)?$/.test(nx)){ location.replace(nx); return; } } }catch(e){ /* storage blocked */ }   // a shared event link sent them here to sign in: send them back
   await loadLive();
   let me;
   try{

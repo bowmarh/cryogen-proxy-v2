@@ -12,9 +12,9 @@ function fake({ aiOn = true, reply = '{}' } = {}) {
     if (c === 'DEL') { delete h[k]; return 1; }
     if (c === 'HGETALL') return Object.entries(h[k]).flat();
     if (c === 'INCR') { h[k]._n = (Number(h[k]._n) || 0) + 1; return h[k]._n; }
-    if (c === 'GET') return h[k]._n ?? null;
+    if (c === 'GET') return h[k]._n ?? h[k]._v ?? null;
     if (c === 'EXPIRE') return 1;
-    if (c === 'SET') { if (h[k]._v) return null; h[k]._v = f; return 'OK'; }
+    if (c === 'SET') { if (v === 'NX' && h[k]._v) return null; h[k]._v = f; return 'OK'; }
   });
   class HttpError extends Error { constructor(s, m) { super(m); this.status = s; } }
   let role = 'admin', me = { zwid: '1', name: 'Amy' }, posted = [], mails = [], notes = [], clock = Date.parse('2027-01-01T10:00:00Z');
@@ -200,4 +200,22 @@ test('"sign-ups are open": tells members who said In on the series link but are 
   const r = await R(f, 'POST /api/cevents/nudge')({}, { id: 'ttt', audience: 'interested' });
   assert.equal(r.sent, 1); assert.match(f.notes[0][1], /sign-ups are open/);
   await assert.rejects(R(f, 'POST /api/cevents/nudge')({}, { id: 'zzz', audience: 'interested' }), { status: 404 });
+});
+
+test('sign-in options: a six-digit code (once, five tries), the Discord link, and 14-day personal links that cannot be used as a sign-in', async () => {
+  const f = fake(); f.set('guest', null);
+  await f.ce.signIn({ e: 'zrl', email: 'amy@x.org', via: 'code' }, '7.7.7.7');
+  const code = /\*\*(\d{6})\*\*/.exec(f.mails[0].body)[1];
+  await assert.rejects(f.ce.verifyCode({ email: 'amy@x.org', code: code === '000000' ? '111111' : '000000' }, '7.7.7.7'), { status: 400 });
+  const ok = await f.ce.verifyCode({ email: 'amy@x.org', code }, '7.7.7.7'); assert.equal(ok.token, 'tok-1');
+  await assert.rejects(f.ce.verifyCode({ email: 'amy@x.org', code }, '7.7.7.7'), { status: 400 });   // used
+  await f.ce.signIn({ e: 'zrl', email: 'amy@x.org', via: 'code' }, '7.7.7.8'); const c2 = /\*\*(\d{6})\*\*/.exec(f.mails[1].body)[1];
+  for (let i = 0; i < 5; i++) await f.ce.verifyCode({ email: 'amy@x.org', code: '12345' + (i % 9) }, '7.7.7.9').catch(() => {});
+  await assert.rejects(f.ce.verifyCode({ email: 'amy@x.org', code: c2 }, '7.7.7.9'), { status: 400 });   // locked after five wrong tries
+  const mails = f.mails.length; await f.ce.signIn({ e: 'zrl', email: 'amy@x.org', via: 'discord' }, '8.8.8.8');
+  assert.equal(f.mails.length, mails); assert.match(f.notes.at(-1)[1], /one-tap link.*k=/);   // a message, not an email
+  f.set('admin'); const ev = (await R(f, 'POST /api/cevents/save')({}, { title: 'Ride', status: 'open' })).event; await R(f, 'POST /api/cevents/nudge')({}, { id: ev.id });
+  const t = /&t=(\S+)/.exec(f.notes.at(-1)[1])[1]; f.set('guest', null);
+  assert.equal((await f.ce.publicView({}, { e: ev.id, t })).you.name, 'Club member');   // a personal link works for answering…
+  await assert.rejects(f.ce.claim({ k: t }), { status: 400 });                          // …but is never a sign-in
 });
