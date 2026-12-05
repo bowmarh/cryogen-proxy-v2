@@ -128,3 +128,12 @@ test('ride photos: only a rider who was going adds one, bad or big pictures are 
   assert.equal((await app.post('/api/rides/photos/remove', { id: seen.photos[0].id }, { token: admin })).status, 200);
   assert.equal((await app.get('/api/rides/photos', { token: a })).body.photos.length, 0);
 });
+
+test('staff signing a rider up by name and Zwift ID links the rider; a guest-typed Zwift ID does not', async () => {
+  const r = await ride({ max: 5 });
+  assert.equal((await app.post('/api/rsvps', { rideId: r.id, name: 'Staffed Rider', zwid: '1010' }, A)).status, 200);
+  assert.equal((await app.post('/api/rsvps', { rideId: r.id, name: 'Guest Rider', zwid: '1011' })).status, 200);
+  const links = app.world.db['cg:rsvp:zwid'] || {};
+  assert.equal(links[`${r.id}|staffed rider`], '1010');
+  assert.equal(links[`${r.id}|guest rider`], undefined);
+});

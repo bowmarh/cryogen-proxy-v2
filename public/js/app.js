@@ -2915,8 +2915,10 @@ function renderRides(){
       ${(att.length||wait.length)?`<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px">${att.slice(0,8).map(r=>`<button data-ride="${rid}" data-name="${esc(r.name)}" onclick="cancelRsvp(this.dataset.ride,this.dataset.name)" title="Click to cancel" style="font-size:11px;background:rgba(255,255,255,0.05);color:#9ca3af;border:1px solid rgba(255,255,255,0.08);padding:2px 10px;border-radius:99px">${esc(r.name)}</button>`).join('')}${att.length>8?`<span style="font-size:11px;color:#9aa3b2;align-self:center">+${att.length-8} more</span>`:''}${wait.map((r,i)=>`<button data-ride="${rid}" data-name="${esc(r.name)}" onclick="cancelRsvp(this.dataset.ride,this.dataset.name)" title="On the waitlist, place ${i+1}. Click to cancel" style="font-size:11px;background:rgba(251,191,36,0.08);color:#fbbf24;border:1px solid rgba(251,191,36,0.25);padding:2px 10px;border-radius:99px">⏳ ${i+1}. ${esc(r.name)}</button>`).join('')}</div>`:''}
       ${String(rsvpId)===String(ride.id)?
         `<div style="display:flex;gap:8px;flex-wrap:wrap">
-          <input id="rsvp-${rid}" data-ride="${rid}" class="inp" placeholder="Your name" style="flex:1;min-width:150px;border-color:rgba(var(--accent-rgb),0.4)" onkeydown="if(event.key==='Enter')confirmRsvp(this.dataset.ride)"/>
-          <button data-ride="${rid}" onclick="confirmRsvp(this.dataset.ride)" style="padding:9px 18px;background:#06b6d4;color:#000;font-weight:700;border-radius:8px;border:none;font-size:13px">Confirm</button>
+          ${role==='member'&&memberRider?`<input id="rsvp-${rid}" type="hidden" value="${esc(memberRider.name||'')}"/>
+          <button data-ride="${rid}" onclick="confirmRsvp(this.dataset.ride)" style="flex:1;padding:9px 18px;background:#06b6d4;color:#000;font-weight:700;border-radius:8px;border:none;font-size:13px">RSVP as ${esc(memberRider.name||'me')}</button>`:`<input id="rsvp-${rid}" data-ride="${rid}" class="inp" list="rsvp-people" placeholder="${role==='admin'||role==='mod'?'Search a club rider by name':'Your name'}" style="flex:1;min-width:150px;border-color:rgba(var(--accent-rgb),0.4)" onkeydown="if(event.key==='Enter')confirmRsvp(this.dataset.ride)"/>
+          ${role==='admin'||role==='mod'?`<datalist id="rsvp-people">${(riders||[]).slice(0,3000).map(r=>`<option value="${esc(r.name)}"></option>`).join('')}</datalist>`:''}
+          <button data-ride="${rid}" onclick="confirmRsvp(this.dataset.ride)" style="padding:9px 18px;background:#06b6d4;color:#000;font-weight:700;border-radius:8px;border:none;font-size:13px">Confirm</button>`}
           <button onclick="rsvpId=null;renderRides()" style="padding:9px 12px;background:rgba(255,255,255,0.05);color:#9ca3af;border:1px solid rgba(255,255,255,0.1);border-radius:8px">×</button>
         </div>`:
         ride.source==='sheet'&&safeUrl(ride.link)
@@ -2948,7 +2950,8 @@ function confirmRsvp(id){
   const cur=rsvps[id]||[];
   if(cur.find(r=>r.name.toLowerCase()===name.toLowerCase())){alert("Already RSVP'd!");return;}
   const ride=(rides||[]).find(x=>String(x.id)===String(id)),wasFull=cur.length>=((ride&&parseInt(ride.max))||25);
-  sharedWrite('/api/rsvps',{rideId:id,name}).then(ok=>{if(ok){try{localStorage.setItem('cg:started:ride','1');}catch(e){}rsvpId=null;renderRides();if(wasFull)setTimeout(()=>alert("This ride is full, so you're on the waitlist. If someone cancels you move up automatically and the club channel will say so."),50);}});
+  const hit=(role==='admin'||role==='mod')?(riders||[]).filter(r=>String(r.name).toLowerCase()===name.toLowerCase()):[],zwid=hit.length===1?String(hit[0].id||hit[0].zwid||''):'';
+  sharedWrite('/api/rsvps',{rideId:id,name,zwid}).then(ok=>{if(ok){try{localStorage.setItem('cg:started:ride','1');}catch(e){}rsvpId=null;renderRides();if(wasFull)setTimeout(()=>alert("This ride is full, so you're on the waitlist. If someone cancels you move up automatically and the club channel will say so."),50);}});
 }
 function cancelRsvp(id,name){if(confirm(`Cancel ${name}'s RSVP?`))sharedWrite('/api/rsvps/cancel',{rideId:id,name});}
 function createRide(){
