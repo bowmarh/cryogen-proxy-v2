@@ -190,3 +190,11 @@ test('Facebook without a Zapier hook: the approved post is emailed to the Zap ad
   assert.ok(r.results.facebook && r.results.facebook.ok !== false);
   delete process.env.STUDIO_EMAIL_FACEBOOK;
 });
+
+test('Facebook by email counts as set up, and the connection test says so without posting anything', async () => {
+  delete process.env.STUDIO_HOOK_FACEBOOK; process.env.STUDIO_EMAIL_FACEBOOK = 'cryogen.abc123@zapiermail.com'; world.mails = []; world.hooks = [];
+  const s = (await app.get('/api/studio', admin)).body; assert.deepEqual(s.guide.find(g => g.id === 'facebook').missing, []);
+  const t = (await app.post('/api/studio/test', { channel: 'facebook' }, admin)).body;
+  assert.equal(t.ok, true); assert.match(t.detail, /No test post was sent/); assert.equal(world.mails.length + world.hooks.length, 0);
+  delete process.env.STUDIO_EMAIL_FACEBOOK;
+});
