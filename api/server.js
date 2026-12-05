@@ -3125,7 +3125,7 @@ const studio = require('../lib/studio')({ redis, HttpError, requireRole, memberF
     const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(`${r.status} ${String(d.message || '').slice(0, 120)}`.trim()); return d;
   } } });
 const aiplans = require('../lib/aiplans')({ redis, HttpError, memberFromRequest, ai, coach, support, notify: (...a) => comms.notify(...a), live: { events: (...a) => live.events(...a) }, adminReq: () => syncReq(), fetchRoster, siteUrl: SITE_URL, coachSystem: coach.SYSTEM, asMember });
-const customEvents = require('../lib/customevents')({ redis, HttpError, requireRole, memberFromRequest, roleFromRequest, ai, discord, siteUrl: SITE_URL, mail, notify: (...a) => comms.notify(...a), readToken: t => mail.readToken(t), tokenFor: (z, e) => mail.tokenFor(z, e),
+const customEvents = require('../lib/customevents')({ roster: fetchRoster, redis, HttpError, requireRole, memberFromRequest, roleFromRequest, ai, discord, siteUrl: SITE_URL, mail, notify: (...a) => comms.notify(...a), readToken: t => mail.readToken(t), tokenFor: (z, e) => mail.tokenFor(z, e),
   hashIp: ip => require('crypto').createHash('sha256').update(`${ip}:${process.env.SESSION_SECRET || process.env.ADMIN_PASSWORD || 'cg'}`).digest('hex').slice(0, 16) });   // special events: sign-up and AI help
 const aiStaff = require('../lib/aistaff')({ redis, HttpError, requireRole, memberFromRequest, roleFromRequest, ai, zrl, lifecycle: { quiet: () => lifecycle.quiet() }, discord, publicClub: now => publicClub(now), fetchRoster, siteUrl: SITE_URL,
   // The facts the weekly report is written from: counts and titles, no rider names.

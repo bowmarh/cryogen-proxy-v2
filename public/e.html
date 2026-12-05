@@ -5,7 +5,7 @@
 <body><main id="m"><p class="sub">Loading…</p></main>
 <script>
 (function () {
-  const q = new URLSearchParams(location.search), id = q.get('e') || '', tok = q.get('t') || '', m = document.getElementById('m');
+  const q = new URLSearchParams(location.search), id = q.get('e') || '', tok = q.get('t') || '', src = q.get('s') || '', m = document.getElementById('m');
   const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const hdr = () => { const h = { 'Content-Type': 'application/json' }; try { const t = sessionStorage.getItem('token'); if (t) h.Authorization = 'Bearer ' + t; } catch (e) {} return h; };
   const fmt = d => d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
@@ -13,7 +13,7 @@
   let d = null, done = null, saved = {};
   try { saved = JSON.parse(localStorage.getItem('cg:cev:guest') || '{}') || {}; } catch (e) {}
   async function load() {
-    try { const r = await fetch('/api/public/event?e=' + encodeURIComponent(id) + (tok ? '&t=' + encodeURIComponent(tok) : ''), { headers: hdr() }); d = await r.json(); if (!r.ok) throw 0; document.title = d.event.title + ' | Team CRYO-GEN'; }
+    try { const r = await fetch('/api/public/event?e=' + encodeURIComponent(id) + (tok ? '&t=' + encodeURIComponent(tok) : '') + (src ? '&s=' + encodeURIComponent(src) : ''), { headers: hdr() }); d = await r.json(); if (!r.ok) throw 0; document.title = d.event.title + ' | Team CRYO-GEN'; }
     catch (e) { d = null; } draw();
   }
   function draw() {
@@ -42,7 +42,7 @@
   async function send(status) {
     const v = k => (document.getElementById(k) || {}).value || '', msg = document.getElementById('msg'); msg.className = 'sub'; msg.textContent = 'Saving…'; m.querySelectorAll('[data-s]').forEach(b => b.disabled = true);
     try {
-      const body = { e: id, t: tok, status, team: v('team'), name: v('name'), email: v('email'), website: v('website'), consent: !!(document.getElementById('consent') || {}).checked };
+      const body = { e: id, t: tok, s: src, status, team: v('team'), name: v('name'), email: v('email'), website: v('website'), consent: !!(document.getElementById('consent') || {}).checked };
       const r = await fetch('/api/public/event/answer', { method: 'POST', headers: hdr(), body: JSON.stringify(body) }), j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
       if (j.who === 'guest') { try { localStorage.setItem('cg:cev:guest', JSON.stringify({ name: v('name'), email: v('email') })); } catch (e) {} }

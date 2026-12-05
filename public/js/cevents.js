@@ -8,7 +8,7 @@
     const r = await fetch(path, body === undefined ? { headers: hdr() } : { method: 'POST', headers: hdr(), body: JSON.stringify(body) }), j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'Something went wrong. Try again.'); return j;
   }
-  let st = null, msg = '', edit = null, who = null, writing = null;
+  let st = null, msg = '', edit = null, who = null, writing = null, kit = null;
   const root = () => document.getElementById('cevents-root');
   const fmt = d => d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
   const when = e => e.start ? (e.end && e.end !== e.start ? `${fmt(e.start)} – ${fmt(e.end)}` : fmt(e.start)) : 'Date to be confirmed';
@@ -30,10 +30,21 @@
       if (m) h += `<div style="margin-top:6px;font-size:12px;color:${col[m.status]}">Your answer: <b>${E(lab[m.status])}</b></div>`;
     }
     if (staff && e.share) h += `<div style="margin-top:10px;font-size:12px;color:#9ca3af">Share link: <a href="${E(e.share)}" target="_blank" rel="noopener noreferrer">${E(e.share)}</a> <button class="btn-ghost" style="width:auto;padding:2px 10px;font-size:11px" data-cev-copy="${E(e.share)}">Copy</button></div>`;
-    if (staff) h += `<div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08);display:flex;gap:6px;flex-wrap:wrap"><button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-who>Who answered</button><button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-write>Write a message</button><button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-edit>Edit</button>${e.status === 'draft' ? '<button class="btn-cyan" style="width:auto;padding:6px 12px;font-size:12px" data-cev-pub>Open sign-ups</button>' : e.status === 'open' ? '<button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-close>Close sign-ups</button>' : '<button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-pub>Re-open</button>'}</div>`;
+    if (staff) h += `<div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08);display:flex;gap:6px;flex-wrap:wrap"><button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-who>Who answered</button><button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-kit>Share kit</button><button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-write>Write a message</button><button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-edit>Edit</button>${e.status === 'draft' ? '<button class="btn-cyan" style="width:auto;padding:6px 12px;font-size:12px" data-cev-pub>Open sign-ups</button>' : e.status === 'open' ? '<button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-close>Close sign-ups</button>' : '<button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-pub>Re-open</button>'}</div>`;
     if (who && who.event.id === e.id) h += whoHtml();
+    if (kit && kit.id === e.id) h += kitHtml();
     if (writing && writing.id === e.id) h += writeHtml();
     return h + '</div>';
+  }
+  const CH = { discord: 'Discord', whatsapp: 'WhatsApp', facebook: 'Facebook', email: 'Email' };
+  function kitHtml() {
+    const k = kit, b = 'class="btn-ghost" style="width:auto;padding:3px 10px;font-size:11px"';
+    const rows = (k.stats && k.stats.rows || []).map(r => `<tr><td style="padding:2px 8px">${E(CH[r.src] || (r.src === 'qr' ? 'QR code' : r.src === 'site' ? 'In the app' : 'Other / direct'))}</td><td style="padding:2px 8px">${r.views} opened</td><td style="padding:2px 8px">${r.answers} in or maybe</td></tr>`).join('');
+    return `<div style="margin-top:10px;padding:10px;border:1px solid rgba(255,255,255,.1);border-radius:8px;font-size:12px"><b>Share kit</b> <span style="color:#9ca3af">· each channel has its own link, so you can see what works</span>
+      ${Object.keys(CH).map(c => `<div style="margin-top:8px"><b>${CH[c]}</b> <button ${b} data-cev-copy="${E(k.texts[c])}">Copy message</button> <button ${b} data-cev-copy="${E(k.links[c])}">Copy link</button><div style="white-space:pre-wrap;color:#9ca3af;margin-top:3px">${E(k.texts[c])}</div></div>`).join('')}
+      <div style="margin-top:10px"><b>QR code</b> (for posters and screens) <button ${b} data-cev-copy="${E(k.links.qr)}">Copy link</button><div style="background:#fff;display:inline-block;padding:6px;margin-top:4px;border-radius:6px;line-height:0">${k.qr}</div></div>
+      <div style="margin-top:10px"><b>How it is going</b>${rows ? `<table style="margin-top:4px;border-collapse:collapse">${rows}</table>` : '<div style="color:#9ca3af">Nothing yet. Share the links above.</div>'}</div>
+      <div style="margin-top:10px">${k.waiting != null ? `${k.waiting} member${k.waiting === 1 ? ' has' : 's have'} not answered. <button ${b} data-cev-nudge>Nudge them (personal message with a one-tap link)</button>` : ''}</div></div>`;
   }
   function whoHtml() {
     const w = who; let h = `<div style="margin-top:10px;font-size:13px"><b>${w.counts.in} in, ${w.counts.maybe} maybe</b> ${w.signups.length} answers`;
@@ -64,7 +75,7 @@ ${inp('audience', 'Who is it for? (optional)', 'text', 'maxlength="60"')}${inp('
     if (msg) h += `<div role="status" style="font-size:12px;margin-bottom:8px;color:#6ee7b7">${E(msg)}</div>`;
     if (edit) h += form();
     h += st.events.length ? st.events.map(card).join('') : `<div class="card" style="padding:14px;font-size:13px;color:#8b95a5">No special events right now.${st.canManage ? ' Press “New event” to add one.' : ''}</div>`;
-    if (st.canManage && st.series && st.series.length) h += `<details style="margin-top:6px"><summary style="cursor:pointer;font-size:13px;color:#9ca3af">Share links for the regular series (ZRL, TTT, DIRT, Ladder, WTRL)</summary>${st.series.map(x => `<div style="font-size:12px;margin:6px 0"><b>${E(x.title)}</b> · ${x.counts.in} interested${x.counts.guests ? ` (${x.counts.guests} not yet members)` : ''}<br><a href="${E(x.share)}" target="_blank" rel="noopener noreferrer">${E(x.share)}</a> <button class="btn-ghost" style="width:auto;padding:2px 10px;font-size:11px" data-cev-copy="${E(x.share)}">Copy</button> <button class="btn-ghost" style="width:auto;padding:2px 10px;font-size:11px" data-cev-who-series="${E(x.id)}">Who</button></div>`).join('')}${who && who.event && st.series.some(x => x.id === who.event.id) ? whoHtml() : ''}</details>`;
+    if (st.canManage && st.series && st.series.length) h += `<details style="margin-top:6px"><summary style="cursor:pointer;font-size:13px;color:#9ca3af">Share links for the regular series (ZRL, TTT, DIRT, Ladder, WTRL)</summary>${st.series.map(x => `<div style="font-size:12px;margin:6px 0"><b>${E(x.title)}</b> · ${x.counts.in} interested${x.counts.guests ? ` (${x.counts.guests} not yet members)` : ''}<br><a href="${E(x.share)}" target="_blank" rel="noopener noreferrer">${E(x.share)}</a> <button class="btn-ghost" style="width:auto;padding:2px 10px;font-size:11px" data-cev-copy="${E(x.share)}">Copy</button> <button class="btn-ghost" style="width:auto;padding:2px 10px;font-size:11px" data-cev-who-series="${E(x.id)}">Who</button> <button class="btn-ghost" style="width:auto;padding:2px 10px;font-size:11px" data-cev-kit-series="${E(x.id)}">Share kit</button>${kit && kit.id === x.id ? kitHtml() : ''}</div>`).join('')}${who && who.event && st.series.some(x => x.id === who.event.id) ? whoHtml() : ''}</details>`;
     const keep = document.activeElement && document.activeElement.id === 'cev-text' ? document.getElementById('cev-text').value : null;
     el.innerHTML = h; if (keep != null && writing) writing.text = keep;
   }
@@ -87,6 +98,15 @@ ${inp('audience', 'Who is it for? (optional)', 'text', 'maxlength="60"')}${inp('
       if (t.id === 'cf-save') { const r = await call('/api/cevents/save', readForm()); edit = null; msg = 'Saved.'; return load(); }
       if (t.id === 'cf-del') { if (!confirm('Delete this event and everyone\'s answers?')) return; await call('/api/cevents/delete', { id: edit.id }); edit = null; msg = 'Deleted.'; return load(); }
       if (t.dataset.cevCopy) { try { await navigator.clipboard.writeText(t.dataset.cevCopy); msg = 'Link copied.'; } catch (e) { msg = 'Copy it from the line above.'; } return draw(); }
+      if (t.dataset.cevKitSeries || 'cevKit' in t.dataset) {
+        const kid = t.dataset.cevKitSeries || id; if (kit && kit.id === kid) { kit = null; return draw(); }
+        const [k, stt, w] = await Promise.all([call('/api/cevents/kit?id=' + encodeURIComponent(kid)), call('/api/cevents/stats?id=' + encodeURIComponent(kid)), call('/api/cevents/nudge', { id: kid, preview: true }).catch(() => null)]);
+        kit = { ...k, stats: stt, waiting: w ? w.waiting : null }; return draw();
+      }
+      if ('cevNudge' in t.dataset) {
+        if (!confirm(`Send a personal message to the ${kit.waiting} members who have not answered? Each gets one, with their own one-tap link.`)) return;
+        const r = await call('/api/cevents/nudge', { id: kit.id }); msg = `Sent to ${r.sent} member${r.sent === 1 ? '' : 's'}${r.waiting ? `, ${r.waiting} more waiting (press again later)` : ''}.`; kit.waiting = r.waiting; return draw();
+      }
       if (t.dataset.cevWhoSeries) { who = await call('/api/cevents/who?id=' + encodeURIComponent(t.dataset.cevWhoSeries)); return draw(); }
       if (t.dataset.cevRm && !id) { await call('/api/cevents/remove-answer', { id: who.event.id, key: t.dataset.cevRm }); who = await call('/api/cevents/who?id=' + encodeURIComponent(who.event.id)); return draw(); }
       if (!id) return;
