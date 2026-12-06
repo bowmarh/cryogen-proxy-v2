@@ -1,4 +1,4 @@
-# Calls the dashboard every 15 minutes so TTT reminders, auto-close and the
+# Calls the dashboard twice daily at 07:00 and 19:00 so TTT reminders, auto-close and the
 # next-week rollover happen on time. Needs the CRON_SECRET repository secret
 # (same value as the CRON_SECRET environment variable in Vercel).
 #
@@ -9,7 +9,7 @@ name: TTT schedule
 
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '0 7,19 * * *'
   workflow_dispatch:
 
 jobs:

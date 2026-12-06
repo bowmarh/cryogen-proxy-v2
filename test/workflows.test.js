@@ -9,7 +9,7 @@ const wf = f => fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows
 
 test('the TTT schedule workflow makes the tick call as its first and only step, and fails loudly', () => {
   const y = wf('ttt-schedule.yml');
-  assert.match(y, /cron: '\*\/15 \* \* \* \*'/);
+  assert.match(y, /cron: '0 7,19 \* \* \*'/);
   assert.equal((y.match(/^\s+- name:/gm) || []).length, 1, 'one step: nothing in front of the call can stop it');
   assert.ok(!/gemini/i.test(y.replace(/^#.*$/gm, '')), 'no Gemini steps in the workflow itself (only a note in the comments)');
   assert.match(y, /-X POST[\s\S]*api\/cron\/tick\?speed=auto/);
@@ -17,7 +17,7 @@ test('the TTT schedule workflow makes the tick call as its first and only step, 
   assert.match(y, /"\$code" != "200"[\s\S]*exit 1/); assert.match(y, /-ge 3[\s\S]*exit 1/, 'three or more failed jobs fail the run');
 });
 
-test('an independent job in the uptime workflow fails only when the schedule has not succeeded for 12 hours (GitHub itself runs it only every few hours)', () => {
+test('an independent job in the uptime workflow fails only when the schedule has not succeeded for 18 hours (GitHub itself runs it only every few hours)', () => {
   const y = wf('uptime.yml');
-  assert.match(y, /ticks:/); assert.match(y, /actions: read/); assert.match(y, /workflows\/ttt-schedule\.yml\/runs\?status=success/); assert.match(y, /-gt 720/);
+  assert.match(y, /ticks:/); assert.match(y, /actions: read/); assert.match(y, /workflows\/ttt-schedule\.yml\/runs\?status=success/); assert.match(y, /-gt 1080/);
 });
