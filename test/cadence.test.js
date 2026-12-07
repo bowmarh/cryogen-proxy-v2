@@ -47,7 +47,7 @@ describe('Cadence coach over HTTP', () => {
     const who = await rider('1002', 'Rider Two');
     assert.equal((await app.get('/api/cadence/status', who)).body.price, 5);
     assert.equal((await app.get('/api/coach/status', who)).body.price, 4);
-    assert.equal((await app.post('/api/support/settings', { price: 9, cadencePrice: 9 }, await rider('1003', 'Rider Three'))).status, 403);
+    assert.equal((await app.post('/api/support/settings', { price: 9, cadencePrice: 9 }, await rider('1003', 'Rider Three'))).status, 401, 'a rider is not staff, so the route answers 401, not 403');
   });
 
   test('a cadencePrice outside its range, or not a number, falls back to 3', async () => {
