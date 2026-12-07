@@ -20,7 +20,7 @@ describe('Cadence coach over HTTP', () => {
   let app, admin, world;
   before(async () => {
     world = h.createWorld(); world.members = world.members.filter(m => m.status !== 'left');
-    app = await h.startApp(world); admin = { token: await app.login('admin') };
+    app = await h.startApp(world); admin = { token: await app.login('owner') };
   });
   after(() => { delete process.env.ANTHROPIC_API_KEY; return app.close(); });
   beforeEach(() => { process.env.ANTHROPIC_API_KEY = 'sk-test'; app.world.db = {}; });
@@ -37,7 +37,7 @@ describe('Cadence coach over HTTP', () => {
     assert.equal(st.transparency, null);
   });
 
-  test('cadencePrice starts at 3 and is set by an admin, apart from the club price', async () => {
+  test('cadencePrice starts at 3 and is set by the owner, apart from the club price', async () => {
     const atFirst = (await app.get('/api/support', admin)).body.settings;
     assert.deepEqual([atFirst.price, atFirst.cadencePrice], [3, 3]);
     const saved = await app.post('/api/support/settings', { price: 4, cadencePrice: 5 }, admin);
@@ -57,6 +57,22 @@ describe('Cadence coach over HTTP', () => {
       const s = (await app.get('/api/support', admin)).body.settings;
       assert.equal(s.cadencePrice, kept, `cadencePrice ${sent} becomes ${kept}`);
     }
+  });
+
+  test('only the owner may change the supporter lists or the prices, while an administrator may still read them', async () => {
+    const plainAdmin = { token: await app.login('admin') };
+    for (const [path, body] of [
+      ['/api/support/cadence/add', { zwid: '1003' }],
+      ['/api/support/cadence/remove', { zwid: '1003' }],
+      ['/api/support/add', { zwid: '1003' }],
+      ['/api/support/remove', { zwid: '1003' }],
+      ['/api/support/settings', { cadencePrice: 5 }],
+    ]) {
+      const r = await app.post(path, body, plainAdmin);
+      assert.equal(r.status, 403, `${path} as an administrator: ${JSON.stringify(r.body)}`);
+      assert.equal(r.body.error, 'Only the owner can do this.', `${path} as an administrator`);
+    }
+    assert.equal((await app.get('/api/support', plainAdmin)).status, 200);
   });
 
   test('Cadence checkout answers 409 while the Cadence price is not set, as club checkout does', async () => {
