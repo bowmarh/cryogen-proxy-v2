@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta name="description" content="Cadence Club AI coach: training, tactics and pacing from your own numbers."/>
+<title>Cadence Club — AI Coach</title>
+<style>
+  :root { --accent: #c8f04a; --accent-rgb: 200, 240, 74; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b0f14; color: #e5e7eb; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent); }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 28px 16px 48px; }
+  header { margin-bottom: 18px; }
+  header .mark { font-size: 13px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+  header h1 { font-size: 30px; font-weight: 900; margin: 6px 0 4px; color: #f9fafb; }
+  header p { font-size: 14px; color: #9ca3af; margin: 0; }
+  .card { background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.09); border-radius: 14px; }
+  .inp { background: #111827; color: #f3f4f6; border: 1px solid rgba(255,255,255,.18); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .inp:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .btn-cyan { background: var(--accent); color: #101503; border: none; border-radius: 8px; padding: 10px 18px; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .btn-cyan:disabled { opacity: .5; cursor: default; }
+  .btn { background: rgba(255,255,255,.08); color: #e5e7eb; border: 1px solid rgba(255,255,255,.18); border-radius: 6px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+  .lbl { font-size: 11px; color: #8b95a5; text-transform: uppercase; letter-spacing: .04em; }
+  footer { margin-top: 28px; font-size: 12px; color: #6b7280; }
+  footer a { color: #9ca3af; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="mark">Cadence Club</div>
+    <h1>AI Coach</h1>
+    <p>Training, tactics and pacing from your own numbers — for Cadence Club riders.</p>
+  </header>
+  <main id="coach-content"><div class="card" style="padding:20px">Loading your coach…</div></main>
+  <footer>Cadence Club · <a href="/">Back to the club home page</a></footer>
+</div>
+<noscript><p style="max-width:760px;margin:0 auto;padding:0 16px">The Cadence coach needs JavaScript.</p></noscript>
+<script src="/js/fit.js"></script>
+<script src="/js/cadence-coach.js"></script>
+<script>window.addEventListener('DOMContentLoaded', function () { if (window.cadenceCoachOpen) window.cadenceCoachOpen(); });</script>
+</body>
+</html>
