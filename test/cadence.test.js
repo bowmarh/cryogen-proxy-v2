@@ -40,7 +40,9 @@ describe('Cadence coach over HTTP', () => {
   test('cadencePrice starts at 3 and is set by an admin, apart from the club price', async () => {
     const atFirst = (await app.get('/api/support', admin)).body.settings;
     assert.deepEqual([atFirst.price, atFirst.cadencePrice], [3, 3]);
-    const s = (await app.post('/api/support/settings', { price: 4, cadencePrice: 5 }, admin)).body.settings;
+    const saved = await app.post('/api/support/settings', { price: 4, cadencePrice: 5 }, admin);
+    assert.equal(saved.status, 200, `saving the settings failed: ${JSON.stringify(saved.body)}`);
+    const s = (await app.get('/api/support', admin)).body.settings;
     assert.deepEqual([s.price, s.cadencePrice], [4, 5]);
     const who = await rider('1002', 'Rider Two');
     assert.equal((await app.get('/api/cadence/status', who)).body.price, 5);
@@ -50,7 +52,9 @@ describe('Cadence coach over HTTP', () => {
 
   test('a cadencePrice outside its range, or not a number, falls back to 3', async () => {
     for (const [sent, kept] of [[500, 3], [-1, 3], ['abc', 3], [0, 0], [2.5, 2.5], [5, 5]]) {
-      const s = (await app.post('/api/support/settings', { cadencePrice: sent }, admin)).body.settings;
+      const saved = await app.post('/api/support/settings', { cadencePrice: sent }, admin);
+      assert.equal(saved.status, 200, `saving cadencePrice ${sent} failed: ${JSON.stringify(saved.body)}`);
+      const s = (await app.get('/api/support', admin)).body.settings;
       assert.equal(s.cadencePrice, kept, `cadencePrice ${sent} becomes ${kept}`);
     }
   });
@@ -67,11 +71,13 @@ describe('Cadence coach over HTTP', () => {
 
   test('the Cadence allowance reads the Cadence list, and the club allowance reads the club list', async () => {
     const cad = await rider('1003', 'Rider Three'), club = await rider('1004', 'Rider Four');
-    await app.post('/api/support/cadence/add', { zwid: '1003' }, admin);
+    const cadAdd = await app.post('/api/support/cadence/add', { zwid: '1003' }, admin);
+    assert.equal(cadAdd.status, 200, `adding the Cadence supporter failed: ${JSON.stringify(cadAdd.body)}`);
     let st = (await app.get('/api/cadence/status', cad)).body;
     assert.deepEqual([st.tier, st.period, st.remaining, st.limit], ['supporter', 'today', 15, 15]);
     assert.equal((await app.get('/api/coach/status', cad)).body.tier, 'free');
-    await app.post('/api/support/add', { zwid: '1004' }, admin);
+    const clubAdd = await app.post('/api/support/add', { zwid: '1004' }, admin);
+    assert.equal(clubAdd.status, 200, `adding the club supporter failed: ${JSON.stringify(clubAdd.body)}`);
     st = (await app.get('/api/cadence/status', club)).body;
     assert.deepEqual([st.tier, st.remaining], ['free', 3]);
     assert.equal((await app.get('/api/coach/status', club)).body.tier, 'supporter');
