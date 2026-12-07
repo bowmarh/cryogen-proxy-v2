@@ -1913,6 +1913,7 @@ async function handleData(dataRoute, req, res){
 const WP_API = process.env.WP_API_URL || 'https://cryogen.team/wp-json/cryogen/v1';
 const ZWIFT_CLUB_ID = process.env.ZWIFT_CLUB_ID || '2740';
 const ROSTER_TTL_MS = 5 * 60 * 1000;
+const ROSTER_FAILED_TTL_MS = 30 * 1000; // a failed member list is only cached briefly: the next caller retries the source instead of waiting out the full TTL
 let rosterCache = null; // { at, riders, members, membersError }
 
 async function wpGet(pathname, auth){
@@ -2071,13 +2072,21 @@ async function memberSessionFor(zwid){
   const associate = await assoc.classify({ zwid, record, rider }), name = (rider && rider.name) || (record && record.name); if (!name) return null;
   return { zwid, name, assoc: !!associate, token: signToken('member', { zwid, name, ...(associate ? { assoc: true } : {}) }) };
 }
+// The member list is fetched once more a second later when the first attempt fails:
+// cryogen.team sometimes answers late or not at all, and one retry is usually enough.
+async function fetchMembers(auth){
+  try { return await wpGet('/members', auth); }
+  catch (e) { await new Promise(r => setTimeout(r, 1000)); return wpGet('/members', auth); }
+}
 async function fetchRoster(){
-  if (rosterCache && Date.now() - rosterCache.at < ROSTER_TTL_MS && await membersChangedAt() <= rosterCache.at) return rosterCache;
+  // A failed member list is cached only briefly, so the next caller retries the source soon instead of serving the failure for five minutes.
+  const ttl = rosterCache && rosterCache.membersError ? ROSTER_FAILED_TTL_MS : ROSTER_TTL_MS;
+  if (rosterCache && Date.now() - rosterCache.at < ttl && await membersChangedAt() <= rosterCache.at) return rosterCache;
   const auth = process.env.WP_API_USER && process.env.WP_API_APP_PASSWORD
     ? `${process.env.WP_API_USER}:${process.env.WP_API_APP_PASSWORD}` : null;
   const [club, members] = await Promise.allSettled([
     loadRiders(),
-    auth ? wpGet('/members', auth) : Promise.reject(new Error('not configured')),
+    auth ? fetchMembers(auth) : Promise.reject(new Error('not configured')),
   ]);
   if (club.status === 'rejected') throw club.reason;
   const roster = club.value;

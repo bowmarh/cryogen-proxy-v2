@@ -101,6 +101,7 @@ function createWorld(overrides = {}) {
     clubMode: 'ok',           // 'ok' | '429'
     riders: defaultRiders(),
     members: defaultMembers(),
+    membersFail: 0,       // GET /members answers 500 this many times, then works again
     memberRequests: [],       // { url, headers } of GET /members
     patches: [],              // { id, body } of PATCH /members/:id
     patchStatus: 200,
@@ -159,6 +160,7 @@ function handleWp(world, u, opts) {
   if (path === '/members' && method === 'GET') {
     world.memberRequests.push({ url: u.href, headers: opts.headers || {} });
     if (!authed) return json({ code: 'rest_forbidden' }, 401);
+    if (world.membersFail > 0) { world.membersFail--; return json({ code: 'rest_failed' }, 500); }
     return json(world.staleMembers || world.members);
   }
   const patch = /^\/members\/(\d+)$/.exec(path);
