@@ -65,3 +65,45 @@ test('when the bot lacks permission, staff are told how to fix it', async () => 
   const r = await app.post('/api/discord/roles/apply', {}, { token: admin });
   assert.equal(r.body.done, 0); assert.match(r.body.failed[0].error, /Manage Roles/);
 });
+
+// The member list is fetched through fetchRoster, which caches its result: a members-changed
+// ping clears that cache so the next preview asks cryogen.team again.
+async function pingMembersChanged() {
+  const body = { event: 'member_updated', ts: Math.floor(Date.now() / 1000) };
+  const ping = await app.call('POST', '/api/wp/members-changed', { body, headers: { 'Content-Type': 'application/json', 'X-Cryogen-Signature': crypto.createHmac('sha256', 'sync-secret').update(JSON.stringify(body)).digest('hex') } });
+  assert.equal(ping.status, 200, JSON.stringify(ping.body));
+}
+
+test('when the member list fetch fails once, it is tried again a second later and the preview still works', async () => {
+  await pingMembersChanged();
+  world.membersFail = 1;
+  const before = world.memberRequests.length;
+  const r = await app.get('/api/discord/roles', { token: await app.login('mod') });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const by = Object.fromEntries(r.body.changes.map(c => [c.zwid, c.summary]));
+  assert.deepEqual(by, { 1000: '+Full −Associate', 1001: '−Full' });
+  assert.equal(world.memberRequests.length - before, 2, 'first attempt plus one retry');
+  world.membersFail = 0;
+});
+
+test('a failed member list is only cached briefly, so the next run retries the source soon', async () => {
+  await pingMembersChanged();
+  world.membersFail = 99; // every members fetch fails
+  const mod = await app.login('mod');
+  const before = world.memberRequests.length;
+  assert.equal((await app.get('/api/discord/roles', { token: mod })).status, 503);
+  assert.equal(world.memberRequests.length - before, 2, 'the first attempt plus one retry, then it gives up');
+  // A second call right away still serves the cached failure instead of asking again.
+  assert.equal((await app.get('/api/discord/roles', { token: mod })).status, 503);
+  assert.equal(world.memberRequests.length - before, 2);
+  // Once the brief cache has expired the source is tried again — not five minutes later.
+  world.membersFail = 0;
+  const realNow = Date.now;
+  try {
+    Date.now = () => realNow() + 31000;
+    const r = await app.get('/api/discord/roles', { token: mod });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(world.memberRequests.length - before, 3, 'one fresh fetch after the brief cache expired');
+  } finally { Date.now = realNow; }
+  world.membersFail = 0;
+});
