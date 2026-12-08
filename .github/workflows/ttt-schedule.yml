@@ -28,7 +28,7 @@ jobs:
             echo "::error::The CRON_SECRET repository secret is not set, so no scheduled job can run."
             exit 1
           fi
-          code=$(curl -sS --max-time 45 -o resp.json -w '%{http_code}' -X POST \
+          code=$(curl -sS --max-time 150 -o resp.json -w '%{http_code}' -X POST \
             -H "Authorization: Bearer $CRON_SECRET" \
             "${SITE%/}/api/cron/tick?speed=auto") || code=000
           echo "$SITE: HTTP $code"
