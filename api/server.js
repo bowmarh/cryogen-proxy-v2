@@ -2982,7 +2982,7 @@ async function tttPull(){
 }
 const LADDER_SHEET_DEFAULT = '1qsmzuaA_92MngiFa2dfzLLjeceTrIG2OgdGP1JhG9RM', DRS_SHEET_DEFAULT = '1AjxdWtxzwAhnksxHZCiZf9Fjkk-TFKJtKaAJgaOCOxA';   // the club's Ladder and DIRT Series workbooks
 const sheetSync = require('../lib/sheetsync')({
-  redis, HttpError, requireRole, roleFromRequest, gsheets,
+  redis, HttpError, requireRole, roleFromRequest, gsheets, discord,
   series: {
     ttt: { label: 'TTT', mirrorTab: 'CRYO-GEN App TTT', pullTab: SHEET_TABS['ttt-sheet'], sheetId: () => SHEET_ID, rows: tttMirrorRows, pull: tttPull },
     zrl: { label: 'ZRL', mirrorTab: 'CRYO-GEN App ZRL', pullTab: 'TEAM LIST', sheetId: () => process.env.ZRL_SHEET_ID || ZRL_SHEET_DEFAULT, rows: () => zrl.mirrorRows(),

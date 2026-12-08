@@ -186,3 +186,43 @@ test('the Ladder and the DIRT Series are published to their mirror tabs only: no
   assert.match(written, /CRYO-GEN App Ladder/); assert.match(written, /Team Rocket/);
   assert.match(written, /CRYO-GEN App DIRT/); assert.match(written, /Loop/);
 });
+
+const tick = () => app.call('GET', '/api/cron/tick', { headers: { Authorization: 'Bearer cron-secret' } });
+const syncNotes = () => world.discord.filter(p => p.channel === 'admin').map(p => p.body.content).filter(c => /Sheet sync/.test(c));
+
+test('a scheduled run tells the admin channel when a pull fails, and notes the pull when it works again', async () => {
+  world.discord.length = 0;
+  await settings({ series: 'ttt', pull: true });
+  world.sheet.fail = true;
+  assert.equal((await tick()).status, 200);
+  assert.equal(syncNotes().length, 1, 'one note for the failed pull');
+  assert.match(syncNotes()[0], /Sheet sync: TTT.*pull failed/);
+  assert.match(syncNotes()[0], /could not be reached/);
+  world.sheet.fail = false;
+  world.discord.length = 0;
+  assert.equal((await tick()).status, 200);
+  assert.equal(syncNotes().length, 1, 'one note for the pull that changed teams');
+  assert.match(syncNotes()[0], /Sheet sync: TTT.*pull changed teams/);
+  assert.match(syncNotes()[0], /placed 2/);
+});
+
+test('a scheduled pull that changes nothing stays quiet, and one that moves a rider says so', async () => {
+  world.discord.length = 0;
+  await settings({ series: 'ttt', pull: true });
+  await tick();   // first pull places both riders and notes it
+  world.discord.length = 0;
+  await tick();
+  assert.equal(syncNotes().length, 0, 'nothing changed, so nothing is said');
+  world.sheet.tabs['TEAM LIST'] = teamListGrid([['Hawks', ['Rider 0']]]);   // Rider 1 leaves the Hawks block
+  await tick();
+  assert.equal(syncNotes().length, 1);
+  assert.match(syncNotes()[0], /removed 1/);
+});
+
+test('a manual sync run does not post to the admin channel: the person running it is watching', async () => {
+  world.discord.length = 0;
+  await settings({ series: 'ttt', pull: true });
+  const r = await run({ series: 'ttt', direction: 'pull' });
+  assert.equal(r.status, 200);
+  assert.equal(syncNotes().length, 0);
+});
