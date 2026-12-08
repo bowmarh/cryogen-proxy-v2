@@ -274,7 +274,9 @@ function installFetch(world) {
     }
     if (u.host === 'discord.com') {   // the Discord bot API: world.dms collects direct messages; world.dmFail is a set of user ids whose DMs are closed
       const m = /\/channels\/dm-(\d+)\/messages$/.exec(u.pathname);
-      if (/\/guilds\/\d+\/members$/.test(u.pathname)) {   // the server's member list: world.guildMembers (world.guildDenied answers 403, as when the Server Members Intent is off)
+      if (/\/guilds\/\d+\/members$/.test(u.pathname)) {   // the server's member list: world.guildMembers (world.guildDenied answers 403, as when the Server Members Intent is off; world.guildUnauthorised answers 401, as when the bot token is wrong)
+        (world.guildAuthHeaders = world.guildAuthHeaders || []).push((opts.headers || {}).Authorization);
+        if (world.guildUnauthorised) return json({ code: 50001 }, 401);
         if (world.guildDenied) return json({ code: 50001 }, 403);
         const after = u.searchParams.get('after') || '0', all = world.guildMembers || [];
         const start = after === '0' ? 0 : all.findIndex(m => m.user.id === after) + 1;
