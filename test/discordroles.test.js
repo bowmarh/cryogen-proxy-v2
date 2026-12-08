@@ -86,6 +86,25 @@ test('when the member list fetch fails once, it is tried again a second later an
   world.membersFail = 0;
 });
 
+test('when the member list answers 401, staff are told the bot token is wrong', async () => {
+  await pingMembersChanged();
+  world.guildUnauthorised = true;
+  const r = await app.get('/api/discord/roles', { token: admin });
+  assert.equal(r.status, 409, JSON.stringify(r.body));
+  assert.match(r.body.error, /bot token is wrong or was reset/);
+  world.guildUnauthorised = false;
+});
+
+test('a bot token pasted with surrounding whitespace is sent trimmed', async () => {
+  await pingMembersChanged();
+  process.env.DISCORD_BOT_TOKEN = ' bot-token \n';
+  world.guildAuthHeaders = [];
+  const r = await app.get('/api/discord/roles', { token: admin });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(world.guildAuthHeaders, ['Bot bot-token']);
+  process.env.DISCORD_BOT_TOKEN = 'bot-token';
+});
+
 test('a failed member list is only cached briefly, so the next run retries the source soon', async () => {
   await pingMembersChanged();
   world.membersFail = 99; // every members fetch fails
