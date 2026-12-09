@@ -147,10 +147,10 @@ test('finishing a joined challenge earns the challenge-finisher badge', async ()
   await t.join('dec-2-ttt');
   assert.equal(await t.finishedCount(ann), 1);
   assert.equal(await t.finishedCount(bo), 0);
-  const earned = badgesFrom(seasonFacts, {}, { challenges: 1 });
-  assert.ok(earned.some(b => b.id === 'challenge-finisher'));
-  const none = badgesFrom(seasonFacts, {}, { challenges: 0 });
-  assert.ok(!none.some(b => b.id === 'challenge-finisher'));
+  const earned = badgesFrom(seasonFacts, {}, { challenges: 1 }).earned;
+  assert.ok(earned.some(b => b.id === 'challenge_finisher'));
+  const none = badgesFrom(seasonFacts, {}, { challenges: 0 }).earned;
+  assert.ok(!none.some(b => b.id === 'challenge_finisher'));
 });
 
 test('challenges through the app: join, live progress from an attended ride, leave', async () => {
