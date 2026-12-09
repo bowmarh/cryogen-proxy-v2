@@ -1783,24 +1783,31 @@ async function handleCron(req, res){
   if (!passwordMatches(given, secret)) return sendJSON(res, 401, { error: 'unauthorized' });
   // Each job runs on its own, so one broken job cannot stop the others. A failure is told to the admin channel (once per job every six hours)
   // and shown in the health panel; the backup is otherwise quiet: not an event anyone needs to be told about.
-  const ran = [], failed = [];
+  const ran = [], failed = [], timings = {};
+  const tickStarted = Date.now();
   const jobs = [['Results', () => clubResults.runSchedule()], ['Your week', () => weekPush.runSchedule()], ['Discord roles', () => discordRoles.autoRun('schedule')], ['TTT', runTttSchedule], ['ZRL', () => zrl.runSchedule()], ['Rides', runRidesSchedule], ['Ride cover', () => cover.runSchedule()], ['Ladder', () => ladder.runSchedule()], ['DIRT series', () => drs.runSchedule()], ['Associates', () => assoc.runSchedule()], ['Comms', () => comms.runSchedule()], ['Race day', () => live.runSchedule()], ['Onboarding', () => onboarding.runSchedule()], ['Win-back', () => lifecycle.runSchedule()], ['Digest', () => runDigest()], ['Club news', () => clubDigest.runSchedule()], ['Outbox', () => flushOutbox()], ['Usage', () => flushUsage()], ['Trend', () => trend.runSchedule()], ['Fair play', () => fairplay.runSchedule()], ['Reach summary', () => reach.runSchedule(Date.now())], ['Email', () => mail.runSchedule(Date.now())], ['Auto results', () => autoResults.tick(Date.now())], ['Race radio', () => aiops.radioTick()], ['Usage alerts', () => costs.check(Date.now())], ['Housekeeping', () => housekeeping.runSchedule(Date.now())], ['Season plans', () => seasonPlan.run(Date.now())], ['Site feed', () => siteFeed.tick()], ['Weekly fix list', () => launch.runSchedule(Date.now())], ['Watchdog', () => controlRoom.watchdog()], ['Weekly health email', () => healthDigest.runSchedule(Date.now())], ['Captain weekly', () => captainWeekly.run(Date.now())], ['First-race nudge', () => welcome.runSchedule(Date.now())], ['Progress cards', () => progress.run(Date.now())], ['Race week', () => raceWeek.tick(Date.now())], ['Engagement snapshot', () => engagement.runSchedule(Date.now())], ['Case log purge', () => caselog.runSchedule(Date.now())], ['AI plans and briefings', () => aiplans.runSchedule(Date.now())], ['AI weekly report', () => aiStaff.runSchedule(Date.now())], ['Comms Studio', () => studio.runSchedule(Date.now())], ['Special events', () => customEvents.runSchedule(Date.now())], ['Sheet sync', () => sheetSync.runSchedule()], ['Backup', async () => { await backup.runBackup(); await backup.verify(); await backup.restoreTest(); return []; }]];
+  
   // A job that fails is tried once more at the end of the same run (most failures are a service having a bad moment). The jobs that were
   // failing on earlier runs are remembered, so the admin channel hears once when one has fixed itself.
   const retry = [];
   // With ?speed=auto (the workflow's 15-minute tick) only the jobs that must not wait run unless something is due; see lib/tickplan.js.
+  
   const speed = parseRequestUrl(req).query.speed, nowMs = Number(process.env.CRON_CLOCK_MS) || Date.now();
   let planState = null;
   if (speed === 'auto'){ try { const [raw] = await redis([['GET', CRON_PLAN_KEY]]); planState = raw ? JSON.parse(raw) : null; } catch (e) { /* no record: run everything */ } }
   const tp = tickPlan.plan({ speed, now: nowMs, state: planState });
   const due = tp.full ? jobs : jobs.filter(([n]) => tickPlan.ALWAYS.includes(n));
   for (const [name, job] of due){
+    const started = Date.now();
     try { ran.push(...await job()); }
     catch (e){ console.error(`Scheduled ${name}:`, e.message); retry.push([name, job, e]); }
+    finally { timings[name] = (timings[name] || 0) + (Date.now() - started); }
   }
   for (const [name, job, first] of retry){
+    const started = Date.now();
     try { ran.push(...await job()); }
     catch (e){ console.error(`Scheduled ${name} (retry):`, e.message); failed.push({ job: name, error: String(e.message || first.message || e).slice(0, 200) }); }
+    finally { timings[name] = (timings[name] || 0) + (Date.now() - started); }
   }
   try {
     const [raw] = await redis([['HGETALL', CRON_FAILING_KEY]]);
@@ -1818,7 +1825,7 @@ async function handleCron(req, res){
   if (speed === 'auto' && tp.full) await redis([['SET', CRON_PLAN_KEY, JSON.stringify({ fullAt: nowMs, wake: live.wake(nowMs) })]]).catch(() => {});
   // The health panel reads these to show whether the scheduled workflow is really running, and whether a job is failing.
   await redis([['SET', CRON_LAST_KEY, new Date().toISOString()], failed.length ? ['SET', CRON_FAILED_KEY, JSON.stringify({ at: new Date().toISOString(), failed })] : ['DEL', CRON_FAILED_KEY]]).catch(() => {});
-  sendJSON(res, 200, { ran, ...(failed.length ? { failed } : {}), ...(speed === 'auto' ? { mode: tp.full ? 'full' : 'light', why: tp.reason } : {}) });
+  sendJSON(res, 200, { ran, timings, ms: Date.now() - tickStarted, ...(failed.length ? { failed } : {}), ...(speed === 'auto' ? { mode: tp.full ? 'full' : 'light', why: tp.reason } : {}) });
 }
 
 // Earlier versions keyed sign-ups by name alone, so one rider could end up with two (a guest and a signed-in sign-up, or two

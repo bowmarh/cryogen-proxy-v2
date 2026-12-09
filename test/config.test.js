@@ -25,7 +25,9 @@ test('every Vercel cron points at a real route and fits the free plan (once a da
 test('the cron route accepts exactly what Vercel sends: a GET with the CRON_SECRET bearer token', async () => {
   const ok = await app.call('GET', '/api/cron/tick', { headers: { Authorization: 'Bearer cron-secret' } });
   assert.equal(ok.status, 200);
-  assert.deepEqual(Object.keys(ok.body), ['ran']);
+  assert.deepEqual(Object.keys(ok.body), ['ran', 'timings', 'ms']);
+  assert.equal(typeof ok.body.ms, 'number');
+  assert.ok(ok.body.timings && Object.values(ok.body.timings).every((ms) => typeof ms === 'number'));
   assert.equal((await app.call('GET', '/api/cron/tick')).status, 401, 'strangers are refused');
 });
 

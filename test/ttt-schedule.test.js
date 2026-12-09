@@ -28,7 +28,12 @@ test('the cron endpoint needs the shared secret', async () => {
   assert.equal((await tick('wrong')).status, 401);
   const ok = await tick();
   assert.equal(ok.status, 200);
-  assert.deepEqual(ok.body, { ran: [] }, 'no week yet: nothing to do');
+  assert.deepEqual(ok.body.ran, [], 'no week yet: nothing to do');
+  assert.equal(typeof ok.body.ms, 'number', 'the tick reports how long it took');
+  assert.ok(ok.body.ms >= 0, 'the tick time is not negative');
+  assert.equal(typeof ok.body.timings, 'object', 'the tick reports how long each job took');
+  assert.ok('TTT' in ok.body.timings, 'timings cover the jobs that ran');
+  assert.ok(Object.values(ok.body.timings).every(ms => typeof ms === 'number' && ms >= 0), 'every timing is a non-negative number of milliseconds');
   assert.ok(app.world.db['cg:cron:last'], 'the run is recorded for the health panel');
   const saved = process.env.CRON_SECRET;
   delete process.env.CRON_SECRET;
