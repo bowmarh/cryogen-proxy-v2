@@ -1,0 +1,26 @@
+'use strict';
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const h = require('./helpers');
+h.setEnv();
+let app, admin, world;
+before(async () => { world = h.createWorld(); app = await h.startApp(world); admin = await app.login('admin'); });
+after(() => app.close());
+const A = { get token() { return admin; } };
+test('riders who signed up rate a finished ride once and can change it; others cannot; staff see the average', async () => {
+  const a = await app.memberSession('3101', { name: 'Ann Rider' }), b = await app.memberSession('3102', { name: 'Bo Rider' });
+  const mk = async (date, title) => { await app.post('/api/rides', { title, date, time: '07:30', max: 20 }, A); return (await app.get('/api/state')).body.rides.find(r => r.title === title); };
+  const past = await mk(h.ymd(-1), 'Past ride'), future = await mk(h.ymd(3), 'Future ride');
+  assert.ok(past, 'past ride seeded');
+  await app.post('/api/rsvps', { rideId: past.id, name: 'Ann Rider' }, { token: a });
+  await app.post('/api/rsvps', { rideId: past.id, name: 'Bo Rider' }, { token: b });
+  assert.equal((await app.post('/api/rides/ratings', { rideId: past.id, stars: 9 }, { token: a })).status, 400);
+  assert.equal((await app.post('/api/rides/ratings', { rideId: future.id, stars: 5 }, { token: a })).status, 400);
+  assert.equal((await app.post('/api/rides/ratings', { rideId: past.id, stars: 4, note: 'Great pace' }, { token: a })).status, 200);
+  await app.post('/api/rides/ratings', { rideId: past.id, stars: 5 }, { token: a });
+  await app.post('/api/rides/ratings', { rideId: past.id, stars: 3 }, { token: b });
+  const mine = (await app.get('/api/rides/ratings', { token: a })).body.rides.find(r => r.id === past.id); assert.equal(mine.stars, 5);
+  const c = await app.memberSession('3103', { name: 'Cy Rider' });
+  assert.equal((await app.post('/api/rides/ratings', { rideId: past.id, stars: 5 }, { token: c })).status, 403);
+  const row = (await app.get('/api/rides/ratings', A)).body.rides.find(r => r.id === past.id); assert.equal(row.count, 2); assert.equal(row.avg, 4);
+});
