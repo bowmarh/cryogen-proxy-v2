@@ -172,3 +172,30 @@ test('a social ride downloads as a calendar file, timed in UTC, with no sign-in'
   assert.match(body, /BEGIN:VEVENT/); assert.match(body, /DTSTART:20261220T073000Z/); assert.match(body, /DTEND:20261220T090000Z/); assert.match(body, /Route: Hilly/);
   assert.equal((await app.call('GET', '/api/public/ride/ics?id=nope')).status, 404);
 });
+
+test('quiet hours: a rider\'s own window stops automatic messages, including windows that run over midnight', async () => {
+  const m = await app.memberSession('1030');
+  assert.deepEqual((await app.get('/api/me/quiet', { token: m })).body.on, false);
+  assert.equal((await app.post('/api/me/quiet', { on: true, from: '25:00', to: '07:00', zone: 'UTC' }, { token: m })).status, 400);
+  assert.equal((await app.post('/api/me/quiet', { on: true, from: '00:00', to: '23:59', zone: 'Mars/Base' }, { token: m })).status, 400);
+  await link('1030'); await app.post('/api/comms/auto', { nudge: true }, A);
+  // a window covering the whole day: nothing is sent
+  assert.equal((await app.post('/api/me/quiet', { on: true, from: '00:00', to: '23:59', zone: 'UTC' }, { token: m })).status, 200);
+  const r = await ride({ date: h.ymd(0), time: '12:00', max: 5 });
+  await app.post('/api/rsvps', { rideId: r.id }, { token: m });
+  await app.call('GET', '/api/cron/tick', { headers: { Authorization: 'Bearer cron-secret' } }); await sleep(50);
+  assert.equal(dmsTo('1030').length, 0);
+});
+
+test('quiet-hours windows: same-day and over-midnight, in the rider\'s own zone', () => {
+  const c = require('../lib/comms')({ redis: async () => [], HttpError: Error, text: () => '', requireRole: () => {}, roleFromRequest: () => '', memberFromRequest: () => null, discord: async () => true, push: null, templates: () => ({}), nudges: () => [] });
+  const at = iso => Date.parse(iso);
+  const night = { on: true, from: '22:00', to: '07:00', zone: 'UTC' };
+  assert.equal(c.inQuiet(night, at('2026-12-09T23:30:00Z')), true);
+  assert.equal(c.inQuiet(night, at('2026-12-09T03:00:00Z')), true);
+  assert.equal(c.inQuiet(night, at('2026-12-09T12:00:00Z')), false);
+  assert.equal(c.inQuiet({ ...night, zone: 'America/New_York' }, at('2026-12-09T03:30:00Z')), true);    // 22:30 in New York
+  assert.equal(c.inQuiet({ ...night, zone: 'America/New_York' }, at('2026-12-09T12:00:00Z')), false);   // 07:00 there: window over
+  assert.equal(c.inQuiet({ on: true, from: '13:00', to: '14:00', zone: 'UTC' }, at('2026-12-09T13:30:00Z')), true);
+  assert.equal(c.inQuiet({ ...night, on: false }, at('2026-12-09T23:30:00Z')), false);
+});
