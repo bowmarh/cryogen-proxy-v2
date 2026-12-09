@@ -1,0 +1,24 @@
+'use strict';
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const h = require('./helpers');
+h.setEnv();
+let app, admin;
+before(async () => { app = await h.startApp(h.createWorld()); admin = await app.login('admin'); });
+after(() => app.close());
+const A = { get token() { return admin; } };
+test('riders who signed up check in during the ride window; staff see who turned up', async () => {
+  const a = await app.memberSession('6101', { name: 'Ann Here' }), b = await app.memberSession('6102', { name: 'Bo Away' });
+  const t = new Date(Date.now() + 10 * 60000), hhmm = t.toISOString().slice(11, 16), date = t.toISOString().slice(0, 10);
+  const mk = async (title, d, tm) => { await app.post('/api/rides', { title, date: d, time: tm, max: 20 }, A); return (await app.get('/api/state')).body.rides.find(r => r.title === title); };
+  const now = await mk('Starting soon', date, hhmm), later = await mk('Next week', h.ymd(6), '07:30');
+  await app.post('/api/rsvps', { rideId: now.id, name: 'Ann Here' }, { token: a });
+  await app.post('/api/rsvps', { rideId: later.id, name: 'Ann Here' }, { token: a });
+  await app.post('/api/rsvps', { rideId: now.id, name: 'Bo Away' }, { token: b });
+  const list = (await app.get('/api/me/checkin', { token: a })).body.rides; assert.equal(list.length, 1); assert.equal(list[0].id, now.id);
+  assert.equal((await app.post('/api/me/checkin', { rideId: later.id }, { token: a })).status, 400, 'too early');
+  assert.equal((await app.post('/api/me/checkin', { rideId: now.id }, { token: a })).status, 200);
+  assert.equal((await app.get('/api/me/checkin', { token: a })).body.rides[0].here, true);
+  assert.equal((await app.get('/api/rides/checkins', { token: a })).status, 401, 'members cannot see the list');
+  const row = (await app.get('/api/rides/checkins', A)).body.rides.find(r => r.id === now.id); assert.equal(row.signed, 2); assert.deepEqual(row.here, ['Ann Here']);
+});
