@@ -28,6 +28,7 @@
   async function loadChallenges() {
     const el = document.getElementById('challenges-card');
     if (!el) return;
+    if (typeof role === 'undefined' || !role) { el.innerHTML = ''; return; } // member-only: skip when signed out
     try {
       const d = await api('/api/challenges');
       const list = d.challenges || [];
