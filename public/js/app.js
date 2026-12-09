@@ -2906,7 +2906,7 @@ function renderRides(){
         </div>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:10px;font-size:11px;color:#8b95a5">
-        <span>📍 ${esc(ride.route)}</span><span>📏 ${esc(ride.dist)}</span><span>⚡ ${esc(ride.pace)}</span><span>👥 ${att.length}/${max}${wait.length?` · ⏳ ${wait.length} waiting`:''}</span>
+        <span>📍 ${esc(ride.route)}</span><span>📏 ${esc(ride.dist)}</span><span data-pace="${esc(ride.pace)}">⚡ ${esc(ride.pace)}</span><span>👥 ${att.length}/${max}${wait.length?` · ⏳ ${wait.length} waiting`:''}</span>
       </div>
       <div style="height:3px;background:rgba(255,255,255,0.07);border-radius:2px;margin-bottom:10px">
         <div style="width:${pct}%;height:100%;background:${pct>85?'#F87171':'var(--accent)'};border-radius:2px"></div>
