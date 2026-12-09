@@ -9,7 +9,7 @@
     let q; try { const r = await fetch('/api/me/quiet', { headers: hdr() }); if (!r.ok) return; q = await r.json(); } catch (e) { return; }
     host.innerHTML = `<div class="card" style="padding:14px 16px"><div style="font-weight:800;margin-bottom:6px">🌙 Quiet hours</div>
       <label style="display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer"><input type="checkbox" id="qh-on" ${q.on ? 'checked' : ''}/> Don't send me automatic messages between</label>
-      <div style="display:flex;gap:8px;align-items:center;margin:8px 0 0 24px;font-size:13px"><input type="time" id="qh-from" class="inp" style="width:auto" value="${q.from}"/> and <input type="time" id="qh-to" class="inp" style="width:auto" value="${q.to}"/> <span style="color:#8b95a5;font-size:11px">${q.zone || zone()} time</span></div>
+      <div style="display:flex;gap:8px;align-items:center;margin:8px 0 0 24px;font-size:13px"><input type="time" id="qh-from" aria-label="Quiet hours start" class="inp" style="width:auto" value="${q.from}"/> and <input type="time" id="qh-to" aria-label="Quiet hours end" class="inp" style="width:auto" value="${q.to}"/> <span style="color:#8b95a5;font-size:11px">${q.zone || zone()} time</span></div>
       <div style="font-size:11px;color:#8b95a5;margin:6px 0 0 24px">Messages that would arrive in these hours are skipped, not saved for later. Race-day alerts you ask for yourself are not affected.</div>
       <div style="margin-top:10px"><button type="button" id="qh-save" class="btn-cyan">Save</button> <span id="qh-msg" style="font-size:12px;color:#10B981"></span></div></div>`;
     host.querySelector('#qh-save').onclick = async () => {
