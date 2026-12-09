@@ -15,7 +15,7 @@ on:
 jobs:
   tick:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 6
     steps:
       - name: Run due scheduled jobs
         env:
@@ -28,7 +28,7 @@ jobs:
             echo "::error::The CRON_SECRET repository secret is not set, so no scheduled job can run."
             exit 1
           fi
-          code=$(curl -sS --max-time 150 -o resp.json -w '%{http_code}' -X POST \
+          code=$(curl -sS --max-time 150 -L --retry 1 --retry-delay 30 -o resp.json -w '%{http_code}' -X POST \
             -H "Authorization: Bearer $CRON_SECRET" \
             "${SITE%/}/api/cron/tick?speed=auto") || code=000
           echo "$SITE: HTTP $code"
