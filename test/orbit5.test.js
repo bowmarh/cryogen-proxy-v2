@@ -102,3 +102,10 @@ test('through the app: a rider can open My details and ask for a change, build a
   const plan = await app.post('/api/me/season-plan', { ftp: 240, hours: 6, weeks: 8 }, { token: rider }); assert.equal(plan.status, 200); assert.equal(plan.body.plan.list.length, 8); assert.equal((await app.post('/api/me/season-plan', { ftp: 240, hours: 6, weeks: 8 }, { token: social })).status, 403, 'the plan is not a Social-member page');
   for (const p of ['/api/wpsync', '/api/sitefeed']) assert.equal((await app.get(p, { token: mod })).status, 200, p); for (const p of ['/api/wpsync/settings', '/api/sitefeed/settings']) { assert.equal((await app.post(p, { on: true }, { token: mod })).status, 403, p); assert.equal((await app.post(p, { on: true }, { token: owner })).status, 200, p); }
 });
+
+test('a refused WordPress call says who WordPress thinks the app is', async () => {
+  const mk = me => { const calls = []; const fetchImpl = async url => { calls.push(url); const isMe = /users\/me/.test(url); const ok = isMe && me; return { ok: !!ok, status: ok ? 200 : 401, json: async () => (ok ? me : { code: 'rest_user_cannot_view', message: 'Sorry' }) }; };
+    return createWpSync({ redis: async () => [], HttpError, requireRole: () => {}, join: { list: async () => [{ id: '1', name: 'A B', email: 'a@b.test' }] }, wpSite: () => 'https://wp.test', wpAuth: () => 'u:p', discord: async () => true, fetchImpl }); };
+  await assert.rejects(() => mk({ name: 'Helper', roles: ['subscriber'] }).routes['POST /api/wpsync/plan']({ role: 'admin' }, { id: '1' }), /sees the app as "Helper".*not an Administrator/);
+  await assert.rejects(() => mk(null).routes['POST /api/wpsync/plan']({ role: 'admin' }, { id: '1' }), /did not recognise the app login/);
+});
