@@ -2411,6 +2411,31 @@ async function seasonOf(member){
   if (ridesPart && ridesPart.attended >= 10) highlights.push('🚴 Regular on the social rides');
   return { name: member.name, zrl: zrlPart, ttt: tttPart, rides: ridesPart, cover: coverPart, highlights, distanceKm: distancePart ? distancePart.distanceKm : 0, climbingM: distancePart ? distancePart.climbingM : 0 };
 }
+// A rider's fastest TTT time this season, from the team results of the weeks
+// they rode. Times are stored per team as "24:31" or "1:02:05" (parseResults);
+// the fastest is the smallest, and it is reported with the week it came from
+// because courses differ week to week.
+async function tttBestTime(member){
+  try {
+    const [data, seasons] = await Promise.all([loadTtt(), loadSeasons()]);
+    const choices = seasonChoices(seasons, data.archive), choice = choices[choices.length - 1];
+    if (!choice) return null;
+    const ids = data.archive.filter(id => inSeason(id, choice)).slice(0, SEASON_MAX_WEEKS);
+    const snaps = ids.length ? (await redis(ids.map(id => ['HGET', TTT_KEYS.archive, id]))).map(x => (x ? JSON.parse(x) : null)) : [];
+    if (data.week && inSeason(data.week.date, choice) && Object.keys(data.week.results || {}).length) snaps.unshift({ week: data.week, signups: data.signups, assign: data.assign });
+    const name = String(member.name || '').toLowerCase();
+    let best = null;
+    for (const w of seasonSummary(snaps).weeks){
+      for (const t of w.teams || []){
+        if (!(t.riders || []).some(n => String(n).toLowerCase() === name)) continue;
+        const seconds = personalBest.parseTttTime(t.result && t.result.time);
+        if (seconds == null) continue;
+        if (!best || seconds < best.seconds) best = { seconds, time: t.result.time, date: w.date, title: w.title, team: t.name };
+      }
+    }
+    return best;
+  } catch (e) { console.error('TTT best time:', e.message); return null; }
+}
 
 async function handleMe(req, res){
   const member = memberFromRequest(req);
@@ -2793,6 +2818,7 @@ const rideIdeas = require('../lib/rideideas')({ redis, HttpError, requireRole, m
 const rideGoal = require('../lib/ridegoal')({ redis, HttpError, memberFromRequest });   // 🎯 monthly ride goal
 const rideCheckin = require('../lib/ridecheckin')({ redis, HttpError, requireRole, memberFromRequest });   // 📍 ride check-in
 const paceMatch = require('../lib/pacematch')({ HttpError, memberFromRequest, fetchRoster });   // ⚡ is this ride for me?
+const personalBest = require('../lib/personalbest')({ redis, HttpError, memberFromRequest, fetchRoster, tttBest: m => tttBestTime(m) });   // 🏆 personal records
 const polls = require('../lib/polls')({ redis, HttpError, requireRole, memberFromRequest });   // 🗳️ club polls: staff ask, members vote
 const ridePhotos = require('../lib/ridephotos')({ redis, HttpError, requireRole, memberFromRequest, loadState });   // 📸 photos on a ride, by riders who were on it
 const rideOn = require('../lib/rideon')({ redis, HttpError, memberFromRequest, loadState, rsvpZwidKey: KEYS.rsvpZwid, notify: (...a) => comms.notify(...a) });   // 💪 Ride On: members cheer the riders they shared a social ride with
@@ -3675,6 +3701,8 @@ async function route(req, res){
   if (checkinRoute) return sendJSON(res, 200, await checkinRoute(req, req.method === 'POST' ? await readJSONBody(req, 2000) : undefined));
   const paceRoute = paceMatch[`${req.method} ${pathname}`];
   if (paceRoute) return sendJSON(res, 200, await paceRoute(req));
+  const recordsRoute = personalBest.routes[`${req.method} ${pathname}`];
+  if (recordsRoute) return sendJSON(res, 200, await recordsRoute(req));
   const pollRoute = polls[`${req.method} ${pathname}`];
   if (pollRoute) return sendJSON(res, 200, await pollRoute(req, req.method === 'POST' ? await readJSONBody(req, 20000) : undefined, parseRequestUrl(req).query));
   const photoRoute = ridePhotos[`${req.method} ${pathname}`];
