@@ -34,3 +34,9 @@ test('switching things on moves them to ok, counts reach and captains, and shows
   assert.ok(!JSON.stringify(r).includes('sk-ant-secret-value') && !JSON.stringify(r).includes('a'.repeat(64)), 'no key is ever shown');
   assert.match(items.reach.detail, /\d+% of active members|\d+ of \d+/);
 });
+
+test('the go-live list says when Discord posts are still redirected to the test channel', async () => {
+  const prev = process.env.DISCORD_REDIRECT_ALL; process.env.DISCORD_REDIRECT_ALL = 'https://discord.test/hook';
+  try { const r = (await app.get('/api/golive', A)).body, it = r.items.find(i => i.id === 'redirect'); assert.equal(it.state, 'todo'); assert.match(it.how, /DISCORD_REDIRECT_ALL/); }
+  finally { if (prev === undefined) delete process.env.DISCORD_REDIRECT_ALL; else process.env.DISCORD_REDIRECT_ALL = prev; }
+});
