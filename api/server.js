@@ -2393,6 +2393,7 @@ async function seasonOf(member){
   });
 
   const coverPart = await part('cover', () => cover.statsFor(member.zwid, now));
+    const distancePart = await part('distance', async () => { const acts = await zwiftLink.activitiesOf(member.zwid).catch(() => []); let m = 0, up = 0; for (const a of acts) { m += Number(a.m) || 0; up += Number(a.up) || 0; } return { distanceKm: Math.round(m / 100) / 10, climbingM: Math.round(up) }; });
 
   const highlights = [];
   if (zrlPart && zrlPart.races >= 2 && zrlPart.picked === zrlPart.races) highlights.push('🏁 Raced every ZRL race so far');
@@ -2401,7 +2402,7 @@ async function seasonOf(member){
   if (tttPart && tttPart.podiums) highlights.push(`🥇 ${tttPart.podiums} TTT podium${tttPart.podiums === 1 ? '' : 's'}`);
   if (coverPart && coverPart.past >= 5) highlights.push('🧭 Ride-cover regular');
   if (ridesPart && ridesPart.attended >= 10) highlights.push('🚴 Regular on the social rides');
-  return { name: member.name, zrl: zrlPart, ttt: tttPart, rides: ridesPart, cover: coverPart, highlights };
+  return { name: member.name, zrl: zrlPart, ttt: tttPart, rides: ridesPart, cover: coverPart, highlights, distanceKm: distancePart ? distancePart.distanceKm : 0, climbingM: distancePart ? distancePart.climbingM : 0 };
 }
 
 async function handleMe(req, res){
