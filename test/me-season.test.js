@@ -85,3 +85,17 @@ test('a rider can share their season to the club channel, once a day, and only w
   assert.ok(post && /1 social ride/.test(post.body.content));
   assert.equal((await share()).status, 429);
 });
+
+
+test('season distance and climbing come from Zwift Link activities', async () => {
+    const empty = (await season()).body;
+    assert.equal(empty.distanceKm, 0);
+    assert.equal(empty.climbingM, 0);
+    app.world.db['cg:zwiftlink:acts'] = {
+          '4378027:1': JSON.stringify({ id: '1', zwid: '4378027', name: 'Ride one', start: '2026-12-01T10:00:00Z', sport: 'CYCLING', ms: 3600000, m: 40000, up: 500, w: 200, hr: 150, eventId: '' }),
+          '4378027:2': JSON.stringify({ id: '2', zwid: '4378027', name: 'Ride two', start: '2026-12-02T10:00:00Z', sport: 'CYCLING', ms: 2700000, m: 25000, up: 300, w: 180, hr: 140, eventId: '' }),
+    };
+    const r = (await season()).body;
+    assert.equal(r.distanceKm, 65);
+    assert.equal(r.climbingM, 800);
+});
