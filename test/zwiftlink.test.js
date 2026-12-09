@@ -85,3 +85,16 @@ test('activities: connecting subscribes, an ActivitySaved is fetched and kept as
   assert.equal((await z.routes['GET /api/zwiftlink/events']({})).profiles.length, 1);
   assert.ok(!JSON.stringify(db).includes('secret/fit'), 'the FIT link is not kept');
 });
+
+
+test('activitiesOf: returns only activities for the requested rider, newest first', async () => {
+    const { z, db } = make();
+    db['cg:zwiftlink:acts'] = {
+          '1002:1': JSON.stringify({ id: '1', zwid: '1002', name: 'Ride one', start: '2026-12-01T10:00:00Z', m: 40000, up: 500 }),
+          '1002:2': JSON.stringify({ id: '2', zwid: '1002', name: 'Ride two', start: '2026-12-02T10:00:00Z', m: 25000, up: 300 }),
+          '999:3': JSON.stringify({ id: '3', zwid: '999', name: 'Someone else', start: '2026-12-03T10:00:00Z', m: 100000, up: 1000 }),
+    };
+    assert.deepEqual((await z.activitiesOf('1002')).map(a => a.id), ['2', '1']);
+    assert.deepEqual((await z.activitiesOf('999')).map(a => a.id), ['3']);
+    assert.deepEqual(await z.activitiesOf('123'), []);
+});
