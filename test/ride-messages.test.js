@@ -164,3 +164,11 @@ test('the personal reminder shows the ride time in the rider\'s own time zone', 
   const dm = dmsTo(z).map(d => d.content || d.text || JSON.stringify(d)).join(' ');
   assert.match(dm, /12:00 UTC/); assert.match(dm, /New York for you/);
 });
+
+test('a social ride downloads as a calendar file, timed in UTC, with no sign-in', async () => {
+  const r = await ride({ date: '2026-12-20', time: '07:30', route: 'Hilly', max: 5 });
+  const res = await app.call('GET', `/api/public/ride/ics?id=${r.id}`);
+  assert.equal(res.status, 200); const body = typeof res.body === 'string' ? res.body : String(res.text || res.body);
+  assert.match(body, /BEGIN:VEVENT/); assert.match(body, /DTSTART:20261220T073000Z/); assert.match(body, /DTEND:20261220T090000Z/); assert.match(body, /Route: Hilly/);
+  assert.equal((await app.call('GET', '/api/public/ride/ics?id=nope')).status, 404);
+});

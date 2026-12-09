@@ -1862,6 +1862,18 @@ async function handleTtt(tttRoute, req, res){
 
 // A club-created ride that is today or tomorrow (UTC date) is announced once in the club channel: when, where, how many are riding and how many
 // places are left. Rides copied in from the club sheet have no RSVPs here, so they are not announced.
+// A social ride as a calendar file. With a start time it is a one-hour-and-a-half event in UTC (calendars show it in the viewer's own zone); without one it is all-day.
+function rideIcs(ride){
+  const esc = t => String(t || '').replace(/[\\;,]/g, m => '\\' + m).replace(/\r?\n/g, '\\n'), day = String(ride.date).replace(/-/g, '');
+  let dt;
+  if (/^\d{1,2}:\d{2}$/.test(ride.time || '')){
+    const start = new Date(`${ride.date}T${ride.time.padStart(5, '0')}:00Z`), end = new Date(start.getTime() + 90 * 60000), f = d => d.toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+    dt = `DTSTART:${f(start)}\r\nDTEND:${f(end)}`;
+  } else { const n = new Date(`${ride.date}T00:00:00Z`); n.setUTCDate(n.getUTCDate() + 1); dt = `DTSTART;VALUE=DATE:${day}\r\nDTEND;VALUE=DATE:${n.toISOString().slice(0, 10).replace(/-/g, '')}`; }
+  const bits = [ride.route && `Route: ${ride.route}`, ride.dist && `Distance: ${ride.dist}`, ride.pace && `Pace: ${ride.pace}`, ride.link && `Zwift: ${ride.link}`].filter(Boolean).join('\n');
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CRYO-GEN//Rides//EN', 'BEGIN:VEVENT', `UID:ride-${ride.id}@cryogen.team`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, dt, `SUMMARY:${esc(ride.title)}`, `DESCRIPTION:${esc(bits)}`, 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
+}
+
 // A ride's start in the rider's own named time zone, e.g. "19:30 Europe/London". Rides are stored in UTC; '' when the rider has no named zone or there is no time.
 function localRideTime(ride, zone){
   if (!ride || !ride.time || !/^\d{1,2}:\d{2}$/.test(ride.time) || !zone || zone === 'device' || zone === 'UTC') return '';
@@ -3583,6 +3595,11 @@ async function route(req, res){
   }
   // The public join form (public/join.html) posts here: a request goes in a queue for staff; nothing is created.
   // The public event link (public/e.html): look at an event, and answer it with one tap (a member) or a name and an email (anyone).
+  if (pathname === '/api/public/ride/ics' && req.method === 'GET') {   // "Add to my calendar" for a social ride: date and start time are UTC, so every calendar shows it in the viewer's own time
+    const state = await loadState(), ride = state.rides.find(r => r.id === String(parsed.query.id || ''));
+    if (!ride) return sendJSON(res, 404, { error: 'That ride is not there.' });
+    const ics = rideIcs(ride); res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'attachment; filename="ride.ics"', 'Content-Length': Buffer.byteLength(ics) }); return res.end(ics);
+  }
   if (pathname === '/api/public/event/ics' && req.method === 'GET') { const ics = await customEvents.ics(parsed.query); res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'attachment; filename="event.ics"', 'Content-Length': Buffer.byteLength(ics) }); return res.end(ics); }
   if (pathname === '/api/public/ride/skip' && req.method === 'POST') {   // one tap from the rider's own message: only a POST changes anything
     const b = await readJSONBody(req, 2000), sess = sessionFromRequest({ headers: { authorization: `Bearer ${String(b.t || '')}` } });
