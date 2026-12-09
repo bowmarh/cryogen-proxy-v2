@@ -7,9 +7,11 @@ process.env.TEST_CLOCK = '2026-11-06T23:50:00Z';
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const h = require('./helpers');
-let app, world, A;
-before(async () => { h.setEnv(); world = h.createWorld(); app = await h.startApp(world); A = await app.adminToken(); });
-after(async () => { await app.close(); });
+h.setEnv();
+let app, admin;
+before(async () => { app = await h.startApp(h.createWorld()); admin = await app.login('admin'); });
+after(() => app.close());
+const A = { get token() { return admin; } };
 
 test('staff see a ride starting just after midnight that members can already check in to', async () => {
   const a = await app.memberSession('6102', { name: 'Bo Away' });
