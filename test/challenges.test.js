@@ -157,7 +157,7 @@ test('challenges through the app: join, live progress from an attended ride, lea
   const app = await h.startApp(h.createWorld());
   try {
     const admin = await app.login('admin');
-    const a = await app.memberSession('1001', { name: 'Ann Rider' });
+    const a = await app.memberSession('1002', { name: 'Ann Rider' });
     const created = await app.post('/api/challenges', {
       id: 'nov-3-rides', title: 'Ride 3 times in November', month: '2026-11', type: 'rides', target: 3, desc: 'Three social rides.',
     }, { token: admin });
