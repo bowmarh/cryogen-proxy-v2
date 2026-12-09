@@ -1,0 +1,24 @@
+'use strict';
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const h = require('./helpers');
+h.setEnv();
+let app, admin;
+before(async () => { app = await h.startApp(h.createWorld()); admin = await app.login('admin'); });
+after(() => app.close());
+const A = { get token() { return admin; } };
+test('members suggest and upvote ride ideas, staff mark them planned, owners and staff can remove', async () => {
+  const a = await app.memberSession('4101', { name: 'Ann' }), b = await app.memberSession('4102', { name: 'Bo' });
+  assert.equal((await app.post('/api/rideideas', { text: 'hi' }, { token: a })).status, 400);
+  const made = await app.post('/api/rideideas', { text: 'Sunday hills loop' }, { token: a }); assert.equal(made.status, 200); const id = made.body.id;
+  assert.equal((await app.post('/api/rideideas', { text: 'sunday HILLS loop' }, { token: b })).status, 400, 'duplicate');
+  assert.equal((await app.post('/api/rideideas/vote', { id }, { token: b })).body.voted, true);
+  assert.equal((await app.get('/api/rideideas', { token: b })).body.ideas[0].votes, 2);
+  assert.equal((await app.post('/api/rideideas/vote', { id }, { token: b })).body.voted, false, 'second tap takes it back');
+  assert.equal((await app.post('/api/rideideas/plan', { id }, { token: a })).status, 401, 'members cannot plan');
+  assert.equal((await app.post('/api/rideideas/plan', { id }, A)).status, 200);
+  assert.equal((await app.get('/api/rideideas', A)).body.ideas[0].planned, true);
+  assert.equal((await app.post('/api/rideideas/remove', { id }, { token: b })).status, 401);
+  assert.equal((await app.post('/api/rideideas/remove', { id }, { token: a })).status, 200);
+  assert.equal((await app.get('/api/rideideas', A)).body.ideas.length, 0);
+});

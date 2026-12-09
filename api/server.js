@@ -2782,6 +2782,7 @@ const clubResults = require('../lib/clubresults')({ redis, HttpError, requireRol
 // Zwift Club Ladder (lib/ladder.js): the 5v5 head-to-head ladder, roster of 15, three-rank line-ups.
 const notices = require('../lib/notices')({ redis, HttpError, requireRole, memberFromRequest, roleFromRequest });   // 📌 club notices on Home, with a Got it
 const rideRatings = require('../lib/rideratings')({ redis, HttpError, requireRole, memberFromRequest, roleFromRequest });   // ⭐ post-ride star ratings
+const rideIdeas = require('../lib/rideideas')({ redis, HttpError, requireRole, memberFromRequest, roleFromRequest });   // 💡 ride ideas board
 const polls = require('../lib/polls')({ redis, HttpError, requireRole, memberFromRequest });   // 🗳️ club polls: staff ask, members vote
 const ridePhotos = require('../lib/ridephotos')({ redis, HttpError, requireRole, memberFromRequest, loadState });   // 📸 photos on a ride, by riders who were on it
 const rideOn = require('../lib/rideon')({ redis, HttpError, memberFromRequest, loadState, rsvpZwidKey: KEYS.rsvpZwid, notify: (...a) => comms.notify(...a) });   // 💪 Ride On: members cheer the riders they shared a social ride with
@@ -2845,7 +2846,7 @@ const assoc = require('../lib/assoc')({
 const ASSOCIATE_ALLOWED = new Set(['GET /api/cevents', 'POST /api/cevents/signup', 'GET /api/results', 'GET /api/results/leaderboard', 'GET /api/me/results', 'GET /api/me', 'GET /api/me/details', 'POST /api/me/prefs', 'POST /api/me/request', 'GET /api/access/me', 'POST /api/feedback', 'GET /api/me/referral', 'GET /api/state', 'GET /api/roster', 'GET /api/proxy',
   'GET /api/ttt', 'GET /api/ttt/mine', 'GET /api/ttt/season', 'GET /api/ttt/archive', 'POST /api/ttt/signup', 'POST /api/ttt/withdraw', 'POST /api/ttt/repeat',
   'GET /api/zrl', 'GET /api/zrl/mine', 'GET /api/zrl/standings', 'GET /api/zrl/links', 'GET /api/feed', 'GET /api/streams', 'POST /api/zrl/signup', 'POST /api/zrl/withdraw', 'POST /api/zrl/availability',
-  'POST /api/signups', 'POST /api/rsvps', 'POST /api/rsvps/cancel', 'POST /api/rsvps/guest', 'POST /api/rsvps/guest/remove', 'GET /api/polls', 'POST /api/polls/vote', 'GET /api/rides/ratings', 'POST /api/rides/ratings', 'GET /api/notices', 'POST /api/notices/ack', 'GET /api/rides/rideon', 'POST /api/rides/rideon', 'GET /api/rides/photos', 'POST /api/rides/photos', 'POST /api/rides/photos/remove',
+  'POST /api/signups', 'POST /api/rsvps', 'POST /api/rsvps/cancel', 'POST /api/rsvps/guest', 'POST /api/rsvps/guest/remove', 'GET /api/polls', 'POST /api/polls/vote', 'GET /api/rideideas', 'POST /api/rideideas', 'POST /api/rideideas/vote', 'POST /api/rideideas/remove', 'GET /api/rides/ratings', 'POST /api/rides/ratings', 'GET /api/notices', 'POST /api/notices/ack', 'GET /api/rides/rideon', 'POST /api/rides/rideon', 'GET /api/rides/photos', 'POST /api/rides/photos', 'POST /api/rides/photos/remove',
   'GET /api/me/week', 'GET /api/me/tz', 'POST /api/me/tz', 'GET /api/me/calendar', 'POST /api/me/calendar', 'POST /api/me/calendar/remove', 'GET /api/me/quiet', 'POST /api/me/quiet', 'GET /api/me/discord', 'GET /api/me/discord/start', 'POST /api/me/discord', 'POST /api/me/discord/verify', 'POST /api/me/discord/prefs', 'POST /api/me/discord/remove', 'POST /api/me/discord/test', 'GET /api/assoc/status', 'POST /api/assoc/discord', 'POST /api/assoc/request']);
 async function handleAssoc(assocRoute, req, res){
   const body = req.method === 'POST' ? await readJSONBody(req) : {};
@@ -3655,6 +3656,8 @@ async function route(req, res){
   if (noticeRoute) return sendJSON(res, 200, await noticeRoute(req, req.method === 'POST' ? await readJSONBody(req, 20000) : undefined, parseRequestUrl(req).query));
   const ratingRoute = rideRatings[`${req.method} ${pathname}`];
   if (ratingRoute) return sendJSON(res, 200, await ratingRoute(req, req.method === 'POST' ? await readJSONBody(req, 5000) : undefined));
+  const ideaRoute = rideIdeas[`${req.method} ${pathname}`];
+  if (ideaRoute) return sendJSON(res, 200, await ideaRoute(req, req.method === 'POST' ? await readJSONBody(req, 5000) : undefined));
   const pollRoute = polls[`${req.method} ${pathname}`];
   if (pollRoute) return sendJSON(res, 200, await pollRoute(req, req.method === 'POST' ? await readJSONBody(req, 20000) : undefined, parseRequestUrl(req).query));
   const photoRoute = ridePhotos[`${req.method} ${pathname}`];
