@@ -176,8 +176,9 @@ test('challenges through the app: join, live progress from an attended ride, lea
     assert.equal(list.body.challenges[0].progress.value, 0);
 
     const ride = await app.post('/api/rides', { title: 'Social spin', date: h.ymd(-1), time: '07:00', max: 5 }, { token: admin });
-    assert.ok(ride.body && ride.body.id, 'ride created');
-    const rsvp = await app.post('/api/rsvps', { rideId: ride.body.id }, { token: a });
+      const rideId = (ride.body.rides || []).find(r => r.title === 'Social spin')?.id;
+        assert.ok(rideId, 'ride created');
+      const rsvp = await app.post('/api/rsvps', { rideId }, { token: a });
     assert.ok(rsvp.status === 200 || rsvp.status === 201, 'rsvp recorded');
 
     list = await app.get('/api/challenges', { token: a });
