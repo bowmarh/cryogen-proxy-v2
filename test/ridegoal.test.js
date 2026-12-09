@@ -1,0 +1,22 @@
+'use strict';
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const h = require('./helpers');
+h.setEnv();
+let app, admin;
+before(async () => { app = await h.startApp(h.createWorld()); admin = await app.login('admin'); });
+after(() => app.close());
+const A = { get token() { return admin; } };
+test('a rider sets a monthly goal and the count follows their sign-ups this month', async () => {
+  const a = await app.memberSession('5101', { name: 'Ann Goal' });
+  assert.equal((await app.post('/api/me/ridegoal', { goal: 99 }, { token: a })).status, 400);
+  assert.equal((await app.get('/api/me/ridegoal')).status, 401);
+  assert.equal((await app.get('/api/me/ridegoal', { token: a })).body.goal, 0);
+  assert.equal((await app.post('/api/me/ridegoal', { goal: 4 }, { token: a })).status, 200);
+  const day = h.ymd(0), mk = async t => { await app.post('/api/rides', { title: t, date: day, time: '07:30', max: 20 }, A); return (await app.get('/api/state')).body.rides.find(r => r.title === t); };
+  const r1 = await mk('Goal ride 1'); await mk('Goal ride 2');
+  await app.post('/api/rsvps', { rideId: r1.id, name: 'Ann Goal' }, { token: a });
+  const g = (await app.get('/api/me/ridegoal', { token: a })).body; assert.equal(g.goal, 4); assert.equal(g.done + g.upcoming, 1);
+  assert.equal((await app.post('/api/me/ridegoal', { goal: 0 }, { token: a })).status, 200);
+  assert.equal((await app.get('/api/me/ridegoal', { token: a })).body.goal, 0);
+});
