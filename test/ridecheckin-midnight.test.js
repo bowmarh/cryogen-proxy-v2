@@ -14,8 +14,8 @@ after(() => app.close());
 const A = { get token() { return admin; } };
 
 test('staff see a ride starting just after midnight that members can already check in to', async () => {
-  const a = await app.memberSession('6102', { name: 'Bo Away' });
-  const b = await app.memberSession('6101', { name: 'Ann Here' });
+  const a = await app.memberSession('6101', { name: 'Ann Here' });
+  const b = await app.memberSession('6102', { name: 'Bo Away' });
   const t = new Date(Date.now() + 10 * 60000), hhmm = t.toISOString().slice(11, 16), date = t.toISOString().slice(0, 10);
   assert.equal(date, '2026-11-07', 'the ride starting 10 minutes from 23:50 is dated the next day');
   const mk = async (title, d, tm) => { await app.post('/api/rides', { title, date: d, time: tm, max: 20 }, A); return (await app.get('/api/state')).body.rides.find(r => r.title === title); };
