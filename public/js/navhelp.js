@@ -93,7 +93,7 @@
       window.showTab = function (id, btn) {
         const r = orig.apply(this, arguments); here(id);
         // The browser's Back button (and a phone's Back gesture) goes to the page before, instead of leaving the app; the tab title says where you are.
-        try { const m = menu().find(x => x.id === id); document.title = (m ? m.label + ' · ' : '') + 'CRYO-GEN'; if (!fromBack && (history.state || {}).tab !== id) history.pushState({ tab: id }, '', location.pathname + location.search); } catch (e) { /* history is a convenience */ }
+        try { const m = menu().find(x => x.id === id); document.title = (m ? m.label + ' · ' : '') + 'CRYO-GEN'; if (!fromBack && (history.state || {}).tab !== id) { const n = ((history.state || {}).n || 0) + 1; window.__navMax = n; history.pushState({ tab: id, n }, '', location.pathname + location.search); } } catch (e) { /* history is a convenience */ }
         return r;
       }; window.showTab.__nav = 1;
     }
