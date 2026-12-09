@@ -199,3 +199,23 @@ test('quiet-hours windows: same-day and over-midnight, in the rider\'s own zone'
   assert.equal(c.inQuiet({ on: true, from: '13:00', to: '14:00', zone: 'UTC' }, at('2026-12-09T13:30:00Z')), true);
   assert.equal(c.inQuiet({ ...night, on: false }, at('2026-12-09T23:30:00Z')), false);
 });
+
+test('away mode: a rider away until a date gets no automatic messages, and can come back early', async () => {
+  const a = await app.memberSession('1002');
+  assert.equal((await app.post('/api/me/away', { until: '2020-01-01' }, { token: a })).status, 400);
+  assert.equal((await app.post('/api/me/away', { until: h.ymd(400) }, { token: a })).status, 400);
+  assert.equal((await app.post('/api/me/away', { until: h.ymd(5) }, { token: a })).status, 200);
+  assert.equal((await app.get('/api/me/away', { token: a })).body.until, h.ymd(5));
+  assert.equal((await app.post('/api/me/away', { until: '' }, { token: a })).body.until, '');
+  assert.equal((await app.get('/api/me/away', { token: a })).body.until, '');
+});
+
+test('away mode really holds back the automatic ride message', async () => {
+  const m = await app.memberSession('1031');
+  await link('1031'); await app.post('/api/comms/auto', { nudge: true }, A);
+  assert.equal((await app.post('/api/me/away', { until: h.ymd(3) }, { token: m })).status, 200);
+  const r = await ride({ date: h.ymd(0), time: '12:00', max: 5 });
+  await app.post('/api/rsvps', { rideId: r.id }, { token: m });
+  await app.call('GET', '/api/cron/tick', { headers: { Authorization: 'Bearer cron-secret' } }); await sleep(50);
+  assert.equal(dmsTo('1031').length, 0);
+});
