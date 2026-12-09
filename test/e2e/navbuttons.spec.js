@@ -29,3 +29,13 @@ test('the captain picker lists roster riders by name, allows three, and saves th
   expect(await page.evaluate(() => window.saved)).toEqual(['101', '102', '103']);
   await expect(page.locator('#captain-pick')).toHaveCount(0);
 });
+
+test('the Undo bar runs the undo once and goes away', async ({ page }) => {
+  await page.setContent('<div></div>');
+  await page.addScriptTag({ content: fs.readFileSync(require('path').join(__dirname, '../../public/js/undotoast.js'), 'utf8') });
+  await page.evaluate(() => { window.undone = 0; undoToast('Off the ride.', async () => { window.undone++; }); });
+  await expect(page.locator('#undo-toast')).toContainText('Off the ride.');
+  await page.locator('#undo-toast button').click();
+  expect(await page.evaluate(() => window.undone)).toBe(1);
+  await expect(page.locator('#undo-toast')).toHaveCount(0);
+});

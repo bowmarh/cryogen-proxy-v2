@@ -2901,6 +2901,7 @@ function renderRides(){
           <div style="font-size:11px;color:#8b95a5;margin-top:2px">${esc(ride.time)}</div>
           ${safeUrl(ride.link)?`<a href="${safeUrl(ride.link)}" target="_blank" rel="noopener" style="font-size:11px;color:var(--accent);display:block;margin-top:4px">Zwift Event →</a>`:''}
           ${(role==='admin'||role==='mod')?`<div style="margin-top:6px">${waBtn('ride-'+ride.id,waRideText(ride,att.length,max),'Share')}</div>`:''}
+          <a href="/api/public/ride/ics?id=${encodeURIComponent(ride.id)}" style="font-size:11px;color:var(--accent);display:block;margin-top:4px">📅 Add to my calendar</a>
         </div>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:10px;font-size:11px;color:#8b95a5">
@@ -2954,12 +2955,13 @@ function confirmRsvp(id){
 function cancelRsvp(id,name){
   const m=/\(\+1 (.+)\)$/.exec(name);
   if(m){ // a friend brought along: only their member (or staff) can take them off
-    const me=(memberRider&&memberRider.name)||'';
-    if(role==='member'&&me&&m[1].toLowerCase()===me.toLowerCase()){ if(confirm(`Take ${name.replace(/ \(\+1 .+\)$/,'')} off the ride?`))sharedWrite('/api/rsvps/guest/remove',{rideId:id}); }
+    const me=(memberRider&&memberRider.name)||'', friend=name.replace(/ \(\+1 .+\)$/,'');
+    if(role==='member'&&me&&m[1].toLowerCase()===me.toLowerCase()) sharedWrite('/api/rsvps/guest/remove',{rideId:id}).then(ok=>{ if(ok) undoToast(friend+' taken off the ride.',()=>sharedWrite('/api/rsvps/guest',{rideId:id,guest:friend})); });
     else alert(`${name} is coming with ${m[1]}. Ask them to change it.`);
     return;
   }
-  if(confirm(`Cancel ${name}'s RSVP?`))sharedWrite('/api/rsvps/cancel',{rideId:id,name});
+  // No "are you sure": it happens at once and a toast offers Undo for a few seconds (the Gmail way). Undo puts the rider back; if their place was taken meanwhile they join the waitlist.
+  sharedWrite('/api/rsvps/cancel',{rideId:id,name}).then(ok=>{ if(ok) undoToast(name+' is off the ride.',()=>sharedWrite('/api/rsvps',{rideId:id,name,zwid:''})); });
 }
 function bringFriend(id){
   const g=(prompt("Your friend's name (they ride as your +1):")||'').trim(); if(!g)return;
