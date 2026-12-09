@@ -140,6 +140,11 @@ function redisRun(db, [cmd, key, ...a]) {
     case 'HINCRBY': { const h = hash(key); h[a[0]] = String((Number(h[a[0]]) || 0) + Number(a[1])); return Number(h[a[0]]); }
     case 'HSETNX': if (a[0] in hash(key)) return 0; hash(key)[a[0]] = a[1]; return 1;
     case 'HDEL': { let n = 0; for (const f of a) if (f in hash(key)) { delete db[key][f]; n++; } return n; }
+    case 'SADD': { const s = hash(key); let n = 0; for (const v of a) if (!(v in s)) { s[v] = '1'; n++; } return n; }
+    case 'SREM': { const s = db[key] || {}; let n = 0; for (const v of a) if (v in s) { delete s[v]; n++; } return n; }
+    case 'SMEMBERS': return Object.keys(db[key] || {});
+    case 'SISMEMBER': return (db[key] || {})[a[0]] !== undefined ? 1 : 0;
+    case 'SCARD': return Object.keys(db[key] || {}).length;
     case 'LPUSH': { const l = (db[key] = db[key] || []); for (const v of a) l.unshift(v); return l.length; }
     case 'LTRIM': { const l = db[key] || []; const to = Number(a[1]); db[key] = l.slice(Number(a[0]), to < 0 ? l.length + to + 1 : to + 1); return 'OK'; }
     case 'LRANGE': { const l = db[key] || []; const to = Number(a[1]); return l.slice(Number(a[0]), to < 0 ? l.length + to + 1 : to + 1); }
