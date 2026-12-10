@@ -15,7 +15,7 @@ on:
 jobs:
   tick:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
     steps:
       - name: Run due scheduled jobs
         env:
@@ -28,10 +28,16 @@ jobs:
             echo "::error::The CRON_SECRET repository secret is not set, so no scheduled job can run."
             exit 1
           fi
-          code=$(curl -sS --max-time 150 -o resp.json -w '%{http_code}' -X POST \
-            -H "Authorization: Bearer $CRON_SECRET" \
-            "${SITE%/}/api/cron/tick?speed=auto") || code=000
-          echo "$SITE: HTTP $code"
+          # Hostinger puts an idle app to sleep and answers 307/502/503 while it wakes, so wake it first and try the tick up to 3 times.
+          curl -sS -L --max-time 90 -o /dev/null "${SITE%/}/" || true
+          code=000
+          for try in 1 2 3; do
+            code=$(curl -sS --max-time 150 -o resp.json -w '%{http_code}' -X POST \
+              -H "Authorization: Bearer $CRON_SECRET" \
+              "${SITE%/}/api/cron/tick?speed=auto") || code=000
+            echo "$SITE: try $try, HTTP $code"
+            case "$code" in 200) break ;; 307|000|502|503|504) sleep 20 ;; *) break ;; esac
+          done
           cat resp.json 2>/dev/null; echo
           if [ "$code" != "200" ]; then
             echo "::error::The dashboard answered HTTP $code."
