@@ -59,7 +59,7 @@
       let lastGroup = null;
       out.innerHTML = hits.length ? hits.map((h, i) => h.kind === 'page'
         ? `${!t && h.group !== lastGroup && (lastGroup = h.group) !== null && h.group ? `<div style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#9aa3b2;padding:10px 10px 2px">${E(h.group)}</div>` : ''}<div role="option" tabindex="0" data-i="${i}" style="${row}"><b>${E(h.label)}</b>${t ? '<span style="font-size:11px;color:#8b95a5">' + E(h.group || 'page') + '</span>' : ''}</div>`
-        : `<div role="option" tabindex="0" data-i="${i}" style="${row}"><b>${E(h.p.name)}</b><span style="font-size:11px;color:#9ca3af">ID ${E(h.p.id)}</span><span style="font-size:11px;color:#8b95a5">${E(label(h.p))}</span></div>`).join('') : '<div style="padding:8px 10px;font-size:13px;color:#8b95a5">Nothing matches that. Try a shorter word.</div>';
+        : `<div role="option" tabindex="0" data-i="${i}" data-zwid="${E(h.p.id)}" style="${row}"><b>${E(h.p.name)}</b><span style="font-size:11px;color:#9ca3af">ID ${E(h.p.id)}</span><span style="font-size:11px;color:#8b95a5">${E(label(h.p))}</span></div>`).join('') : '<div style="padding:8px 10px;font-size:13px;color:#8b95a5">Nothing matches that. Try a shorter word.</div>';
     };
     q.addEventListener('input', draw); draw();
     out.addEventListener('click', e => { const r = e.target.closest('[data-i]'); if (r) go(hits[Number(r.dataset.i)]); });
