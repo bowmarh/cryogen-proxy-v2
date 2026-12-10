@@ -98,7 +98,14 @@ test('verify: seven days of wellness, the latest date, and which fields the late
   const out = await iv.verify({});
   const [url, opts] = calls[1];
   assert.match(url, /^https:\/\/intervals\.icu\/api\/v1\/athlete\/0\/wellness\?/);
-  assert.match(url, /oldest=2026-10-29&newest=2026-11-04/);
+  // PROPOSED FIX (Clock matrix): the window is the last 7 days ending today,
+  // so it moves with the test clock. The Clock matrix pins "today" to a
+  // different day per job (test/helpers.js pinClock), so the hard-coded
+  // oldest=2026-10-29&newest=2026-11-04 only passed on the default pin
+  // (2026-11-04) and failed the other 7 jobs. Compute it from Date.now().
+  const ymd = ms => new Date(ms).toISOString().slice(0, 10);
+  const at = Date.now();
+  assert.match(url, new RegExp(`oldest=${ymd(at - 6 * 86400000)}&newest=${ymd(at)}`));
   assert.equal(opts.headers.Authorization, `Bearer ${TOKEN}`);
   assert.deepEqual(out, { connected: true, athleteId: 'i114320', athleteName: 'Rick Bowman', hasData: true, days: 7, latest: '2026-11-04', fields: { ctl: true, atl: true, spo2: false } });
 });
