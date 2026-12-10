@@ -280,7 +280,7 @@ function launchApp(r){
   loadTttSummary();
   installBarMaybe();
   if(r==='admin'||r==='mod') showTab('week',document.getElementById('nav-week'));   // staff start on This week
-  if(r==='member'){ loadMyWeek(); tzLoadMine(); if(window.MemberCards) MemberCards.load(); }
+  if(r==='member'){ loadMyWeek(); tzLoadMine(); if(window.MemberCards) MemberCards.load(); if(window.Records) Records.load(); }
   if(window.uiLogin) uiLogin();
   if(r!=='admin'&&r!=='mod'&&window.uiStartPage) uiStartPage();
   tzRefresh();
