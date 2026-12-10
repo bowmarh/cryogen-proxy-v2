@@ -2856,7 +2856,7 @@ const assoc = require('../lib/assoc')({
 const ASSOCIATE_ALLOWED = new Set(['GET /api/cevents', 'POST /api/cevents/signup', 'GET /api/results', 'GET /api/results/leaderboard', 'GET /api/me/results', 'GET /api/me', 'GET /api/me/details', 'POST /api/me/prefs', 'POST /api/me/request', 'GET /api/access/me', 'POST /api/feedback', 'GET /api/me/referral', 'GET /api/state', 'GET /api/roster', 'GET /api/proxy',
   'GET /api/ttt', 'GET /api/ttt/mine', 'GET /api/ttt/season', 'GET /api/ttt/archive', 'POST /api/ttt/signup', 'POST /api/ttt/withdraw', 'POST /api/ttt/repeat',
   'GET /api/zrl', 'GET /api/zrl/mine', 'GET /api/zrl/standings', 'GET /api/zrl/links', 'GET /api/feed', 'GET /api/streams', 'POST /api/zrl/signup', 'POST /api/zrl/withdraw', 'POST /api/zrl/availability',
-  'POST /api/signups', 'POST /api/rsvps', 'POST /api/rsvps/cancel', 'POST /api/rsvps/guest', 'POST /api/rsvps/guest/remove', 'GET /api/polls', 'POST /api/polls/vote', 'GET /api/me/pace', 'GET /api/me/checkin', 'POST /api/me/checkin', 'GET /api/me/ridegoal', 'POST /api/me/ridegoal', 'GET /api/rideideas', 'POST /api/rideideas', 'POST /api/rideideas/vote', 'POST /api/rideideas/remove', 'GET /api/notices', 'POST /api/notices/ack', 'GET /api/rides/rideon', 'POST /api/rides/rideon', 'GET /api/rides/photos', 'POST /api/rides/photos', 'POST /api/rides/photos/remove',
+  'POST /api/signups', 'POST /api/rsvps', 'POST /api/rsvps/cancel', 'POST /api/rsvps/guest', 'POST /api/rsvps/guest/remove', 'GET /api/polls', 'POST /api/polls/vote', 'GET /api/people/card', 'GET /api/me/pace', 'GET /api/me/checkin', 'POST /api/me/checkin', 'GET /api/me/ridegoal', 'POST /api/me/ridegoal', 'GET /api/rideideas', 'POST /api/rideideas', 'POST /api/rideideas/vote', 'POST /api/rideideas/remove', 'GET /api/notices', 'POST /api/notices/ack', 'GET /api/rides/rideon', 'POST /api/rides/rideon', 'GET /api/rides/photos', 'POST /api/rides/photos', 'POST /api/rides/photos/remove',
   'GET /api/me/week', 'GET /api/me/tz', 'POST /api/me/tz', 'GET /api/me/calendar', 'POST /api/me/calendar', 'POST /api/me/calendar/remove', 'GET /api/me/quiet', 'POST /api/me/quiet', 'GET /api/me/away', 'POST /api/me/away', 'GET /api/me/discord', 'GET /api/me/discord/start', 'POST /api/me/discord', 'POST /api/me/discord/verify', 'POST /api/me/discord/prefs', 'POST /api/me/discord/remove', 'POST /api/me/discord/test', 'GET /api/assoc/status', 'POST /api/assoc/discord', 'POST /api/assoc/request']);
 async function handleAssoc(assocRoute, req, res){
   const body = req.method === 'POST' ? await readJSONBody(req) : {};
@@ -3168,7 +3168,7 @@ async function fetchWpUsers(){
   const auth = wpAuth(); if (!auth) throw new HttpError(409, 'The WordPress connection is not set up (WP_API_USER / WP_API_APP_PASSWORD).');
   const out = [];
   for (let page = 1; page <= 30; page++){
-    const r = await fetch(`${wpSite()}/wp-json/wp/v2/users?context=edit&per_page=100&page=${page}&_fields=id,name,email`, { headers: { Authorization: `Basic ${Buffer.from(auth).toString('base64')}`, Accept: 'application/json', 'User-Agent': 'cryogen-proxy/2.0' }, signal: AbortSignal.timeout(15000) }).catch(() => null);
+    const r = await fetch(`${wpSite()}/wp-json/wp/v2/users?context=edit&per_page=100&page=${page}&_fields=id,name,email,slug`, { headers: { Authorization: `Basic ${Buffer.from(auth).toString('base64')}`, Accept: 'application/json', 'User-Agent': 'cryogen-proxy/2.0' }, signal: AbortSignal.timeout(15000) }).catch(() => null);
     if (!r) throw new HttpError(502, 'WordPress could not be reached.');
     if (r.status === 400 && page > 1) break;   // WordPress answers 400 past the last page
     if (r.status === 401 || r.status === 403){
@@ -3294,6 +3294,7 @@ const shoutouts = require('../lib/shoutouts')({ redis, HttpError, requireRole, m
 const zwiftLink = require('../lib/zwiftlink')({ redis, HttpError, requireRole, memberFromRequest, siteUrl: SITE_URL,   // riders connect their Zwift account; Zwift tells the app when they finish an activity
   signState: payload => signToken('zwiftlink-state', payload),
   readState: token => { const sess = sessionFromRequest({ headers: { authorization: `Bearer ${token}` } }); return sess && sess.role === 'zwiftlink-state' ? sess : null; } });
+const people = require('../lib/people')({ redis, HttpError, requireRole, memberFromRequest, roleFromRequest, roster: fetchRoster, wpUsers: fetchWpUsers, loadLinks: () => comms.loadLinks(), siteUrl: SITE_URL });   // 👥 people directory, search and cards
 const finder = require('../lib/finder')({ redis, HttpError, requireRole, memberFromRequest, roster: fetchRoster, ridesKey: KEYS.rides, rsvpsKey: KEYS.rsvps });   // staff search and who's riding
 const tableViews = require('../lib/tableviews')({ redis, HttpError, requireRole });
 const feed = require('../lib/feed')({ redis, HttpError, requireRole, memberFromRequest, roleFromRequest });
@@ -3675,6 +3676,8 @@ async function route(req, res){
   if (checkinRoute) return sendJSON(res, 200, await checkinRoute(req, req.method === 'POST' ? await readJSONBody(req, 2000) : undefined));
   const paceRoute = paceMatch[`${req.method} ${pathname}`];
   if (paceRoute) return sendJSON(res, 200, await paceRoute(req));
+  const peopleRoute = people[`${req.method} ${pathname}`];
+  if (typeof peopleRoute === 'function') return sendJSON(res, 200, await peopleRoute(req, req.method === 'POST' ? await readJSONBody(req, 5000) : undefined, parseRequestUrl(req).query));
   const pollRoute = polls[`${req.method} ${pathname}`];
   if (pollRoute) return sendJSON(res, 200, await pollRoute(req, req.method === 'POST' ? await readJSONBody(req, 20000) : undefined, parseRequestUrl(req).query));
   const photoRoute = ridePhotos[`${req.method} ${pathname}`];
