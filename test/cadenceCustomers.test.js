@@ -5,6 +5,7 @@ const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const path = require('node:path');
+const bcrypt = require('bcryptjs');
 const h = require('./helpers');
 const createCustomers = require('../lib/cadenceCustomers');
 const createStripe = require('../lib/stripe');
@@ -59,7 +60,9 @@ describe('cadence customers: onPaid and provisioning', () => {
     assert.ok(w.mails[0].body.includes(`username ${rec.slug}`));
     const pw = passwordFrom(w.mails[0]); assert.ok(pw && pw.length >= 12);
     const htpasswd = w.fsImpl.files.get(path.join(root, '.htpasswd'));
-    assert.equal(htpasswd, `${rec.slug}:{SHA}${crypto.createHash('sha1').update(pw).digest('base64')}\n`);
+    assert.match(htpasswd, new RegExp(`^${rec.slug}:\\$2y\\$12\\$[./A-Za-z0-9]{53}\\n$`));
+    assert.equal(await bcrypt.compare(pw, htpasswd.trim().split(':')[1]), true, 'gate password verifies against the bcrypt hash');
+    assert.equal(await bcrypt.compare(`${pw}x`, htpasswd.trim().split(':')[1]), false, 'wrong gate password does not verify');
     assert.ok(!JSON.stringify(w.db).includes(pw), 'plain password is never stored');
     assert.ok(!JSON.stringify(out).includes(pw), 'plain password is not returned by onPaid');
     const token = (w.mails[0].body.match(/welcome\.html\?token=(\S+)/) || [])[1];
