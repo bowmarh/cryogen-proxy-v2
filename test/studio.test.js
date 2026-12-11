@@ -198,3 +198,17 @@ test('Facebook by email counts as set up, and the connection test says so withou
   assert.equal(t.ok, true); assert.match(t.detail, /No test post was sent/); assert.equal(world.mails.length + world.hooks.length, 0);
   delete process.env.STUDIO_EMAIL_FACEBOOK;
 });
+
+test('Email: with no set-up it works by hand and the test says so; with STUDIO_EMAIL_TO the app sends it through its own mailbox', async () => {
+  delete process.env.STUDIO_HOOK_EMAIL; delete process.env.STUDIO_EMAIL_TO; world.mails = []; world.hooks = [];
+  let em = (await app.get('/api/studio', admin)).body.channels.find(c => c.id === 'email'); assert.equal(em.type, 'manual'); assert.equal(em.configured, true);
+  let t = (await app.post('/api/studio/test', { channel: 'email' }, admin)).body; assert.equal(t.ok, true); assert.match(t.detail, /by hand/); assert.equal(world.mails.length, 0);
+  process.env.STUDIO_EMAIL_TO = 'club.list@example.test';
+  em = (await app.get('/api/studio', admin)).body.channels.find(c => c.id === 'email'); assert.equal(em.type, 'app');
+  t = (await app.post('/api/studio/test', { channel: 'email' }, admin)).body; assert.equal(t.ok, true); assert.deepEqual(world.mails[0].to, ['club.list@example.test']); assert.match(world.mails[0].subject, /Test/);
+  world.mails = []; const p = await draft('Sunday social ride');
+  const r = (await app.post('/api/studio/approve', { id: p.id, channels: ['email'] }, mod)).body.post;
+  assert.equal(world.mails.length, 1); assert.deepEqual(world.mails[0].to, ['club.list@example.test']); assert.equal(world.mails[0].subject, p.variants.email.subject); assert.equal(world.hooks.length, 0);
+  assert.ok(r.results.email && r.results.email.ok !== false);
+  delete process.env.STUDIO_EMAIL_TO;
+});
