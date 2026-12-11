@@ -11,7 +11,7 @@
     "bcryptjs": "^3.0.3"
   },
   "devDependencies": {
-    "@garmin/fitsdk": "21.222.0",
+    "@garmin/fitsdk": "21.223.0",
     "@playwright/test": "^1.65.1",
     "axe-core": "4.14.1"
   }
