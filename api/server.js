@@ -2077,6 +2077,12 @@ async function handleWpZwiftProfiles(req, res){
   if (!out) return sendJSON(res, 503, { error: 'Zwift Link data is not available right now.' });
   sendJSON(res, 200, { at: new Date().toISOString(), configured: zwiftLink.configured(), ...out });
 }
+async function handleWpStreaks(req, res){
+  wpSignedRequest(req, '/api/wp/streaks');
+  const streaks = await rideOn.allStreaks().catch(() => null);
+  if (!streaks) return sendJSON(res, 503, { error: 'Streaks are not available right now.' });
+  sendJSON(res, 200, { at: new Date().toISOString(), streaks });
+}
 async function handleWpMemberSummary(req, res, zwid){
   wpSignedRequest(req, `/api/wp/member-summary/${zwid}`);
   let rider = null;
@@ -3511,6 +3517,7 @@ async function route(req, res){
   if (pathname === '/api/wp/members-changed' && req.method === 'POST') return handleWpMembersChanged(req, res);
   if (pathname === '/api/wp/admin-summary' && req.method === 'GET') return handleWpAdminSummary(req, res);
   if (pathname === '/api/wp/zwift-profiles' && req.method === 'GET') return handleWpZwiftProfiles(req, res);
+  if (pathname === '/api/wp/streaks' && req.method === 'GET') return handleWpStreaks(req, res);
   const wpMember = /^\/api\/wp\/member-summary\/(\d{1,12})$/.exec(pathname);
   if (wpMember && req.method === 'GET') return handleWpMemberSummary(req, res, wpMember[1]);
   if (pathname === '/api/roster' && req.method === 'GET') return handleRoster(req, res);
