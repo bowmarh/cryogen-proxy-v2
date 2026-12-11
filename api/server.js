@@ -3050,15 +3050,19 @@ async function tttPull(){
   return { signups: a.imported, placed: b.board.placed, removed: b.board.pruned, created: b.board.created, skipped: b.board.skipped.length };
 }
 const LADDER_SHEET_DEFAULT = '1qsmzuaA_92MngiFa2dfzLLjeceTrIG2OgdGP1JhG9RM', DRS_SHEET_DEFAULT = '1AjxdWtxzwAhnksxHZCiZf9Fjkk-TFKJtKaAJgaOCOxA';   // the club's Ladder and DIRT Series workbooks
+const boardSync = require('../lib/boardsync')({
+  redis, HttpError, fetchGrid, parseBoard: zrl.parseBoard, ladder, drs,
+  riderNames: async () => { try { return (await fetchRoster()).riders.map(r => [String(r.riderId), r.name]); } catch (e) { return []; } },
+});
 const sheetSync = require('../lib/sheetsync')({
   redis, HttpError, requireRole, roleFromRequest, gsheets, discord,
   series: {
     ttt: { label: 'TTT', mirrorTab: 'CRYO-GEN App TTT', pullTab: SHEET_TABS['ttt-sheet'], sheetId: () => SHEET_ID, rows: tttMirrorRows, pull: tttPull },
     zrl: { label: 'ZRL', mirrorTab: 'CRYO-GEN App ZRL', pullTab: 'TEAM LIST', sheetId: () => process.env.ZRL_SHEET_ID || ZRL_SHEET_DEFAULT, rows: () => zrl.mirrorRows(),
       pull: async sheetId => (await zrl.routes['POST /api/zrl/sync-board'](syncReq(), { tab: 'TEAM LIST', sheet: sheetId })).sync },
-    // The Ladder and the DIRT Series are published to a mirror tab only for now (the sheet cannot change the app), each in its own workbook (LADDER_SHEET_ID, DRS_SHEET_ID).
-    ladder: { label: 'Ladder', mirrorTab: 'CRYO-GEN App Ladder', pullTab: '', sheetId: () => process.env.LADDER_SHEET_ID || LADDER_SHEET_DEFAULT, rows: () => ladder.mirrorRows(), pull: null },
-    drs: { label: 'DIRT Series', mirrorTab: 'CRYO-GEN App DIRT', pullTab: '', sheetId: () => process.env.DRS_SHEET_ID || DRS_SHEET_DEFAULT, rows: () => drs.mirrorRows(), pull: null },
+    // The Ladder and the DIRT Series each have their own workbook (LADDER_SHEET_ID, DRS_SHEET_ID).
+    ladder: { label: 'Ladder', mirrorTab: 'CRYO-GEN App Ladder', pullTab: 'TEAM LIST', sheetId: () => process.env.LADDER_SHEET_ID || LADDER_SHEET_DEFAULT, rows: () => ladder.mirrorRows(), pull: sheetId => boardSync.ladderPull(sheetId) },
+    drs: { label: 'DIRT Series', mirrorTab: 'CRYO-GEN App DIRT', pullTab: 'Team List', sheetId: () => process.env.DRS_SHEET_ID || DRS_SHEET_DEFAULT, rows: () => drs.mirrorRows(), pull: sheetId => boardSync.drsPull(sheetId) },
   },
 });
 async function handleSync(route, req, res){
