@@ -98,3 +98,13 @@ test('activitiesOf: returns only activities for the requested rider, newest firs
     assert.deepEqual((await z.activitiesOf('999')).map(a => a.id), ['3']);
     assert.deepEqual(await z.activitiesOf('123'), []);
 });
+
+test('allProfiles lists connected riders and their numbers only', async () => {
+  const { z, db } = make();
+  db['cg:zwiftlink:links'] = { '1002': '{"user":"u","tokens":"secret.sealed.value"}', 'bad': '{}' };
+  db['cg:zwiftlink:profiles'] = { '1002': JSON.stringify({ zwid: '1002', zftp: 250, zmap: 300, vo2max: 55, racingScore: 600, category: 'B', kg: 70, at: 'now', tokens: 'nope' }), '77': 'not json' };
+  const out = await z.allProfiles();
+  assert.deepEqual(out.connected, ['1002']);
+  assert.deepEqual(out.profiles, [{ zwid: '1002', zftp: 250, zmap: 300, vo2max: 55, racingScore: 600, category: 'B', kg: 70, at: 'now' }]);
+  assert.equal(JSON.stringify(out).includes('sealed'), false, 'no tokens in the output');
+});
