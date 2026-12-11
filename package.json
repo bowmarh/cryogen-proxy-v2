@@ -7,6 +7,9 @@
     "test:e2e": "playwright test",
     "vendor:fitsdk": "mkdir -p public/vendor/fitsdk && rm -rf public/vendor/fitsdk/src && cp -r node_modules/@garmin/fitsdk/src public/vendor/fitsdk/ && cp node_modules/@garmin/fitsdk/LICENSE.txt public/vendor/fitsdk/"
   },
+  "dependencies": {
+    "bcryptjs": "^3.0.3"
+  },
   "devDependencies": {
     "@garmin/fitsdk": "21.222.0",
     "@playwright/test": "^1.65.1",
