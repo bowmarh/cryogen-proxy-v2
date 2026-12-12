@@ -13,6 +13,8 @@
   "devDependencies": {
     "@garmin/fitsdk": "21.223.0",
     "@playwright/test": "^1.65.1",
+    "@garmin/fitsdk": "21.222.0",
+    "@playwright/test": "^1.65.2",
     "axe-core": "4.14.1"
   }
 }

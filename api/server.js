@@ -4,6 +4,7 @@ const ridecap = require('../lib/ridecap');   // social-ride capacity: the first 
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const cadenceOrigin = require('../lib/cadenceOrigin');   // Slice A5: the one extra CORS origin (cadenceclub.coach), Cadence paths only
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, '..', 'public'); // local dev only; Vercel serves public/ itself
@@ -42,7 +43,7 @@ class HttpError extends Error {
 const lastGood = new Map();
 function rememberGood(key, body){ if (body.length > 400000) return; lastGood.delete(key); lastGood.set(key, { body, at: Date.now() }); if (lastGood.size > 200) lastGood.delete(lastGood.keys().next().value); }
 function sendStale(res, saved){
-  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(saved.body), 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': SITE_ORIGIN, 'X-Stale': '1', 'X-Stale-Age': String(Math.round((Date.now() - saved.at) / 1000)) });
+  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(saved.body), 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': res._corsOrigin || SITE_ORIGIN, 'X-Stale': '1', 'X-Stale-Age': String(Math.round((Date.now() - saved.at) / 1000)) });
   res.end(saved.body);
 }
 function sendJSON(res, statusCode, obj){
@@ -57,7 +58,11 @@ function sendJSON(res, statusCode, obj){
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(s),
     'Cache-Control': 'no-store',
-    'Access-Control-Allow-Origin': SITE_ORIGIN
+    // Normally the club's own origin; on a Cadence path asked from
+    // cadenceclub.coach, route() sets res._corsOrigin so that site (and
+    // only that site) can read the answer.
+    'Access-Control-Allow-Origin': res._corsOrigin || SITE_ORIGIN,
+    'Vary': 'Origin'
   });
   res.end(s);
 }
@@ -2072,6 +2077,12 @@ async function handleWpZwiftProfiles(req, res){
   if (!out) return sendJSON(res, 503, { error: 'Zwift Link data is not available right now.' });
   sendJSON(res, 200, { at: new Date().toISOString(), configured: zwiftLink.configured(), ...out });
 }
+async function handleWpStreaks(req, res){
+  wpSignedRequest(req, '/api/wp/streaks');
+  const streaks = await rideOn.allStreaks().catch(() => null);
+  if (!streaks) return sendJSON(res, 503, { error: 'Streaks are not available right now.' });
+  sendJSON(res, 200, { at: new Date().toISOString(), streaks });
+}
 async function handleWpMemberSummary(req, res, zwid){
   wpSignedRequest(req, `/api/wp/member-summary/${zwid}`);
   let rider = null;
@@ -3039,15 +3050,19 @@ async function tttPull(){
   return { signups: a.imported, placed: b.board.placed, removed: b.board.pruned, created: b.board.created, skipped: b.board.skipped.length };
 }
 const LADDER_SHEET_DEFAULT = '1qsmzuaA_92MngiFa2dfzLLjeceTrIG2OgdGP1JhG9RM', DRS_SHEET_DEFAULT = '1AjxdWtxzwAhnksxHZCiZf9Fjkk-TFKJtKaAJgaOCOxA';   // the club's Ladder and DIRT Series workbooks
+const boardSync = require('../lib/boardsync')({
+  redis, HttpError, fetchGrid, parseBoard: zrl.parseBoard, ladder, drs,
+  riderNames: async () => { try { return (await fetchRoster()).riders.map(r => [String(r.riderId), r.name]); } catch (e) { return []; } },
+});
 const sheetSync = require('../lib/sheetsync')({
   redis, HttpError, requireRole, roleFromRequest, gsheets, discord,
   series: {
     ttt: { label: 'TTT', mirrorTab: 'CRYO-GEN App TTT', pullTab: SHEET_TABS['ttt-sheet'], sheetId: () => SHEET_ID, rows: tttMirrorRows, pull: tttPull },
     zrl: { label: 'ZRL', mirrorTab: 'CRYO-GEN App ZRL', pullTab: 'TEAM LIST', sheetId: () => process.env.ZRL_SHEET_ID || ZRL_SHEET_DEFAULT, rows: () => zrl.mirrorRows(),
       pull: async sheetId => (await zrl.routes['POST /api/zrl/sync-board'](syncReq(), { tab: 'TEAM LIST', sheet: sheetId })).sync },
-    // The Ladder and the DIRT Series are published to a mirror tab only for now (the sheet cannot change the app), each in its own workbook (LADDER_SHEET_ID, DRS_SHEET_ID).
-    ladder: { label: 'Ladder', mirrorTab: 'CRYO-GEN App Ladder', pullTab: '', sheetId: () => process.env.LADDER_SHEET_ID || LADDER_SHEET_DEFAULT, rows: () => ladder.mirrorRows(), pull: null },
-    drs: { label: 'DIRT Series', mirrorTab: 'CRYO-GEN App DIRT', pullTab: '', sheetId: () => process.env.DRS_SHEET_ID || DRS_SHEET_DEFAULT, rows: () => drs.mirrorRows(), pull: null },
+    // The Ladder and the DIRT Series each have their own workbook (LADDER_SHEET_ID, DRS_SHEET_ID).
+    ladder: { label: 'Ladder', mirrorTab: 'CRYO-GEN App Ladder', pullTab: 'TEAM LIST', sheetId: () => process.env.LADDER_SHEET_ID || LADDER_SHEET_DEFAULT, rows: () => ladder.mirrorRows(), pull: sheetId => boardSync.ladderPull(sheetId) },
+    drs: { label: 'DIRT Series', mirrorTab: 'CRYO-GEN App DIRT', pullTab: 'Team List', sheetId: () => process.env.DRS_SHEET_ID || DRS_SHEET_DEFAULT, rows: () => drs.mirrorRows(), pull: sheetId => boardSync.drsPull(sheetId) },
   },
 });
 async function handleSync(route, req, res){
@@ -3336,6 +3351,10 @@ const cadenceDaily = require('../lib/cadenceDaily')({ redis, HttpError, requireR
   tokenFor: id => intervals.storedToken(id), lastAthlete: () => intervals.lastAthlete() });
 const cadenceNote = require('../lib/cadenceNote')({ redis, HttpError, requireRole, daily: cadenceDaily,   // Slice A3: coaching-note generation for the computed days
   callClaude: (...a) => coach.call(...a) });
+// Slice A5: Cadence customer API over cadenceCustomers (A4) and cadenceNote (A3).
+const cadenceCallClaude = typeof coach.call === 'function' ? (messages, maxTokens, system) => coach.call(messages, maxTokens, system) : null;
+const cadenceApi = require('../lib/cadenceApi')({ redis, HttpError, requireRole, env: process.env,
+                                                   customers: cadenceCustomers, daily: cadenceDaily, note: cadenceNote, callClaude: cadenceCallClaude });
 const finder = require('../lib/finder')({ redis, HttpError, requireRole, memberFromRequest, roster: fetchRoster, ridesKey: KEYS.rides, rsvpsKey: KEYS.rsvps });   // staff search and who's riding
 const tableViews = require('../lib/tableviews')({ redis, HttpError, requireRole });
 const feed = require('../lib/feed')({ redis, HttpError, requireRole, memberFromRequest, roleFromRequest });
@@ -3453,17 +3472,26 @@ async function route(req, res){
   const parsed = parseRequestUrl(req);
   const pathname = parsed.pathname || '/';
   const origin = req.headers.origin;
+  // Slice A5: cadenceclub.coach may call the Cadence paths cross-origin
+  // (sign-up checkout, customer history/coach, Intervals connect). Exactly
+  // that one origin (CADENCE_ORIGIN) on exactly those paths; sendJSON then
+  // answers with that origin so the Cadence site can read the reply. Every
+  // other cross-origin write is refused exactly as before.
+  const cadenceCors = cadenceOrigin.allowedOrigin(origin, pathname, process.env);
+  if (cadenceCors) res._corsOrigin = cadenceCors;
   if (pathname.startsWith('/api/')) await volunteerAreas.attach(req, pathname).catch(() => {});
 
-  if (origin && origin !== SITE_ORIGIN && !['GET', 'HEAD'].includes(req.method)) {
+  if (origin && origin !== SITE_ORIGIN && !cadenceCors && !['GET', 'HEAD'].includes(req.method)) {
     throw new HttpError(403, 'Requests from this origin are not allowed.');
   }
 
   if (req.method === 'OPTIONS'){
     res.writeHead(204, {
-      'Access-Control-Allow-Origin': SITE_ORIGIN,
+      'Access-Control-Allow-Origin': cadenceCors || SITE_ORIGIN,
       'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type,Authorization'
+      'Access-Control-Allow-Headers': 'Content-Type,Authorization',
+      'Access-Control-Max-Age': '600',
+      'Vary': 'Origin'
     });
     return res.end();
   }
@@ -3493,6 +3521,7 @@ async function route(req, res){
   if (pathname === '/api/wp/members-changed' && req.method === 'POST') return handleWpMembersChanged(req, res);
   if (pathname === '/api/wp/admin-summary' && req.method === 'GET') return handleWpAdminSummary(req, res);
   if (pathname === '/api/wp/zwift-profiles' && req.method === 'GET') return handleWpZwiftProfiles(req, res);
+  if (pathname === '/api/wp/streaks' && req.method === 'GET') return handleWpStreaks(req, res);
   const wpMember = /^\/api\/wp\/member-summary\/(\d{1,12})$/.exec(pathname);
   if (wpMember && req.method === 'GET') return handleWpMemberSummary(req, res, wpMember[1]);
   if (pathname === '/api/roster' && req.method === 'GET') return handleRoster(req, res);
@@ -3717,7 +3746,7 @@ async function route(req, res){
   if (pathname === '/api/outbox/flush' && req.method === 'POST'){ requireRole(req, ['admin']); await flushOutbox(); const [left] = await redis([['HLEN', OUTBOX_KEY]]); return sendJSON(res, 200, { left }); }
   const challengesRoute = challenges.match(req.method, pathname);
   if (challengesRoute) return sendJSON(res, 200, await challengesRoute(req, req.method === 'POST' ? await readJSONBody(req) : undefined));
-  const trendRoute = clubResults.routes[`${req.method} ${pathname}`] || rideOn.routes[`${req.method} ${pathname}`] || weekPush.routes[`${req.method} ${pathname}`] || zpTeam.routes[`${req.method} ${pathname}`] || discordRoles.routes[`${req.method} ${pathname}`] || trend.routes[`${req.method} ${pathname}`] || clubTheme.routes[`${req.method} ${pathname}`] || tableViews.routes[`${req.method} ${pathname}`] || feed.routes[`${req.method} ${pathname}`] || streams.routes[`${req.method} ${pathname}`] || avatars.routes[`${req.method} ${pathname}`] || fairplay.routes[`${req.method} ${pathname}`] || caselog.routes[`${req.method} ${pathname}`] || recap.routes[`${req.method} ${pathname}`] || badges.routes[`${req.method} ${pathname}`] || wrapped.routes[`${req.method} ${pathname}`] || cockpit.routes[`${req.method} ${pathname}`] || reach.routes[`${req.method} ${pathname}`] || zrlHelper.routes[`${req.method} ${pathname}`] || mail.routes[`${req.method} ${pathname}`] || clubstats.routes[`${req.method} ${pathname}`] || privacy.routes[`${req.method} ${pathname}`] || clientErrors.routes[`${req.method} ${pathname}`] || support.routes[`${req.method} ${pathname}`] || community.routes[`${req.method} ${pathname}`] || rideDay.routes[`${req.method} ${pathname}`] || finder.routes[`${req.method} ${pathname}`] || volunteerAreas.routes[`${req.method} ${pathname}`] || signupHub.routes[`${req.method} ${pathname}`] || shoutouts.routes[`${req.method} ${pathname}`] || zwiftLink.routes[`${req.method} ${pathname}`] || intervals.routes[`${req.method} ${pathname}`] || cadenceDaily.routes[`${req.method} ${pathname}`] || cadenceCustomers.routes[`${req.method} ${pathname}`] || cadenceNote.routes[`${req.method} ${pathname}`];
+  const trendRoute = clubResults.routes[`${req.method} ${pathname}`] || rideOn.routes[`${req.method} ${pathname}`] || weekPush.routes[`${req.method} ${pathname}`] || zpTeam.routes[`${req.method} ${pathname}`] || discordRoles.routes[`${req.method} ${pathname}`] || trend.routes[`${req.method} ${pathname}`] || clubTheme.routes[`${req.method} ${pathname}`] || tableViews.routes[`${req.method} ${pathname}`] || feed.routes[`${req.method} ${pathname}`] || streams.routes[`${req.method} ${pathname}`] || avatars.routes[`${req.method} ${pathname}`] || fairplay.routes[`${req.method} ${pathname}`] || caselog.routes[`${req.method} ${pathname}`] || recap.routes[`${req.method} ${pathname}`] || badges.routes[`${req.method} ${pathname}`] || wrapped.routes[`${req.method} ${pathname}`] || cockpit.routes[`${req.method} ${pathname}`] || reach.routes[`${req.method} ${pathname}`] || zrlHelper.routes[`${req.method} ${pathname}`] || mail.routes[`${req.method} ${pathname}`] || clubstats.routes[`${req.method} ${pathname}`] || privacy.routes[`${req.method} ${pathname}`] || clientErrors.routes[`${req.method} ${pathname}`] || support.routes[`${req.method} ${pathname}`] || community.routes[`${req.method} ${pathname}`] || rideDay.routes[`${req.method} ${pathname}`] || finder.routes[`${req.method} ${pathname}`] || volunteerAreas.routes[`${req.method} ${pathname}`] || signupHub.routes[`${req.method} ${pathname}`] || shoutouts.routes[`${req.method} ${pathname}`] || zwiftLink.routes[`${req.method} ${pathname}`] || intervals.routes[`${req.method} ${pathname}`] || cadenceApi.routes[`${req.method} ${pathname}`] || cadenceDaily.routes[`${req.method} ${pathname}`] || cadenceCustomers.routes[`${req.method} ${pathname}`] || cadenceNote.routes[`${req.method} ${pathname}`];
   if (trendRoute){ const out = await trendRoute(req, req.method === 'POST' ? await readJSONBody(req) : undefined, parseRequestUrl(req).query); if (audit.watched(req.method, pathname)) await audit.record({ who: (sessionFromRequest(req) || {}).staffName, role: roleFromRequest(req), method: req.method, path: pathname }).catch(() => {}); return sendJSON(res, 200, out); }
   // Investigation files and the coach take whole rides (up to six hours of one-second data), so their uploads may be larger than other requests.
   const bigRoute = customEvents.routes[`${req.method} ${pathname}`] || investigations.routes[`${req.method} ${pathname}`] || coach.routes[`${req.method} ${pathname}`] || aiplans.routes[`${req.method} ${pathname}`] || aiStaff.routes[`${req.method} ${pathname}`] || aiops.routes[`${req.method} ${pathname}`] || join.routes[`${req.method} ${pathname}`] || progress.routes[`${req.method} ${pathname}`] || raceWeek.routes[`${req.method} ${pathname}`] || engagement.routes[`${req.method} ${pathname}`] || liveCheck.routes[`${req.method} ${pathname}`] || stripeSupport.routes[`${req.method} ${pathname}`] || audit.routes[`${req.method} ${pathname}`] || access.routes[`${req.method} ${pathname}`] || selfService.routes[`${req.method} ${pathname}`] || authsec.routes[`${req.method} ${pathname}`] || seasonPlan.routes[`${req.method} ${pathname}`] || wpSync.routes[`${req.method} ${pathname}`] || navUse.routes[`${req.method} ${pathname}`] || welcome.routes[`${req.method} ${pathname}`] || teamChange.routes[`${req.method} ${pathname}`] || healthDigest.routes[`${req.method} ${pathname}`] || offboard.routes[`${req.method} ${pathname}`] || siteFeed.routes[`${req.method} ${pathname}`] || wpProbe.routes[`${req.method} ${pathname}`] || launch.routes[`${req.method} ${pathname}`] || costs.routes[`${req.method} ${pathname}`] || autoResults.routes[`${req.method} ${pathname}`] || feedback.routes[`${req.method} ${pathname}`] || captainPage.routes[`${req.method} ${pathname}`] || controlRoom.routes[`${req.method} ${pathname}`] || studio.routes[`${req.method} ${pathname}`];

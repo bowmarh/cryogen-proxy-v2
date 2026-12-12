@@ -168,11 +168,11 @@ test('automatic runs: off by default, run when switched on, at most every ten mi
   assert.equal(health.status, 'ok');
 });
 
-test('the Ladder and the DIRT Series are published to their mirror tabs only: nothing can be pulled, and the tabs hold the matches, stages and rosters', async () => {
+test('the Ladder and the DIRT Series can be pulled and pushed, and the mirror tabs hold the matches, stages and rosters', async () => {
   const v = (await app.get('/api/sync', { token: admin })).body.series;
-  assert.deepEqual([v.ladder.canPull, v.drs.canPull, v.zrl.canPull], [false, false, true]);
-  assert.equal((await app.post('/api/sync/settings', { series: 'ladder', pull: true }, { token: admin })).status, 400);
-  assert.equal((await app.post('/api/sync/run', { series: 'drs', direction: 'pull' }, { token: admin })).status, 400);
+  assert.deepEqual([v.ladder.canPull, v.drs.canPull, v.zrl.canPull], [true, true, true]);
+  assert.equal((await app.post('/api/sync/settings', { series: 'ladder', pull: true }, { token: admin })).status, 200);
+  await app.post('/api/sync/settings', { series: 'ladder', pull: false }, { token: admin });
   await app.post('/api/ladder/roster', { zwid: '1002' }, { token: admin });
   await app.post('/api/ladder/match', { opponent: 'Team Rocket', challenger: 'us' }, { token: admin });
   await app.post('/api/drs/season', { name: 'A', division: 'Platinum', threshold: 5000, time: '19:30', tz: 'Europe/London' }, { token: admin });
