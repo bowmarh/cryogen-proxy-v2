@@ -2081,7 +2081,8 @@ async function handleWpStreaks(req, res){
   wpSignedRequest(req, '/api/wp/streaks');
   const streaks = await rideOn.allStreaks().catch(() => null);
   if (!streaks) return sendJSON(res, 503, { error: 'Streaks are not available right now.' });
-  sendJSON(res, 200, { at: new Date().toISOString(), streaks });
+  const club = await rideOn.clubMonth().catch(() => null);   // this month's social rides, for the website's club challenge
+  sendJSON(res, 200, { at: new Date().toISOString(), streaks, club });
 }
 async function handleWpMemberSummary(req, res, zwid){
   wpSignedRequest(req, `/api/wp/member-summary/${zwid}`);
