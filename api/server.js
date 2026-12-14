@@ -2097,6 +2097,7 @@ async function handleWpMemberSummary(req, res, zwid){
     name: rider.name,
     results: results.status === 'fulfilled' ? results.value.slice(0, 3).map(r => ({ title: r.title, time: r.time, pos: r.pos, catPos: r.catPos, cat: r.cat, field: r.field, kudos: r.kudos })) : [],
     rideOn: o ? { received: o.received, streak: o.streak, upcoming: o.upcoming } : null,
+    challenges: await challenges.listFor({ zwid, name: rider.name }).then(rows => createChallengesPublic(rows, new Date().toISOString().slice(0, 7))).catch(() => []),   // this month's club challenges with this rider's own progress (the website shows them, so there is one challenge system)
     year: yearSummary(o && o.year, results.status === 'fulfilled' ? results.value : []),
   });
 }
@@ -3207,6 +3208,7 @@ const fairplay = require('../lib/fairplay')({ redis, HttpError, requireRole, sta
 const caselog = require('../lib/caselog')({ redis, HttpError, requireRole, staffNameOf: req => String((sessionFromRequest(req) || {}).staffName || ''), fetchRoster });
 const fitAnalysis = require('../lib/fitanalysis');
 const investigations = require('../lib/investigations')({ redis, HttpError, requireRole, staffNameOf: req => String((sessionFromRequest(req) || {}).staffName || ''), fetchRoster, analyse: fitAnalysis.analyse, reweigh: fitAnalysis.reweigh, profile: { routes: { 'GET /api/profile': (...a) => profile.routes['GET /api/profile'](...a) } }, zrl, ai });
+const createChallengesPublic = (rows, ym) => require('../lib/challenges').publicView(rows, ym);
 const challenges = require('../lib/challenges')({ redis, HttpError, memberFromRequest, requireRole, roleFromRequest, fetchRoster, season: m => seasonOf(m) });
 const badges = require('../lib/badges')({ HttpError, memberFromRequest, season: m => seasonOf(m), fetchRoster, challengeFinishes: m => challenges.finishedCount(m) });
 const wrapped = require('../lib/wrapped')({ redis, HttpError, memberFromRequest, season: m => seasonOf(m), fetchRoster, badgesFrom: badges.badgesFrom, discord, discordEscape });
