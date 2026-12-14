@@ -22,3 +22,14 @@ test('monthFrom: this month only, past rides, riders counted per ride', () => {
   assert.equal(m.month, '2026-12'); assert.equal(m.rides, 2); assert.equal(m.places, 3); assert.equal(m.riders, 2);
   assert.deepEqual(m.byName, [{ name: 'Ann Rider', n: 2 }, { name: 'Bob', n: 1 }]);
 });
+
+test('challenges.publicView: this month only, safe fields', () => {
+  const { publicView } = require('../lib/challenges');
+  const rows = [
+    { id: 'a', title: 'Dec rides', type: 'rides', month: '2026-12', members: 7, joined: true, secret: 'x', progress: { value: 3, target: 10, unit: 'rides', pct: 30, complete: false, extra: 1 } },
+    { id: 'b', title: 'Nov', type: 'distance', month: '2026-11', members: 2 },
+  ];
+  const v = publicView(rows, '2026-12');
+  assert.equal(v.length, 1); assert.equal(v[0].id, 'a'); assert.equal(v[0].secret, undefined);
+  assert.deepEqual(v[0].progress, { value: 3, target: 10, unit: 'rides', pct: 30, complete: false });
+});
