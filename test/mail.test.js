@@ -87,9 +87,10 @@ test('sending is spread over the hours to stay inside the mailbox limit, persona
 });
 
 test('a full day limit stops sending until the next day; scheduled emails wait for their time', async () => {
+  const N = NOW % 86400000 < 2 * 3600000 ? NOW + 2 * 3600000 : NOW;   // the hour before must still be the same UTC day, so a run just after midnight must not flake
   const k = kit(); await enable(k, { perHour: 50, perDay: 4 }); await approved(k);
-  await k.m.runSchedule(NOW - 3600000); await k.m.runSchedule(NOW); assert.equal(k.sent.length, 4, 'four a day, however many hours pass');   // the first call is an hour earlier so both stay in the same day: a late-night clock would cross midnight and the daily limit would reset
-  await k.m.runSchedule(NOW + 86400000 + 3600000); assert.equal(k.sent.length, 7, 'the next day carries on');
+  await k.m.runSchedule(N - 3600000); await k.m.runSchedule(N); assert.equal(k.sent.length, 4, 'four a day, however many hours pass');   // the first call is an hour earlier so both stay in the same day: a late-night clock would cross midnight and the daily limit would reset
+  await k.m.runSchedule(N + 86400000 + 3600000); assert.equal(k.sent.length, 7, 'the next day carries on');
   const s = kit(); await enable(s); const { campaign } = await run(s.m, 'POST /api/mail/save', { subject: 'Later', body: 'Hi {first}', category: 'news', audience: { type: 'all' } }); await run(s.m, 'POST /api/mail/check', { id: campaign.id });
   const at = new Date(NOW + 5 * 3600000).toISOString(); assert.equal((await run(s.m, 'POST /api/mail/approve', { id: campaign.id, sendAt: at })).campaign.status, 'scheduled');
   await s.m.runSchedule(NOW + 3600000); assert.equal(s.sent.length, 0); await s.m.runSchedule(NOW + 6 * 3600000); assert.ok(s.sent.length > 0);
