@@ -63,7 +63,7 @@ beforeEach(() => { app.world.db = {}; });
 test('the admin panel shows the ZRL row, and members cannot see the panel', async () => {
   const get = async () => (await app.get('/api/health', { token: await app.login('admin') })).body.checks.find(c => c.id === 'zrl');
   assert.equal((await get()).status, 'info');
-  await app.post('/api/zrl/round', { name: 'Round 2', start: '2026-12-20', closes: h.ymd(10) }, { token: admin });
+  await app.post('/api/zrl/round', { name: 'Round 2', start: h.ymd(30), closes: h.ymd(10) }, { token: admin });
   const c = await get();
   assert.equal(c.status, 'ok', c.detail);
   assert.match(c.detail, /Round 2: sign-ups open, 0 riders in/);
