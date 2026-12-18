@@ -1,0 +1,20 @@
+'use strict';
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const h = require('./helpers');
+h.setEnv();
+let app, admin;
+before(async () => { app = await h.startApp(h.createWorld()); admin = await app.login('admin'); });
+after(() => app.close());
+test('an applicant follows their request with a private code: no sign-in, no one else, stage only', async () => {
+  const r = await app.post('/api/join', { name: 'Tracy Tracker', email: 'tracy@example.com', consent: true });
+  assert.equal(r.status, 200); const code = r.body.track; assert.match(code, /^[A-Za-z0-9_-]{12}$/);
+  const t = await app.get('/api/join/track?code=' + code, {}); assert.equal(t.status, 200);
+  assert.equal(t.body.name, 'Tracy'); assert.equal(t.body.stage, 1); assert.ok(!JSON.stringify(t.body).includes('example.com'));
+  const id = (await app.get('/api/join', { token: admin })).body.requests[0].id;
+  assert.equal((await app.post('/api/join/decide', { id, action: 'decline' }, { token: admin })).status, 200);
+  const d = await app.get('/api/join/track?code=' + code, {}); assert.equal(d.body.stage, 2); assert.match(d.body.message, /be in touch/);
+  assert.equal((await app.get('/api/join/track?code=AAAAAAAAAAAA', {})).status, 404);
+  assert.equal((await app.get('/api/join/track?code=short', {})).status, 404);
+  assert.equal((await app.get('/api/join', { token: admin })).body.requests[0].track, undefined, 'the code never reaches the staff list');
+});

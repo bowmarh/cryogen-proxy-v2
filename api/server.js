@@ -3718,6 +3718,7 @@ async function route(req, res){
   if (pathname === '/api/public/event/code' && req.method === 'POST') return sendJSON(res, 200, await customEvents.verifyCode(await readJSONBody(req, 2000), clientIp(req)));
   if (pathname === '/api/public/event/claim' && req.method === 'POST') return sendJSON(res, 200, await customEvents.claim(await readJSONBody(req, 3000)));
   if (pathname === '/api/public/event/answer' && req.method === 'POST') return sendJSON(res, 200, await customEvents.publicAnswer(req, await readJSONBody(req, 3000), clientIp(req)));
+  if (pathname === '/api/join/track' && req.method === 'GET') return sendJSON(res, 200, await join.trackOf(parseRequestUrl(req).query.code));
   if (pathname === '/api/join' && req.method === 'POST') return sendJSON(res, 200, await join.submit(await readJSONBody(req, 5000), clientIp(req)));
   if (pathname === '/api/mail/unsubscribe' && (req.method === 'GET' || req.method === 'POST')){
     const html = body => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'" }); res.end(body); };

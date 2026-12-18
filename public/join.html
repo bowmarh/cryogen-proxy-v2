@@ -11,12 +11,23 @@
 <label style="display:flex;gap:8px;align-items:flex-start"><input id="consent" type="checkbox" style="width:auto;margin-top:4px"/> <span>I am happy for the club to email me about joining.</span></label>
 <button type="submit">Ask to join</button><div id="msg" role="status"></div></form></main>
 <script>
+// The tracker (pizza-tracker idea): /join.html?track=CODE shows where an application is; no sign-in.
+(async () => {
+  const code = new URLSearchParams(location.search).get('track'); if (!code) return;
+  const main = document.querySelector('main'), E = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  try {
+    const r = await fetch('/api/join/track?code=' + encodeURIComponent(code)), d = await r.json(); if (!r.ok) throw new Error(d.error);
+    const step = (n, t) => `<li style="margin:10px 0;${d.stage >= n ? 'color:#34d399' : 'color:#8b95a5'}">${d.stage >= n ? '✓' : '○'} ${t}</li>`;
+    main.innerHTML = `<h1>Hi ${E(d.name)}</h1><p>${E(d.message)}</p><ul style="list-style:none;padding:0">${step(1, 'Request received')}${step(2, 'Looked at by a volunteer')}</ul><p style="font-size:13px;color:#8b95a5">Sent ${E(new Date(d.sent).toLocaleDateString())}. Keep this page: bookmark it to check back.</p>`;
+  } catch (e) { main.innerHTML = `<h1>Follow your request</h1><p>${E(e.message || 'We could not find that request.')}</p><p><a href="/join.html" style="color:#38bdf8">Ask to join</a></p>`; }
+})();
 document.getElementById('f').addEventListener('submit', async e => {
   e.preventDefault(); const m = document.getElementById('msg'), v = id => document.getElementById(id).value; m.className = ''; m.textContent = 'Sending…';
   try {
     const r = await fetch('/api/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: v('name'), email: v('email'), zwid: v('zwid'), note: v('note'), website: v('website'), ref: new URLSearchParams(location.search).get('ref') || '', consent: document.getElementById('consent').checked }) });
     const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Something went wrong. Please try again.');
     m.className = 'ok'; m.textContent = 'Thank you! A club volunteer will be in touch by email.'; document.getElementById('f').reset();
+    if (d.track) { const a = document.createElement('a'), u = location.origin + '/join.html?track=' + d.track; a.href = u; a.textContent = 'Follow your request'; a.style.cssText = 'display:block;margin-top:8px;color:#38bdf8'; m.appendChild(a); try { localStorage.setItem('cg:jointrack', d.track); } catch (e) { /* the link still works */ } }
   } catch (x) { m.className = 'bad'; m.textContent = x.message; }
 });
 </script></body></html>
