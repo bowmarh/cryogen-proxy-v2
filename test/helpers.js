@@ -7,6 +7,7 @@ const http = require('http');
 const crypto = require('crypto');
 
 const BASE_ENV = {
+  MAIL_PACE_MS: '0',
   ADMIN_PASSWORD: 'admin-pw',
   MOD_PASSWORD: 'mod-pw',
   OWNER_PASSWORD: 'owner-pw',
