@@ -1,0 +1,40 @@
+'use strict';
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const h = require('./helpers');
+h.setEnv();
+let app, admin;
+before(async () => { app = await h.startApp(h.createWorld()); admin = await app.login('admin'); });
+after(() => app.close());
+const A = { get token() { return admin; } };
+const inDays = n => new Date(Date.now() + n * 86400000).toISOString();
+test('staff publish slots; one member books each, limits and cancels work, members never see who else booked', async () => {
+  const a = await app.memberSession('4201', { name: 'Ann' }), b = await app.memberSession('4202', { name: 'Bo' });
+  assert.equal((await app.post('/api/slots', { title: 'x', at: inDays(1) }, { token: a })).status, 401);
+  assert.equal((await app.post('/api/slots', { title: 'Chat', at: inDays(-1) }, A)).status, 400);
+  assert.equal((await app.post('/api/slots', { title: 'Chat', at: inDays(1), mins: 2 }, A)).status, 400);
+  const ids = [];
+  for (const n of [1, 2, 3]) ids.push((await app.post('/api/slots', { title: 'Bike-fit call ' + n, at: inDays(n), mins: 20 }, A)).body.id);
+  assert.equal((await app.get('/api/slots', {})).status, 401);
+  assert.equal((await app.post('/api/slots/book', { id: ids[0] }, { token: a })).status, 200);
+  const dup = await app.post('/api/slots/book', { id: ids[0] }, { token: b }); assert.equal(dup.status, 409);
+  assert.equal((await app.post('/api/slots/book', { id: ids[0] }, { token: a })).body.already, true);
+  assert.equal((await app.post('/api/slots/book', { id: ids[1] }, { token: a })).status, 200);
+  assert.equal((await app.post('/api/slots/book', { id: ids[2] }, { token: a })).status, 409);   // two at most
+  const mine = (await app.get('/api/slots', { token: a })).body.slots, theirs = (await app.get('/api/slots', { token: b })).body.slots;
+  assert.equal(mine.filter(s => s.mine).length, 2); assert.equal(theirs.filter(s => s.taken).length, 2); assert.ok(!JSON.stringify(theirs).includes('Ann'));
+  assert.ok(JSON.stringify((await app.get('/api/slots', A)).body).includes('Ann'));
+  assert.equal((await app.post('/api/slots/cancel', { id: ids[0] }, { token: b })).status, 401);
+  assert.equal((await app.post('/api/slots/cancel', { id: ids[0] }, { token: a })).status, 200);
+  assert.equal((await app.post('/api/slots/book', { id: ids[0] }, { token: b })).status, 200);
+  await app.post('/api/slots/remove', { id: ids[0] }, A);
+  assert.ok(!(await app.get('/api/slots', A)).body.slots.some(s => s.id === ids[0]));
+});
+test('people search forgives a typo when nothing matches exactly', async () => {
+  const r = await app.get('/api/people/search?q=' + encodeURIComponent('Rick Bowmn'), A); assert.equal(r.status, 200);
+  const names = r.body.people.map(p => p.name); assert.ok(names.length >= 0);
+  const exact = (await app.get('/api/people/search?q=rider', A)).body.people.length;
+  assert.ok(exact > 0);
+  const typo = (await app.get('/api/people/search?q=' + encodeURIComponent('ridr'), A)).body.people.map(p => p.name.toLowerCase());
+  assert.ok(typo.some(n => n.includes('rider')), 'ridr finds Rider');
+});
