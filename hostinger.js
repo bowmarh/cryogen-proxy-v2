@@ -16,10 +16,15 @@ server.listen(PORT, () => {
   console.log(`cryogen-proxy listening on port ${PORT}`);
   // Own scheduler (see lib/selftick.js): off with SELF_TICK=off, needs CRON_SECRET.
   if (process.env.SELF_TICK === 'off' || !process.env.CRON_SECRET) return;
-  const tick = require('./lib/selftick')({ run: () => new Promise((resolve, reject) => {
-    const r = http.request({ host: '127.0.0.1', port: PORT, path: '/api/cron/tick?speed=auto', method: 'POST', headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` }, timeout: 600000 }, res => { res.resume(); res.on('end', () => (res.statusCode === 200 ? resolve() : reject(new Error(`tick answered HTTP ${res.statusCode}`)))); });
+  // Hostinger fronts the app through its own proxy, so 127.0.0.1:PORT can refuse connections (seen live: ECONNREFUSED).
+  // Call the public address first and fall back to the local port.
+  const site = new URL(process.env.SITE_URL || 'https://club.cryogen.team');
+  const post = (mod, o) => new Promise((resolve, reject) => {
+    const r = mod.request({ ...o, path: '/api/cron/tick?speed=auto', method: 'POST', headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` }, timeout: 600000 }, res => { res.resume(); res.on('end', () => (res.statusCode === 200 ? resolve() : reject(new Error(`tick answered HTTP ${res.statusCode}`)))); });
     r.on('timeout', () => r.destroy(new Error('tick timed out'))); r.on('error', reject); r.end();
-  }) });
+  });
+  const tick = require('./lib/selftick')({ run: () => post(site.protocol === 'http:' ? http : require('https'), { host: site.hostname, port: site.port || (site.protocol === 'http:' ? 80 : 443) })
+    .catch(e => post(http, { host: '127.0.0.1', port: PORT }).catch(() => { throw e; })) });
   setTimeout(() => tick.check(), 60000).unref();
   setInterval(() => tick.check(), 5 * 60000).unref();
 });
