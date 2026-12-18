@@ -34,6 +34,10 @@ test('volunteer, ask, accept: the match becomes a buddy pair; limits, passing an
   assert.equal((await app.post('/api/mentoring/decline', { mentee: '4304' }, { token: ne })).status, 404);
   assert.equal((await app.post('/api/mentoring/decline', { mentee: '4304' }, { token: mo })).status, 200);
   assert.equal((await app.get('/api/mentoring', { token: n3 })).body.me.request.to, '');
+  const pairId = Object.values(app.world.db['cg:community:buddies']).map(v => JSON.parse(v)).find(p => p.newcomer.zwid === '4302').id;
+  assert.equal((await app.get('/api/mentoring', { token: mo })).body.me.helped, 0);
+  for (const step of ['hello', 'ride1', 'ride2', 'ride3']) assert.equal((await app.post('/api/community/buddy/step', { id: pairId, step }, A)).status, 200);
+  assert.equal((await app.get('/api/mentoring', { token: mo })).body.me.helped, 1, 'a finished pair counts as helped and frees the mentor');
   assert.equal((await app.post('/api/mentoring/request/cancel', {}, { token: n3 })).status, 200);
   assert.equal((await app.post('/api/mentoring/withdraw', {}, { token: mo })).status, 200);
 });

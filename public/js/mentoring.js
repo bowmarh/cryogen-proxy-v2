@@ -16,8 +16,10 @@
     try {
       const r = await fetch('/api/mentoring', { headers: hdr() }); if (!r.ok) { b.style.display = 'none'; return; } const d = await r.json(); b.style.display = '';
       const me = d.me || {}; let h = '<h3 style="margin:0">🧭 Mentoring</h3>';
-      if (me.buddy) h += `<div style="font-size:13px;margin:8px 0">🤝 Your mentor is <b>${E(me.buddy.name)}</b>. Say hello in Discord and plan your first ride together.</div>`;
-      (me.mentees || []).forEach(x => h += `<div style="font-size:13px;margin:8px 0">🤝 You are mentoring <b>${E(x.name)}</b>.</div>`);
+      // Thanks go through the club's shout-outs (the Strava kudos idea), so they show on the shout-out wall.
+      if (me.buddy) h += `<div style="font-size:13px;margin:8px 0">🤝 Your mentor is <b>${E(me.buddy.name)}</b>. Say hello in Discord and plan your first ride together. <a href="#" data-thank="${E(me.buddy.zwid)}|${E(me.buddy.name)}" style="color:var(--accent)">🙏 Say thanks</a></div>`;
+      (me.mentees || []).forEach(x => h += `<div style="font-size:13px;margin:8px 0">🤝 You are mentoring <b>${E(x.name)}</b>. <a href="#" data-thank="${E(x.zwid)}|${E(x.name)}" style="color:var(--accent)">👏 Cheer them on</a></div>`);
+      if (me.helped) h += `<div style="font-size:13px;margin:8px 0">🏅 You have helped <b>${me.helped}</b> rider${me.helped === 1 ? '' : 's'} through their first rides. Thank you!</div>`;
       (me.incoming || []).forEach(x => h += `<div style="margin:8px 0;padding:8px;border:1px solid var(--accent);border-radius:8px;font-size:13px"><b>${E(x.name)}</b> asked you to be their mentor${x.wants ? `: “${E(x.wants)}”` : ''}<div>${tags(x.topics)}</div><div style="margin-top:6px"><button type="button" class="btn" data-acc="${E(x.zwid)}">Accept</button> <button type="button" class="btn" data-dec="${E(x.zwid)}">Not now</button></div></div>`);
       if (role === 'member' && !me.buddy) {
         if (me.request) h += `<div style="font-size:13px;margin:8px 0">⏳ Your request is in${me.request.to ? ` with <b>${E(me.request.to)}</b>` : ': staff will match you with a mentor'}. <a href="#" data-cancel style="color:var(--accent)">Cancel it</a></div>`;
@@ -33,6 +35,7 @@
       }
       b.innerHTML = h;
       const run = async (p, body) => { if (await post(p, body)) { busy = false; load(); } };
+      b.querySelectorAll('[data-thank]').forEach(a => a.onclick = async ev => { ev.preventDefault(); const [to, name] = a.dataset.thank.split('|'), msg = prompt('A few words for ' + name + ':', ''); if (msg && await post('/api/me/shoutouts', { to, msg })) alert('Sent! ' + name + ' will see it on the shout-out wall.'); });
       b.querySelectorAll('[data-acc]').forEach(x => x.onclick = () => run('/api/mentoring/accept', { mentee: x.dataset.acc }));
       b.querySelectorAll('[data-dec]').forEach(x => x.onclick = () => run('/api/mentoring/decline', { mentee: x.dataset.dec }));
       b.querySelectorAll('[data-match]').forEach(x => x.onclick = () => { const [mentee, mentor] = x.dataset.match.split('|'); run('/api/mentoring/accept', { mentee, mentor }); });
