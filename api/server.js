@@ -2833,6 +2833,7 @@ const clubResults = require('../lib/clubresults')({ redis, HttpError, requireRol
 
 // Zwift Club Ladder (lib/ladder.js): the 5v5 head-to-head ladder, roster of 15, three-rank line-ups.
 const notices = require('../lib/notices')({ redis, HttpError, requireRole, memberFromRequest, roleFromRequest });   // 📌 club notices on Home, with a Got it
+const mentoring = require('../lib/mentoring')({ redis, HttpError, requireRole, memberFromRequest, roleFromRequest });   // 🧭 member mentoring
 const slots = require('../lib/slots')({ redis, HttpError, requireRole, memberFromRequest, roleFromRequest });   // 📅 book a session
 const rideIdeas = require('../lib/rideideas')({ redis, HttpError, requireRole, memberFromRequest, roleFromRequest });   // 💡 ride ideas board
 const rideGoal = require('../lib/ridegoal')({ redis, HttpError, memberFromRequest });   // 🎯 monthly ride goal
@@ -3757,6 +3758,8 @@ async function route(req, res){
   if (bigRoute){ const out = await bigRoute(req, req.method === 'POST' ? await readJSONBody(req, ['/api/inv/file', '/api/coach/ride'].includes(pathname) ? 3000000 : 20000) : {}, parseRequestUrl(req).query); if (audit.watched(req.method, pathname)) await audit.record({ who: (sessionFromRequest(req) || {}).staffName, role: roleFromRequest(req), method: req.method, path: pathname }).catch(() => {}); return sendJSON(res, 200, out); }
   const noticeRoute = notices[`${req.method} ${pathname}`];
   if (noticeRoute) return sendJSON(res, 200, await noticeRoute(req, req.method === 'POST' ? await readJSONBody(req, 20000) : undefined, parseRequestUrl(req).query));
+  const mentorRoute = mentoring[`${req.method} ${pathname}`];
+  if (mentorRoute) return sendJSON(res, 200, await mentorRoute(req, req.method === 'POST' ? await readJSONBody(req, 3000) : undefined));
   const slotRoute = slots[`${req.method} ${pathname}`];
   if (slotRoute) return sendJSON(res, 200, await slotRoute(req, req.method === 'POST' ? await readJSONBody(req, 3000) : undefined));
   const ideaRoute = rideIdeas[`${req.method} ${pathname}`];
