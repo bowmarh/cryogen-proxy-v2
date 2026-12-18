@@ -12,4 +12,14 @@ process.on('unhandledRejection', e => console.error('Unhandled rejection:', e &&
 process.on('uncaughtException', e => console.error('Uncaught exception:', e && e.stack || e));
 const stop = () => { server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 8000).unref(); };
 process.on('SIGTERM', stop); process.on('SIGINT', stop);
-server.listen(PORT, () => console.log(`cryogen-proxy listening on port ${PORT}`));
+server.listen(PORT, () => {
+  console.log(`cryogen-proxy listening on port ${PORT}`);
+  // Own scheduler (see lib/selftick.js): off with SELF_TICK=off, needs CRON_SECRET.
+  if (process.env.SELF_TICK === 'off' || !process.env.CRON_SECRET) return;
+  const tick = require('./lib/selftick')({ run: () => new Promise((resolve, reject) => {
+    const r = http.request({ host: '127.0.0.1', port: PORT, path: '/api/cron/tick?speed=auto', method: 'POST', headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` }, timeout: 600000 }, res => { res.resume(); res.on('end', () => (res.statusCode === 200 ? resolve() : reject(new Error(`tick answered HTTP ${res.statusCode}`)))); });
+    r.on('timeout', () => r.destroy(new Error('tick timed out'))); r.on('error', reject); r.end();
+  }) });
+  setTimeout(() => tick.check(), 60000).unref();
+  setInterval(() => tick.check(), 5 * 60000).unref();
+});
