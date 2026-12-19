@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const cadenceOrigin = require('../lib/cadenceOrigin');   // Slice A5: the one extra CORS origin (cadenceclub.coach), Cadence paths only
+const tttBoard = require('../lib/tttboard');   // TTT TEAM LIST board reading + import planning (converges on double-listed riders)
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, '..', 'public'); // local dev only; Vercel serves public/ itself
@@ -1008,10 +1009,10 @@ const TTT_ROUTES = {
   'POST /api/ttt/import-sheet': async (req, body) => {
     requireRole(req, ['admin', 'mod']);
     await requireWeek();
-    const [candidates, data] = await Promise.all([readTttSheet(), loadTtt()]);
+    const [candidates, data] = await Promise.all([readTttSheet(body.sheetId), loadTtt()]);
     const taken = new Set(data.signups.map(s => s.name.toLowerCase())), takenIds = new Set(data.signups.map(s => s.zwid).filter(Boolean));
     const rows = candidates.map(c => ({ ...c, status: taken.has(c.name.toLowerCase()) || (c.zwid && takenIds.has(c.zwid)) ? 'exists' : 'new' }));
-    const idsFor = names => data.week.teams.filter(t => (names || []).some(n => n.toLowerCase() === t.name.toLowerCase())).map(t => t.id).slice(0, 5);
+    const idsFor = names => data.week.teams.filter(t => (names || []).some(n => tttBoard.normTeam(n) === tttBoard.normTeam(t.name))).map(t => t.id).slice(0, 5);
     const fresh = rows.filter(r => r.status === 'new');
     if (!body.apply) return { preview: { rows, counts: { total: rows.length, new: fresh.length, exists: rows.length - fresh.length, unmatched: fresh.filter(r => !r.zwid).length, unavailable: fresh.filter(r => !r.available).length } } };
     if (fresh.length) {
@@ -1027,52 +1028,23 @@ const TTT_ROUTES = {
   'POST /api/ttt/import-board': async (req, body) => {
     requireRole(req, ['admin', 'mod']);
     await requireWeek();
-    const [board, data] = await Promise.all([readTttBoard(), loadTtt()]);
+    const [board, data] = await Promise.all([readTttBoard(body.sheetId), loadTtt()]);
     let roster = []; try { roster = (await fetchRoster()).riders || []; } catch (e) { /* names are still compared */ }
     const byRosterName = new Map(); for (const r of roster) { const k = nameKey(r.name); byRosterName.set(k, byRosterName.has(k) ? null : r); }   // two riders with one name: no safe match
     for (const b of board.blocks) for (const r of b.riders) if (!r.zwid) { const m = byRosterName.get(nameKey(r.name)); if (m) r.zwid = String(m.riderId); }
-    const teamByName = new Map(data.week.teams.map(t => [t.name.toLowerCase(), t]));
-    const signupOf = (r) => data.signups.find(s => (r.zwid && s.zwid === r.zwid) || s.name.toLowerCase() === r.name.toLowerCase());
-    const fill = {}; for (const ids of Object.values(data.assign)) for (const id of ids) fill[id] = (fill[id] || 0) + 1;
-    const plan = [], seen = new Set();
-    for (const b of board.blocks) {
-      const team = teamByName.get(String(b.label).toLowerCase()) || null;
-      for (const r of b.riders) {
-        const key = `${r.zwid || r.name.toLowerCase()}|${b.label}`; if (seen.has(key)) continue; seen.add(key);
-        const su = signupOf(r), placed = su ? (data.assign[su.name.toLowerCase()] || []) : [];
-        const status = !team ? 'no-team' : placed.includes(team.id) ? 'same' : !su ? 'new' : placed.length ? 'elsewhere' : 'unplaced';
-        plan.push({ name: r.name, zwid: r.zwid, block: b.cols, label: b.label, zone: b.zone, team: team ? team.id : '', status, appTeams: placed.map(id => (data.week.teams.find(t => t.id === id) || { name: id }).name) });
-      }
-    }
-    const counts = Object.fromEntries(['same', 'new', 'unplaced', 'elsewhere', 'no-team'].map(k => [k, plan.filter(p => p.status === k).length]));
-    const blocks = board.blocks.map(b => ({ cols: b.cols, label: b.label, zone: b.zone, riders: b.riders.length, withId: b.riders.filter(r => r.sheetId).length, team: teamByName.has(String(b.label).toLowerCase()) }));
+    // A rider already placed in a team whose block lists them is never moved for another listing (double-ups
+    // used to flip teams on every pull); see lib/tttboard.js.
+    const { plan, counts, changes, created: newSignups, skipped, placed: placedN, pruned } = tttBoard.planBoardImport({
+      blocks: board.blocks, teams: data.week.teams, signups: data.signups, assign: data.assign,
+      overwrite: body.overwrite === true, prune: body.prune === true, defaultMax: TTT_TEAM_MAX });
+    const teamNames = new Set(data.week.teams.map(t => tttBoard.normTeam(t.name)));
+    const blocks = board.blocks.map(b => ({ cols: b.cols, label: b.label, zone: b.zone, riders: b.riders.length, withId: b.riders.filter(r => r.sheetId).length, team: teamNames.has(tttBoard.normTeam(b.label)) }));
     if (!body.apply) return { preview: { tab: board.tab, blocks, plan, counts } };
-    const now = new Date().toISOString(), cmds = [], skipped = [];
-    let created = 0, placedN = 0;
-    for (const p of plan) {
-      if (!p.team || p.status === 'same' || p.status === 'no-team') continue;
-      if (p.status === 'elsewhere' && body.overwrite !== true) continue;
-      const max = (data.week.teams.find(t => t.id === p.team) || {}).max || TTT_TEAM_MAX;
-      if ((fill[p.team] || 0) >= max) { skipped.push({ name: p.name, reason: 'That team is full' }); continue; }
-      const key = p.name.toLowerCase();
-      if (p.status === 'new') { cmds.push(['HSETNX', TTT_KEYS.signups, key, JSON.stringify({ name: p.name, zwid: p.zwid, cat: '', available: true, style: 'casual', doubleUp: false, preferred: [], comments: '', captain: false, ts: now, source: 'sheet' })]); created++; }
-      const su = signupOf(p), k = su ? su.name.toLowerCase() : key;
-      cmds.push(['HSET', TTT_KEYS.assign, k, JSON.stringify([p.team])]);
-      fill[p.team] = (fill[p.team] || 0) + 1; placedN++;
-    }
-    // With `prune` (the sheet wins): a rider the app has on a team whose block is on the sheet, but who is not in that block, comes off that team.
-    let pruned = 0;
-    if (body.prune === true) {
-      const listed = new Map();
-      for (const p of plan) if (p.team) (listed.get(p.team) || listed.set(p.team, new Set()).get(p.team)).add(p.name.toLowerCase()).add(p.zwid || p.name.toLowerCase());
-      for (const su of data.signups) {
-        const key = su.name.toLowerCase(), cur = data.assign[key] || [];
-        const next = cur.filter(id => !listed.has(id) || listed.get(id).has(key) || (su.zwid && listed.get(id).has(su.zwid)));
-        if (next.length !== cur.length) { cmds.push(next.length ? ['HSET', TTT_KEYS.assign, key, JSON.stringify(next)] : ['HDEL', TTT_KEYS.assign, key]); pruned++; }
-      }
-    }
+    const now = new Date().toISOString(), cmds = [];
+    for (const c of newSignups) cmds.push(['HSETNX', TTT_KEYS.signups, c.name.toLowerCase(), JSON.stringify({ name: c.name, zwid: c.zwid, cat: '', available: true, style: 'casual', doubleUp: false, preferred: [], comments: '', captain: false, ts: now, source: 'sheet' })]);
+    for (const [key, ids] of changes) cmds.push(ids.length ? ['HSET', TTT_KEYS.assign, key, JSON.stringify(ids)] : ['HDEL', TTT_KEYS.assign, key]);
     if (cmds.length) await redis(cmds);
-    return { ...tttView(await loadTtt(), roleFromRequest(req)), board: { created, placed: placedN, pruned, skipped } };
+    return { ...tttView(await loadTtt(), roleFromRequest(req)), board: { created: newSignups.length, placed: placedN, pruned, skipped } };
   },
 
   'POST /api/ttt/withdraw': async (req, body) => {
@@ -1249,18 +1221,18 @@ const tttFormUsable = col => !!col.name && !!(col.zwid || col.avail);
 // one, else probed from high to low in small batches), then the usual names. The tab that worked is remembered.
 let tttFormTabLast = '';
 const FORM_TAB = /^form responses? ?(\d+)?$/i, FORM_TAB_MAX = Math.max(10, parseInt(process.env.SHEET_FORM_TAB_MAX, 10) || 80);
-async function tttFormTry(tab){
-  const parsed = parseGviz(await fetchTab(tab));   // Google answers an unknown tab name with the first tab, so a real error (not shared, slow, down) is passed on
+async function tttFormTry(tab, sheetId = SHEET_ID){
+  const parsed = parseGviz(await fetchTab(tab, 1, sheetId));   // Google answers an unknown tab name with the first tab, so a real error (not shared, slow, down) is passed on
   const col = tttFormColumns(parsed.headers);
   return tttFormUsable(col) ? { ...parsed, col, tab } : null;
 }
-async function tttFormRows(){
+async function tttFormRows(sheetId = SHEET_ID){
   const first = [process.env.SHEET_TAB_TTT_FORM, tttFormTabLast].filter(Boolean);
   const tried = new Set();
-  const attempt = async tab => { if (!tab || tried.has(tab)) return null; tried.add(tab); const r = await tttFormTry(tab); if (r) tttFormTabLast = tab; return r; };
+  const attempt = async tab => { if (!tab || tried.has(tab)) return null; tried.add(tab); const r = await tttFormTry(tab, sheetId); if (r) tttFormTabLast = tab; return r; };
   for (const tab of first) { const r = await attempt(tab); if (r) return r; }
   let listed = [];
-  try { if (gsheets.status().configured) listed = await gsheets.listTabs(SHEET_ID); } catch (e) { /* not shared with the key yet: probe instead */ }
+  try { if (gsheets.status().configured) listed = await gsheets.listTabs(sheetId); } catch (e) { /* not shared with the key yet: probe instead */ }
   const num = t => { const m = FORM_TAB.exec(t); return m ? (parseInt(m[1], 10) || 1) : -1; };
   const byNumber = listed.filter(t => num(t) >= 0).sort((a, b) => num(b) - num(a));
   for (const tab of byNumber) { const r = await attempt(tab); if (r) return r; }
@@ -1268,7 +1240,7 @@ async function tttFormRows(){
     const names = []; for (let n = FORM_TAB_MAX; n >= 1; n--) names.push(`Form responses ${n}`);
     for (let i = 0; i < names.length; i += 8) {
       const batch = names.slice(i, i + 8).filter(t => !tried.has(t)); batch.forEach(t => tried.add(t));
-      const found = (await Promise.all(batch.map(t => tttFormTry(t).catch(() => null)))).find(Boolean);
+      const found = (await Promise.all(batch.map(t => tttFormTry(t, sheetId).catch(() => null)))).find(Boolean);
       if (found) { tttFormTabLast = found.tab; return found; }
     }
   }
@@ -1276,8 +1248,8 @@ async function tttFormRows(){
   throw new HttpError(422, 'The sign-up form responses were not found in the Google Sheet: no tab has the form\'s "Please select your name" and "Availability" columns. Set SHEET_TAB_TTT_FORM to the form responses tab name.');
 }
 const teamNamesOf = v => String(v || '').split(/\)\s*,\s*/).map(x => x.replace(/\)\s*$/, '').split(/\s+-\s+/)[0].trim()).filter(Boolean);
-async function readTttSheet(){
-  const { rows, col } = await tttFormRows();
+async function readTttSheet(sheetId = SHEET_ID){
+  const { rows, col } = await tttFormRows(sheetId || SHEET_ID);
   let roster = [];
   try { roster = (await fetchRoster()).riders || []; } catch (e) { /* match nobody: names are still imported */ }
   const byName = new Map(), byId = new Map(roster.map(r => [String(r.riderId), r]));
@@ -1314,49 +1286,10 @@ async function readTttSheet(){
 // column to the right (some blocks show it, others leave it empty), followed by the stats. So blocks are found by their tag cell, not by fixed
 // letters, and a rider without an ID beside them is matched to the club roster by name. Where a sheet has no tag cells, columns of Zwift IDs with a
 // column of names beside them are read instead. The preview shows exactly which columns were read.
-const colLetters = i => { let s = ''; for (i += 1; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s; return s; };
-const ID_CELL = /^\d{4,9}$/;
-const NOT_A_RIDER = /^(chart|zp cat|w\/kg|cp w\/kg|average power|team total|makeup|spread|team overall|time zones?|pen [a-e]|zone \d+|n\/a|unavailable)\b/i;
-const HEADER_WORD = /^(riders?|names?|id|zwift ?id|total|cat|category|captain|latte\+?|mocha|frappe|espresso)$/i;
-const looksLikeName = v => /[a-z]/i.test(v) && !/^\d/.test(v) && v.length <= 60 && !NOT_A_RIDER.test(v) && !HEADER_WORD.test(v) && !/^\(.*\)$/.test(v);
-const tagLabel = inner => String(inner).replace(/^(toyota\s+)?cryo[\s-]*(gen|rdt)\s*/i, '').trim() || String(inner).trim();
-function readTeamBoard(grid){
-  const cell = (r, c) => String((grid[r] || [])[c] || '').trim();
-  const width = Math.max(0, ...grid.map(r => r.length)), blocks = [];
-  for (let r = 0; r < Math.min(grid.length, 12); r++) {
-    for (let c = 0; c < width; c++) {
-      const m = /^\((.{2,40})\)$/.exec(cell(r, c));
-      if (!m || !/cryo/i.test(m[1])) continue;
-      const riders = [];
-      for (let rr = r + 1, started = false; rr < grid.length; rr++) {
-        const v = cell(rr, c).replace(/\s+/g, ' ');
-        if (!v) { if (started) break; continue; }
-        if (!looksLikeName(v)) { if (started) break; continue; }
-        started = true;
-        const id = cell(rr, c + 1);
-        riders.push({ row: rr, name: v, zwid: ID_CELL.test(id) ? id : '', sheetId: ID_CELL.test(id) });
-      }
-      if (riders.length) blocks.push({ cols: `${colLetters(c)}:${colLetters(c + 1)}`, label: tagLabel(m[1]), zone: r > 0 ? cell(r - 1, c) : '', riders });
-    }
-  }
-  if (blocks.length) return blocks;
-  for (let c = 1; c < width; c++) {   // no tag cells: a column of IDs with a column of names beside it
-    const rows = [];
-    for (let r = 0; r < grid.length; r++) {
-      const name = cell(r, c - 1).replace(/\s+/g, ' '), id = cell(r, c);
-      if (ID_CELL.test(id) && looksLikeName(name)) rows.push({ row: r, name, zwid: id, sheetId: true });
-    }
-    if (rows.length < 2) continue;
-    let label = '';
-    for (let r = rows[0].row - 1; r >= Math.max(0, rows[0].row - 8) && !label; r--) for (const cc of [c - 1, c]) { const v = cell(r, cc); if (v && !ID_CELL.test(v) && looksLikeName(v)) { label = v; break; } }
-    blocks.push({ cols: `${colLetters(c - 1)}:${colLetters(c)}`, label, zone: '', riders: rows });
-  }
-  return blocks;
-}
-async function readTttBoard(){
+async function readTttBoard(sheetId = SHEET_ID){
   const tab = SHEET_TABS['ttt-sheet'];
-  const grid = await fetchGrid(tab);
-  return { tab, blocks: readTeamBoard(grid) };
+  const grid = await fetchGrid(tab, sheetId || SHEET_ID);
+  return { tab, blocks: tttBoard.readTeamBoard(grid) };
 }
 
 // The plan for placing the available riders who have no team, and a captain (the strongest volunteer) for every started team without one.
@@ -3047,10 +2980,10 @@ async function tttMirrorRows(){
   for (const s of data.signups.filter(x => x.available && !placed.has(x.name.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name))) rows.push(['— Not in a team —', '', '', s.name, s.zwid || '', s.cat || '', s.captain ? 'Yes' : '', s.doubleUp ? 'Yes' : '']);
   return rows;
 }
-async function tttPull(){
+async function tttPull(sheetId){
   if (!(await loadTtt()).week) throw new HttpError(409, 'There is no TTT week yet, so there is nothing to sync into.');
-  const a = await TTT_ROUTES['POST /api/ttt/import-sheet'](syncReq(), { apply: true });
-  const b = await TTT_ROUTES['POST /api/ttt/import-board'](syncReq(), { apply: true, overwrite: true, prune: true });
+  const a = await TTT_ROUTES['POST /api/ttt/import-sheet'](syncReq(), { apply: true, sheetId });
+  const b = await TTT_ROUTES['POST /api/ttt/import-board'](syncReq(), { apply: true, overwrite: true, prune: true, sheetId });
   return { signups: a.imported, placed: b.board.placed, removed: b.board.pruned, created: b.board.created, skipped: b.board.skipped.length };
 }
 const LADDER_SHEET_DEFAULT = '1qsmzuaA_92MngiFa2dfzLLjeceTrIG2OgdGP1JhG9RM', DRS_SHEET_DEFAULT = '1AjxdWtxzwAhnksxHZCiZf9Fjkk-TFKJtKaAJgaOCOxA';   // the club's Ladder and DIRT Series workbooks
