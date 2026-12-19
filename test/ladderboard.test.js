@@ -30,3 +30,24 @@ test('parseBoard reads the Ladder World Zone / Team Name layout', () => {
   assert.deepEqual(teams[0].riders.map(r => [r.name, r.zwid, r.cat]), [['Ann Lee', '123456', 'B'], ['Cy Ray', '345678', 'C']]);
   assert.equal(teams[1].riders[0].name, 'Bo Dunn');
 });
+
+test('parseBoard reads the DIRT Division > layout', () => {
+  const row = cells => { const r = Array(60).fill(''); for (const [c, v] of Object.entries(cells)) r[+c] = v; return r; };
+  const grid = [
+    row({ 27: 'EMEA C - 18:15 UTC' }),
+    row({ 26: 'Time zone >', 28: 'EMEA', 42: 'EMEA' }),
+    row({ 26: 'Zwiftpower name tag >', 28: 'EMEA-SAPPHIRE-BLIZZARD', 42: 'EMEA-PLATINUM-ICE-COLD' }),
+    row({ 26: 'Division >', 28: 'Sapphire', 42: 'Platinum' }),
+    row({ 26: 'Category >', 28: 'Sapphire', 42: 'Platinum' }),
+    row({ 28: 'Rider', 30: 'Gender', 31: 'ID', 40: 'Cat', 42: 'Rider', 44: 'Gender', 45: 'ID', 54: 'Cat' }),
+    row({ 26: 'Team Captain >', 28: 'Sander Pricker', 30: 'M', 31: '67788', 40: 'B' }),
+    row({ 28: 'R ick', 30: 'M', 31: '24650', 40: 'C' }),
+    row({ 28: 'Av WKG / Power / Riders', 40: '2' }),
+  ];
+  const { teams } = zrl.parseBoard(grid, new Map());
+  assert.equal(teams.length, 1);
+  assert.equal(teams[0].name, 'EMEA-SAPPHIRE-BLIZZARD');
+  assert.equal(teams[0].division, 'Sapphire');
+  assert.equal(teams[0].region, 'eu');
+  assert.deepEqual(teams[0].riders.map(r => [r.name, r.zwid, r.cat]), [['Sander Pricker', '67788', 'B'], ['R ick', '24650', 'C']]);
+});
