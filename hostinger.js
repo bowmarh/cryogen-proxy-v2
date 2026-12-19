@@ -25,6 +25,10 @@ server.listen(PORT, () => {
   });
   const tick = require('./lib/selftick')({ run: () => post(site.protocol === 'http:' ? http : require('https'), { host: site.hostname, port: site.port || (site.protocol === 'http:' ? 80 : 443) })
     .catch(e => post(http, { host: '127.0.0.1', port: PORT }).catch(() => { throw e; })) });
+  // Hostinger stops the app after 300 s without a request ("lsnode: no request in 300 seconds, exit"), which would also stop the scheduler.
+  // A request to our own public address every 2 minutes keeps it running. Failures are ignored.
+  const keep = () => { try { require(site.protocol === 'http:' ? 'http' : 'https').get({ host: site.hostname, port: site.port || (site.protocol === 'http:' ? 80 : 443), path: '/', timeout: 20000 }, r => r.resume()).on('error', () => {}).on('timeout', function () { this.destroy(); }); } catch (e) { /* ignore */ } };
+  setInterval(keep, 2 * 60000).unref();
   setTimeout(() => tick.check(), 60000).unref();
   setInterval(() => tick.check(), 5 * 60000).unref();
 });
