@@ -32,3 +32,18 @@ test('sheet team names match app teams ignoring a leading "The"', async () => {
   assert.equal(s.teams, 1); assert.equal(s.placed, 1); assert.deepEqual(s.newOnSheet, []);
   assert.ok(cmds.some(c => c[0] === 'HSET' && c[2] === 'a|1'));
 });
+test('an empty matched team is reported as emptyOnSheet, not notOnSheet, and is left alone', async () => {
+  const { api, cmds } = mk(0, { teams: [{ name: 'Alpha', riders: [{ name: 'X', zwid: '1' }] }, { name: 'Beta', riders: [] }, { name: 'Gamma', riders: [] }] }, 'r', lib({ 1: {} }));
+  const s = await api.ladderPull('sheet');
+  assert.equal(s.teams, 1); assert.equal(s.placed, 0); assert.equal(s.removed, 0);
+  assert.deepEqual(s.emptyOnSheet, ['Beta', 'Gamma']);
+  assert.deepEqual(s.notOnSheet, []); assert.deepEqual(s.newOnSheet, []);
+  assert.equal(cmds.length, 0);
+});
+test('Ladder pull asks parseBoard for multi-team dedupe, DIRT does not', async () => {
+  const seen = [];
+  const redis = async c => c.map(() => null);
+  const api = create({ redis, HttpError: class extends Error {}, fetchGrid: async () => [], parseBoard: (g, m, opts) => { seen.push(opts); return { teams: [{ name: 'Alpha', riders: [{ name: 'X', zwid: '1' }] }] }; }, ladder: lib({ 1: {} }), drs: lib({ 1: {} }, { squad: { 1: {} }, stages: [] }), riderNames: async () => [['1', 'X (CRYO-GEN)']] });
+  await api.ladderPull('s'); await api.drsPull('s');
+  assert.deepEqual(seen, [{ multiTeam: true }, { multiTeam: false }]);
+});

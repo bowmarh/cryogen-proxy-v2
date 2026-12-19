@@ -10,3 +10,10 @@ test('a sheet name with accents finds the roster rider (matched without accents)
   const t = b.teams.find(x => x.name === 'Tourmalet');
   assert.equal(t.riders[0].zwid, '12345'); assert.equal(t.riders[0].idFrom, 'roster');
 });
+test('a sheet name with a (CRYO-GEN) or [CRYO-GEN] suffix finds the roster rider', () => {
+  for (const name of ['David Hunkemöller (CRYO-GEN)', 'David Hunkemöller [CRYO-GEN]']) {
+    const g = grid(); g[5][0] = name;
+    const b = zrl.parseBoard(g, new Map([['david hunkemoller', '12345']]));
+    assert.equal(b.teams.find(x => x.name === 'Tourmalet').riders[0].zwid, '12345', name);
+  }
+});
