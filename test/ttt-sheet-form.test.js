@@ -102,7 +102,7 @@ test('the TEAM LIST board is read wherever the blocks are: columns, labels and w
   const st = Object.fromEntries(p.plan.map(x => [x.name, x.status]));
   assert.deepEqual(st, { 'Alice Example': 'same', 'Bob Sample': 'unplaced', 'Eve Placed': 'new', 'Carol Newcomer': 'elsewhere', 'Frank Other': 'new', 'Gina Nowhere': 'no-team', 'Hugo Nowhere': 'no-team' });
   assert.deepEqual(p.plan.find(x => x.name === 'Carol Newcomer').appTeams, ['Magpies']);
-  assert.deepEqual(p.counts, { same: 1, new: 2, unplaced: 1, elsewhere: 1, 'no-team': 2 });
+  assert.deepEqual(p.counts, { same: 1, new: 2, unplaced: 1, elsewhere: 1, 'also-listed': 0, 'no-team': 2 });
   assert.equal((await view()).signups.some(s => s.name === 'Eve Placed'), false, 'a preview writes nothing');
 });
 
