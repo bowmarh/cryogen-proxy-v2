@@ -26,3 +26,9 @@ test('DIRT never removes once a stage is played, and respects squad size', async
   assert.equal(s.removed, 0); assert.equal(s.placed, 1); assert.equal(s.skipped.length, 1);
   assert.ok(!cmds.some(c => c[0] === 'HDEL'));
 });
+test('sheet team names match app teams ignoring a leading "The"', async () => {
+  const { api, cmds } = mk(0, { teams: [{ name: 'The Alpha', riders: [{ name: 'X', zwid: '1' }] }] }, 'r', lib({}));
+  const s = await api.ladderPull('sheet');
+  assert.equal(s.teams, 1); assert.equal(s.placed, 1); assert.deepEqual(s.newOnSheet, []);
+  assert.ok(cmds.some(c => c[0] === 'HSET' && c[2] === 'a|1'));
+});

@@ -20,6 +20,7 @@ test('parseBoard reads the Ladder World Zone / Team Name layout', () => {
     ['', '', '', '', 'Rider', 'ID', 'ZP', '', '', '', '', '', '', '', '', '', '', 'Rider', 'ID', 'ZP'],
     ['', '', 'Team Captain >', '', 'Ann Lee', '123456', 'B', '', '', '', '', '', '', '', '', '', '', 'Bo Dunn', '234567', 'C'],
     ['', '', '', '', 'Cy Ray', '345678', 'C'],
+    ['', '', '', '', 'Team OK'],
     ['', '', '', '', '4 Cat Spread'],
     ['', '', '', '', 'Signed up', '', '2'],
   ];
