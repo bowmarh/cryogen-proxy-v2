@@ -2986,7 +2986,7 @@ async function tttPull(sheetId){
   const b = await TTT_ROUTES['POST /api/ttt/import-board'](syncReq(), { apply: true, overwrite: true, prune: true, sheetId });
   return { signups: a.imported, placed: b.board.placed, removed: b.board.pruned, created: b.board.created, skipped: b.board.skipped.length };
 }
-const LADDER_SHEET_DEFAULT = '1qsmzuaA_92MngiFa2dfzLLjeceTrIG2OgdGP1JhG9RM', DRS_SHEET_DEFAULT = '1AjxdWtxzwAhnksxHZCiZf9Fjkk-TFKJtKaAJgaOCOxA';   // the club's Ladder and DIRT Series workbooks
+const LADDER_SHEET_DEFAULT = '1HYsatRxKkPtV78uIpiZsl1bwboiRMtWtViFeqDPgOUY', DRS_SHEET_DEFAULT = '1AjxdWtxzwAhnksxHZCiZf9Fjkk-TFKJtKaAJgaOCOxA';   // the club's Ladder and DIRT Series workbooks
 const boardSync = require('../lib/boardsync')({
   redis, HttpError, fetchGrid, parseBoard: zrl.parseBoard, ladder, drs,
   riderNames: async () => { try { return (await fetchRoster()).riders.map(r => [String(r.riderId), r.name]); } catch (e) { return []; } },
