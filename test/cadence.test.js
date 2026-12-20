@@ -139,6 +139,7 @@ describe('Cadence checkout and webhook', () => {
     assert.equal(w.calls[0].url, 'https://api.stripe.com/v1/checkout/sessions');
     const p = new URLSearchParams(w.calls[0].body);
     assert.deepEqual([p.get('mode'), p.get('line_items[0][price]'), p.get('line_items[0][quantity]'), p.get('client_reference_id'), p.get('metadata[zwid]'), p.get('metadata[source]')], ['subscription', 'price_cadence', '1', '1003', '1003', 'cadence']);
+    assert.equal(p.get('subscription_data[trial_period_days]'), '7', 'Cadence starts with a 7-day free trial');
     assert.equal(p.get('success_url'), 'https://club.cryogen.team/cadence-coach.html?supporter=thanks');
     assert.equal(p.get('cancel_url'), 'https://club.cryogen.team/cadence-coach.html?supporter=cancelled');
   });
@@ -150,6 +151,7 @@ describe('Cadence checkout and webhook', () => {
     const p = new URLSearchParams(w.calls[0].body);
     assert.equal(p.get('line_items[0][price]'), 'price_club');
     assert.equal(p.get('metadata[source]'), null);
+    assert.equal(p.get('subscription_data[trial_period_days]'), null, 'club checkout has no trial');
     assert.equal(p.get('success_url'), 'https://club.cryogen.team/?supporter=thanks');
     assert.equal(p.get('cancel_url'), 'https://club.cryogen.team/?supporter=cancelled');
   });

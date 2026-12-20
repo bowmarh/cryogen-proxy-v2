@@ -181,6 +181,7 @@ describe('stripe: email-keyed Cadence checkout and webhook', () => {
     assert.deepEqual([p.get('line_items[0][price]'), p.get('customer_email'), p.get('metadata[source]'), p.get('metadata[email]'),
       p.get('subscription_data[metadata][email]'), p.get('client_reference_id'), p.get('metadata[zwid]')],
       ['price_cadence', 'new@example.com', 'cadence', 'new@example.com', 'new@example.com', null, null]);
+    assert.equal(p.get('subscription_data[trial_period_days]'), '7', 'email Cadence checkout starts with a 7-day free trial');
     assert.equal(p.get('success_url'), 'https://cadenceclub.coach/welcome.html?paid=1');
     assert.equal(p.get('cancel_url'), 'https://cadenceclub.coach/');
     await assert.rejects(w.stripe.cadenceCheckout({}, { email: 'not-an-email' }), err => err.status === 400);
