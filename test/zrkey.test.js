@@ -28,3 +28,12 @@ test('the spare alone works, and no key at all says so', async () => {
   delete process.env.ZWIFTRACING_API_KEY_spare; ({ zrFetch, zrKeySet } = load()); assert.equal(zrKeySet(), false);
   await assert.rejects(() => zrFetch('u', {}, async () => res(200)), /not set/);
 });
+
+test('the uppercase spare name used in Hostinger is read too', async () => {
+  process.env.ZWIFTRACING_API_KEY = 'main'; delete process.env.ZWIFTRACING_API_KEY_spare; process.env.ZWIFTRACING_API_KEY_SPARE = 'spare-upper';
+  const { zrFetch, zrKeyCount } = load(), seen = [];
+  assert.equal(zrKeyCount(), 2);
+  const r = await zrFetch('u', {}, async (u, o) => { seen.push(o.headers.Authorization); return res(o.headers.Authorization === 'main' ? 429 : 200); });
+  assert.deepEqual(seen, ['main', 'spare-upper']); assert.equal(r.keyUsed, 'spare');
+  delete process.env.ZWIFTRACING_API_KEY_SPARE;
+});
