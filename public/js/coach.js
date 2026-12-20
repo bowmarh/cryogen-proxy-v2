@@ -18,11 +18,13 @@
     b.querySelector('button').onclick = () => b.remove(); document.body.appendChild(b); setTimeout(() => b.remove(), 15000); return true;
   }
   { let n = 0; const t = setInterval(() => { if (supporterNote() || ++n > 40) clearInterval(t); }, 1000); }
-  let st = null, chat = [], busy = false, ride = null, mode = 'coach', rideMode = 'training', plan = null, adaptive = null, oura = null, ouraNote = '', workouts = null;
+  let st = null, chat = [], busy = false, ride = null, mode = 'coach', rideMode = 'training', plan = null, adaptive = null, oura = null, ouraNote = '', garmin = null, garminNote = '', apple = null, appleToken = '', workouts = null;
   // Coming back from Oura (/#oura=<outcome>): say so once on the coach page, then tidy the address.
   try {
     const m = /#oura=(\w+)/.exec(location.hash || '');
     if (m) { sessionStorage.setItem('cg:oura:note', m[1]); history.replaceState(null, '', location.pathname + location.search); }
+    const g = /#garmin=(\w+)/.exec(location.hash || '');
+    if (g) { sessionStorage.setItem('cg:garmin:note', g[1]); history.replaceState(null, '', location.pathname + location.search); }
   } catch (e) { /* the page still works without the note */ }
   const E = s => (typeof esc === 'function' ? esc(s) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
   const root = () => document.getElementById('coach-content');
@@ -38,7 +40,7 @@
   }
   async function open() {
     const el = root(); if (!el) return;
-    try { st = await api('/api/coach/status'); try { plan = await api('/api/plan'); } catch (x) { plan = null; } try { adaptive = await api('/api/coach/intervals'); } catch (x) { adaptive = null; } try { oura = await api('/api/coach/oura'); } catch (x) { oura = null; } try { const n = sessionStorage.getItem('cg:oura:note'); if (n) { sessionStorage.removeItem('cg:oura:note'); ouraNote = { ok: '✓ Oura connected. Your coach can now use readiness and sleep aggregates.', denied: 'No problem, nothing was connected.', expired: 'That Oura link timed out. Please try again.', consent_required: 'Say yes to the AI Coach first, then connect Oura.', not_configured: 'Oura is not configured yet, so nothing was connected.', failed: 'Oura did not confirm that connection. Please try again.' }[n] || ''; } } catch (e) { /* no note */ } try { workouts = await api('/api/plan/workouts'); } catch (x) { workouts = null; } } catch (e) { el.innerHTML = `<div class="card" style="padding:20px;color:#f87171">${E(e.message)}</div>`; return; }
+    try { st = await api('/api/coach/status'); try { plan = await api('/api/plan'); } catch (x) { plan = null; } try { adaptive = await api('/api/coach/intervals'); } catch (x) { adaptive = null; } try { oura = await api('/api/coach/oura'); } catch (x) { oura = null; } try { const n = sessionStorage.getItem('cg:oura:note'); if (n) { sessionStorage.removeItem('cg:oura:note'); ouraNote = { ok: '✓ Oura connected. Your coach can now use readiness and sleep aggregates.', denied: 'No problem, nothing was connected.', expired: 'That Oura link timed out. Please try again.', consent_required: 'Say yes to the AI Coach first, then connect Oura.', not_configured: 'Oura is not configured yet, so nothing was connected.', failed: 'Oura did not confirm that connection. Please try again.' }[n] || ''; } } catch (e) { /* no note */ } try { garmin = await api('/api/coach/garmin'); } catch (x) { garmin = null; } try { apple = await api('/api/coach/apple-health'); } catch (x) { apple = null; } try { const n = sessionStorage.getItem('cg:garmin:note'); if (n) { sessionStorage.removeItem('cg:garmin:note'); garminNote = { ok: '✓ Garmin connected. Sleep and steps aggregates will help your coach.', denied: 'No problem, nothing was connected.', expired: 'That Garmin link timed out. Please try again.', consent_required: 'Say yes to the AI Coach first, then connect Garmin.', not_configured: 'Garmin is not configured yet, so nothing was connected.', failed: 'Garmin did not confirm that connection. Please try again.' }[n] || ''; } } catch (e) { /* no note */ } try { workouts = await api('/api/plan/workouts'); } catch (x) { workouts = null; } } catch (e) { el.innerHTML = `<div class="card" style="padding:20px;color:#f87171">${E(e.message)}</div>`; return; }
     render();
   }
   function render() {
@@ -59,7 +61,7 @@
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"><select class="inp" aria-label="Who to ask" onchange="coachMode(this.value)" style="width:auto"><option value="coach" ${mode === 'coach' ? 'selected' : ''}>🧠 Coach me</option><option value="club" ${mode === 'club' ? 'selected' : ''}>🏁 Ask about the club</option></select><button type="button" style="${btn}" ${busy ? 'disabled' : ''} onclick="coachStory()">📖 My season story</button></div>
       <div style="display:flex;gap:8px"><input id="coach-q" class="inp" maxlength="700" onkeydown="if(event.key==='Enter')coachSend()" style="flex:1" aria-label="Your question" placeholder="${mode === 'club' ? 'Ask about results, teams or fixtures…' : 'Ask your coach…'}"/><button type="button" class="btn-cyan" style="width:auto;padding:0 18px" ${busy ? 'disabled' : ''} onclick="coachSend()">Ask</button></div>
       <div style="font-size:11px;color:#8b95a5;margin-top:6px">${st.tier === 'supporter' ? '⭐ Supporter · ' : ''}${st.remaining} of ${st.limit} questions left ${E(st.period)} · <a href="#" onclick="coachConsent(false);return false">Stop using my numbers</a></div></div>
-      <div class="card" style="padding:14px 16px;margin-top:12px"><b>Explain my ride</b><div style="font-size:12px;color:#8b95a5;margin:4px 0 8px">Choose a FIT file from Zwift or your head unit. It is read here in your browser; only the recorded power and heart rate are sent to the coach, and nothing is kept. Counts as one question.${st.tier === 'free' ? ` Free riders can have ${st.ridesLeft > 0 ? 'one ride explained a month (you have it left)' : 'one ride explained a month (used this month)'}; supporters can explain as many as they like.` : ''}</div><div style="margin:0 0 6px"><label style="font-size:12px"><input type="radio" name="rm" ${rideMode === 'training' ? 'checked' : ''} onchange="coachRideMode('training')"/> Training ride</label> <label style="font-size:12px;margin-left:10px"><input type="radio" name="rm" ${rideMode === 'debrief' ? 'checked' : ''} onchange="coachRideMode('debrief')"/> Race debrief</label></div><input type="file" accept=".fit,application/octet-stream" aria-label="Choose a FIT file" ${st.tier === 'free' && st.ridesLeft === 0 ? 'disabled' : ''} onchange="coachRide(this)"/><div id="coach-ride-msg" role="status" style="font-size:12px;color:#8b95a5;margin-top:6px"></div></div>${rd}${adaptiveCard()}${ouraCard()}${planCard()}${support()}`;
+      <div class="card" style="padding:14px 16px;margin-top:12px"><b>Explain my ride</b><div style="font-size:12px;color:#8b95a5;margin:4px 0 8px">Choose a FIT file from Zwift or your head unit. It is read here in your browser; only the recorded power and heart rate are sent to the coach, and nothing is kept. Counts as one question.${st.tier === 'free' ? ` Free riders can have ${st.ridesLeft > 0 ? 'one ride explained a month (you have it left)' : 'one ride explained a month (used this month)'}; supporters can explain as many as they like.` : ''}</div><div style="margin:0 0 6px"><label style="font-size:12px"><input type="radio" name="rm" ${rideMode === 'training' ? 'checked' : ''} onchange="coachRideMode('training')"/> Training ride</label> <label style="font-size:12px;margin-left:10px"><input type="radio" name="rm" ${rideMode === 'debrief' ? 'checked' : ''} onchange="coachRideMode('debrief')"/> Race debrief</label></div><input type="file" accept=".fit,application/octet-stream" aria-label="Choose a FIT file" ${st.tier === 'free' && st.ridesLeft === 0 ? 'disabled' : ''} onchange="coachRide(this)"/><div id="coach-ride-msg" role="status" style="font-size:12px;color:#8b95a5;margin-top:6px"></div></div>${rd}${adaptiveCard()}${ouraCard()}${garminCard()}${appleCard()}${planCard()}${support()}`;
     const box = document.getElementById('coach-q'); if (box && !busy) box.focus();
   }
   function adaptiveCard() {
@@ -93,6 +95,45 @@
     return `<div class="card" style="padding:12px 16px;margin-top:12px"><b>💍 Oura connected</b> <span style="font-size:12px;color:#8b95a5">(Daily scope only · tokens encrypted, never shown to staff · HRV never stored)</span>${note}
       ${a && (a.readiness || a.sleep7dHours) ? `<div style="font-size:13px;margin-top:6px">${a.readiness ? `Readiness ${E(a.readiness.latest)} (7-day avg ${E(a.readiness.average)})` : ''}${a.readiness && a.sleep7dHours ? ' · ' : ''}${a.sleep7dHours ? `sleep 7-day avg ${E(a.sleep7dHours.average)} h (latest ${E(a.sleep7dHours.latest)} h)` : ''}</div>` : '<div style="font-size:12px;color:#8b95a5;margin-top:6px">No recent readiness or sleep aggregates yet; the coach will use them when Oura has them.</div>'}
       <button type="button" style="${btn};margin-top:10px" onclick="coachOuraDisconnect()">Disconnect and delete my tokens</button></div>`;
+  }
+  function aggLine(a) {
+    if (!a) return 'No recent sleep or steps aggregates yet; the coach will use them when they arrive.';
+    const bits = [];
+    if (a.sleepHours) bits.push('sleep 7-day avg ' + a.sleepHours.average + ' h (latest ' + a.sleepHours.latest + ' h)');
+    if (a.sleepScore) bits.push('sleep score ' + a.sleepScore.latest);
+    if (a.steps) bits.push('steps 7-day avg ' + a.steps.average);
+    return bits.length ? bits.join(' · ') : 'No recent sleep or steps aggregates yet.';
+  }
+  function garminCard() {
+    if (!garmin) return '';
+    const note = garminNote ? `<div role="status" style="font-size:13px;margin:6px 0">${E(garminNote)}</div>` : '';
+    if (!garmin.configured) return `<div class="card" style="padding:12px 16px;margin-top:12px"><b>⌚ Connect Garmin (optional)</b>${note}
+      <div style="font-size:12px;color:#8b95a5;margin:4px 0 8px">${E(garmin.detail || 'Garmin is not configured yet.')}</div></div>`;
+    if (!garmin.connected) return `<div class="card" style="padding:12px 16px;margin-top:12px"><b>⌚ Connect Garmin (optional)</b>${note}
+      <div style="font-size:12px;color:#8b95a5;margin:4px 0 8px">Let your coach use sleep and steps aggregates only. HRV and raw Garmin data are never stored. Tokens are stored encrypted, never visible to staff, and you can disconnect any time (that deletes them).</div>
+      <label style="display:block;font-size:13px;margin-top:8px"><input id="garmin-consent" type="checkbox"/> ${E(garmin.consentText || 'I consent to the club reading sleep and steps aggregates from Garmin for my coaching')}</label>
+      <button type="button" class="btn-cyan" style="width:auto;padding:8px 18px;font-size:13px;margin-top:10px" onclick="coachGarminConnect()">Connect Garmin</button>
+      <div id="garmin-msg" role="status" style="font-size:12px;color:#8b95a5;margin-top:6px"></div></div>`;
+    return `<div class="card" style="padding:12px 16px;margin-top:12px"><b>⌚ Garmin connected</b> <span style="font-size:12px;color:#8b95a5">(sleep/steps aggregates · tokens encrypted, never shown to staff · HRV never stored)</span>${note}
+      <div style="font-size:13px;margin-top:6px">${E(aggLine(garmin.aggregates))}</div>
+      <button type="button" style="${btn};margin-top:10px" onclick="coachGarminDisconnect()">Disconnect and delete my tokens</button></div>`;
+  }
+  function appleCard() {
+    if (!apple) return '';
+    const steps = (apple.instructions || []).map(x => `<li>${E(x)}</li>`).join('');
+    const tokenBox = appleToken ? `<div style="font-size:13px;margin-top:8px">Your intake token (shown once, copy it into your Shortcut):<br/><code style="word-break:break-all">${E(appleToken)}</code><br/>Intake URL: <code style="word-break:break-all">${E(apple.intakeUrl || '')}</code></div>` : '';
+    if (!apple.connected) return `<div class="card" style="padding:12px 16px;margin-top:12px"><b>🍎 Apple Health via Shortcut (optional)</b>
+      <div style="font-size:12px;color:#8b95a5;margin:4px 0 8px">Apple Health has no web API, so your own iOS Shortcut sends daily sleep hours and steps. HRV is never stored, your token is stored only as a hash, and you can disconnect any time (that deletes token and aggregates).</div>
+      <label style="display:block;font-size:13px;margin-top:8px"><input id="apple-consent" type="checkbox"/> ${E(apple.consentText || 'I consent to sending sleep hours and steps from Apple Health for my coaching')}</label>
+      <button type="button" class="btn-cyan" style="width:auto;padding:8px 18px;font-size:13px;margin-top:10px" onclick="coachAppleConnect()">Get my Shortcut token</button>
+      <div id="apple-msg" role="status" style="font-size:12px;color:#8b95a5;margin-top:6px"></div>${tokenBox}
+      <ol style="margin:8px 0 0 18px;font-size:12px;color:#8b95a5">${steps}</ol></div>`;
+    return `<div class="card" style="padding:12px 16px;margin-top:12px"><b>🍎 Apple Health Shortcut connected</b> <span style="font-size:12px;color:#8b95a5">(sleep/steps aggregates · token stored as hash · HRV never stored)</span>
+      <div style="font-size:13px;margin-top:6px">${E(aggLine(apple.aggregates))}</div>${tokenBox}
+      <ol style="margin:8px 0 0 18px;font-size:12px;color:#8b95a5">${steps}</ol>
+      <button type="button" style="${btn};margin-top:10px" onclick="coachAppleConnect()">New token (replaces the old one)</button>
+      <button type="button" style="${btn};margin-top:10px" onclick="coachAppleDisconnect()">Disconnect and delete</button>
+      <div id="apple-msg" role="status" style="font-size:12px;color:#8b95a5;margin-top:6px"></div></div>`;
   }
   // The weekly plan: a supporter extra, sent on Monday to Discord or as a notification, and kept here to read.
   function planCard() {
@@ -137,6 +178,10 @@
   window.coachIntervalsDisconnect = async () => { try { adaptive = await api('/api/coach/intervals/disconnect', {}); render(); } catch (e) { alert(e.message); } };
   window.coachOuraConnect = async () => { const msg = document.getElementById('oura-msg'); try { msg.textContent = 'Taking you to Oura…'; const d = await api('/api/coach/oura/connect', { consent: document.getElementById('oura-consent').checked, version: oura && oura.consentVersion }); if (!d.authorizeUrl) throw new Error('Oura is not configured yet.'); location.href = d.authorizeUrl; } catch (e) { msg.textContent = '⚠️ ' + e.message; } };
   window.coachOuraDisconnect = async () => { try { oura = await api('/api/coach/oura/disconnect', {}); ouraNote = 'Oura disconnected. Stored tokens were deleted.'; render(); } catch (e) { alert(e.message); } };
+  window.coachGarminConnect = async () => { const msg = document.getElementById('garmin-msg'); try { msg.textContent = 'Taking you to Garmin…'; const d = await api('/api/coach/garmin/connect', { consent: document.getElementById('garmin-consent').checked }); if (!d.authorizeUrl) throw new Error('Garmin is not configured yet.'); location.href = d.authorizeUrl; } catch (e) { msg.textContent = '⚠️ ' + e.message; } };
+  window.coachGarminDisconnect = async () => { try { garmin = await api('/api/coach/garmin/disconnect', {}); garminNote = 'Garmin disconnected. Stored tokens and aggregates were deleted.'; render(); } catch (e) { alert(e.message); } };
+  window.coachAppleConnect = async () => { const msg = document.getElementById('apple-msg'); try { const box = document.getElementById('apple-consent'); const d = await api('/api/coach/apple-health/connect', { consent: box ? box.checked : true }); appleToken = d.token || ''; apple = await api('/api/coach/apple-health'); render(); } catch (e) { if (msg) msg.textContent = '⚠️ ' + e.message; else alert(e.message); } };
+  window.coachAppleDisconnect = async () => { try { apple = await api('/api/coach/apple-health/disconnect', {}); appleToken = ''; render(); } catch (e) { alert(e.message); } };
   window.coachZwo = async i => { try { const r = await fetch('/api/plan/workout.zwo?index=' + i, { headers: tttHeaders() }); if (!r.ok) throw new Error('HTTP ' + r.status); const blob = await r.blob(), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = (workouts.workouts[i].name || 'cryogen-workout').replace(/[^a-z0-9]+/gi, '-') + '.zwo'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } catch (e) { alert(e.message); } };
   window.coachPushIntervals = async () => { try { const d = await api('/api/plan/push-intervals', {}); workouts = await api('/api/plan/workouts'); alert(d.ok ? 'Pushed to your Intervals calendar.' : 'Some workouts could not be pushed; the ones already there were not duplicated.'); render(); } catch (e) { alert(e.message); } };
   window.coachPlan = async on => { try { plan = { ...plan, ...(await api('/api/plan/optin', { on })) }; } catch (e) { alert(e.message); plan = await api('/api/plan').catch(() => plan); } render(); };
