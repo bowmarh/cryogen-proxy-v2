@@ -8,9 +8,10 @@ const h = require('./helpers');
 h.setEnv();
 let app, world, admin;
 const CATS = ['Diamond', 'Diamond', 'Ruby', 'Ruby', 'Ruby', 'Emerald', 'Emerald', 'Emerald', 'Sapphire'];
+const ZMAPS = [5.0, 4.9, 4.7, 4.6, 4.5, 4.4, 4.3, 4.2, 3.7];
 const RATINGS = [2300, 2250, 2100, 2050, 2000, 1900, 1850, 1800, 1700];
 before(async () => {
-  world = h.createWorld({ riders: CATS.map((cat, i) => ({ riderId: 2000 + i, name: `Lad ${i}`, country: 'gb', zpCategory: 'B', race: { current: { rating: RATINGS[i], mixed: { category: cat } } } })) });
+  world = h.createWorld({ riders: CATS.map((cat, i) => ({ riderId: 2000 + i, name: `Lad ${i}`, country: 'gb', zpCategory: 'B', power: { wkg300: ZMAPS[i], wkg1200: 3.4 }, race: { current: { rating: RATINGS[i], mixed: { category: cat } } } })) });
   app = await h.startApp(world); admin = await app.login('admin');
 });
 after(() => app.close());
@@ -129,16 +130,16 @@ test('route guidance, one race a day, power-ups, the challenge range and riders 
 
 test('past results nudge the pick, and the pick says why', async () => {
   const { suggest } = require('../lib/ladder')({ redis() {}, HttpError: Error, text() {}, requireRole() {}, roleFromRequest() {}, memberFromRequest() {}, discord() {}, discordEscape: x => x, getRiders() {}, siteUrl: '' });
-  const c = (zwid, rating, form) => ({ zwid, cat: 'Ruby', rating, pref: 0, form });
-  const six = [c('a', 2000), c('b', 1999), c('c', 1998), c('d', 1997), c('e', 1996), c('f', 1975, { races: 5, avg: 9.5 })];
-  assert.ok(suggest(six).zwids.includes('f'), 'a rider averaging 9.5 points a race beats one rated 20 higher');
-  assert.ok(!suggest([...six.slice(0, 5), c('f', 1975, { races: 1, avg: 10 })]).zwids.includes('f'), 'one race is not enough to count');
+  const c = (zwid, zmap, form) => ({ zwid, zmap, pref: 0, form });
+  const six = [c('a', 5.00), c('b', 4.99), c('c', 4.98), c('d', 4.97), c('e', 4.96), c('f', 4.75, { races: 5, avg: 9.5 })];
+  assert.ok(suggest(six).zwids.includes('f'), 'a rider averaging 9.5 points a race beats one 0.20 w/kg stronger');
+  assert.ok(!suggest([...six.slice(0, 5), c('f', 4.75, { races: 1, avg: 10 })]).zwids.includes('f'), 'one race is not enough to count');
 
   for (let i = 0; i < 7; i++) await post('roster', { zwid: ID(i) });
   const m = await match(100);
   await post('availability', { match: m.id, zwid: ID(1), status: 'yes' });
   const s = (await app.get(`/api/ladder/suggest?match=${m.id}`, { token: admin })).body;
-  assert.match(s.why[s.zwids[0]], /vELO \d+/);
+  assert.match(s.why[s.zwids[0]], /zMAP \d+\.\d\d w\/kg/);
   await post('auto-lineup', { match: m.id });
   assert.ok((await app.get('/api/ladder', { token: admin })).body.matches[0].lineupInfo.every(r => r.why), 'each rider carries a reason');
 });
