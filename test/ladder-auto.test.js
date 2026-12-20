@@ -175,3 +175,24 @@ test('with the ladder table pasted in, our rung is found and the planner names o
   assert.match(p.draft, /would like to challenge Fifth to a Club Ladder match/);
   assert.equal(p.standings.teams, 7);
 });
+
+test('captain-set proposal dates persist, replace the suggestions and rebuild the draft', async () => {
+  for (let i = 0; i < 6; i++) await post('roster', { zwid: ID(i) });
+  const day = n => new Date(Date.now() + n * 86400000).toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+  const slots = [{ date: day(9), time: '20:00' }, { date: day(6), time: '18:45' }];
+  assert.equal((await post('proposals', { slots })).status, 200);
+  const p = (await app.get('/api/ladder/planner', { token: admin })).body;
+  assert.equal(p.proposalsSaved, true);
+  assert.deepEqual(p.slots.map(s => [s.date, s.time]), [[day(6), '18:45'], [day(9), '20:00']], 'sorted, saved times not the 19:30 suggestion');
+  assert.match(p.draft, /18:45 UK.*20:00 UK/);
+  // Validation: past, duplicate, too many, malformed.
+  assert.equal((await post('proposals', { slots: [{ date: day(-1), time: '19:30' }] })).status, 400);
+  assert.equal((await post('proposals', { slots: [slots[0], slots[0]] })).status, 400);
+  assert.equal((await post('proposals', { slots: [slots[0], slots[1], slots[0], slots[1]] })).status, 400);
+  assert.equal((await post('proposals', { slots: [{ date: day(6), time: '7pm' }] })).status, 400);
+  assert.equal((await app.get('/api/ladder/planner', { token: admin })).body.slots.length, 2, 'failed saves change nothing');
+  // Clearing returns to the suggested free days.
+  await post('proposals', { slots: [] });
+  const q = (await app.get('/api/ladder/planner', { token: admin })).body;
+  assert.equal(q.proposalsSaved, false); assert.equal(q.slots.length, 3);
+});
