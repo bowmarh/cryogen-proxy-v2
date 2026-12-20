@@ -7,8 +7,9 @@ const h = require('./helpers');
 h.setEnv();
 let app, world, admin;
 const CATS = ['Diamond', 'Diamond', 'Ruby', 'Ruby', 'Ruby', 'Emerald', 'Emerald', 'Emerald', 'Sapphire', 'Sapphire', 'Sapphire', 'Amethyst', 'Amethyst', 'Platinum', 'Gold', ''];
+const ZMAPS = [5.0, 4.9, 4.7, 4.6, 4.5, 4.4, 4.3, 4.2, 3.7, 3.6, 3.5, 3.1, 3.0, 2.7, 2.3, 0];
 before(async () => {
-  world = h.createWorld({ riders: CATS.map((cat, i) => ({ riderId: 2000 + i, name: `Lad ${i}`, country: 'gb', zpCategory: 'B', race: { current: cat ? { rating: 2300 - i * 50, mixed: { category: cat } } : undefined } })) });
+  world = h.createWorld({ riders: CATS.map((cat, i) => ({ riderId: 2000 + i, name: `Lad ${i}`, country: 'gb', zpCategory: 'B', power: { wkg300: ZMAPS[i], wkg1200: 3.4 }, race: { current: cat ? { rating: 2300 - i * 50, mixed: { category: cat } } : undefined } })) });
   app = await h.startApp(world); admin = await app.login('admin');
 });
 after(() => app.close());

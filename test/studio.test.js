@@ -8,7 +8,7 @@ let app, world, admin, mod;
 const DRAFT = { discord: 'Great race! {R1} was brilliant. https://club.test/club.html', telegram: 'Telegram: race done. {R1}', bluesky: 'Race done {R1} https://club.test/club.html', facebook: 'FB post', instagram: 'IG caption #CRYOGEN', whatsapp: 'WA text', strava: 'Strava text', website: { title: 'Race report', body: 'Para one.\n\nPara two {R1}.' }, email: { subject: 'Race report', body: 'Email body' } };
 const CH = ['DISCORD_WEBHOOK_PUBLIC', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID', 'BLUESKY_HANDLE', 'BLUESKY_APP_PASSWORD', 'STUDIO_HOOK_FACEBOOK', 'STUDIO_HOOK_INSTAGRAM', 'STUDIO_HOOK_OTHER', 'STUDIO_HOOK_EMAIL'];
 before(async () => {
-  world = h.createWorld({ riders: [0, 1, 2, 3, 4].map(i => ({ riderId: 4000 + i, name: `Club Rider ${i}`, country: 'gb', zpCategory: 'B', race: { current: { rating: 1200, mixed: { category: 'Ruby' } } } })) });
+  world = h.createWorld({ riders: [0, 1, 2, 3, 4].map(i => ({ riderId: 4000 + i, name: `Club Rider ${i}`, country: 'gb', zpCategory: 'B', power: { wkg300: 5 - i * 0.1, wkg1200: 3.4 }, race: { current: { rating: 1200, mixed: { category: 'Ruby' } } } })) });
   world.members = world.members.filter(m => m.status !== 'left');
   app = await h.startApp(world); admin = { token: await app.login('admin') }; mod = { token: await app.login('mod') };
 });

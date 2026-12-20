@@ -126,7 +126,14 @@
   }
   window.communityHideStart = () => { try { localStorage.setItem('cg:started:hide', '1'); } catch (e) { /* hidden for this visit */ } loadSignups(); };
   window.communitySignup = async (series, out) => {
-    try { await api('/api/me/signups', { series, out }); }
+    let zmap;
+    if (series === 'ladder' && !out) {
+      const v = prompt('Your zMAP in w/kg (for example 4.26). Find it on zwift.com → your profile → Power tab. Ladder teams are picked inside a 1.20 w/kg zMAP spread, so captains need it:', '');
+      if (v === null) return;
+      zmap = Number(v);
+      if (!(zmap > 0 && zmap < 10)) { alert('That does not look like a zMAP in w/kg. Try again with a number like 4.26.'); return; }
+    }
+    try { await api('/api/me/signups', { series, out, zmap }); }
     catch (e) {
       if (series === 'zrl' && /time zone/.test(e.message)) {
         const r = prompt('Which ZRL time zone(s) can you race in? Type eu, am and/or ap (Europe, Americas, Asia-Pacific), separated by commas:', 'eu');

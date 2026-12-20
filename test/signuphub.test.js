@@ -45,9 +45,12 @@ test('TTT: one tap signs up and leaving removes the entry', async () => {
 });
 
 test('Ladder and DIRT: a rider puts their name forward and the series staff see the list', async () => {
-  assert.equal(ser((await app.post('/api/me/signups', { series: 'ladder' }, { token: rider })).body, 'ladder').signedUp, true);
+  assert.equal((await app.post('/api/me/signups', { series: 'ladder' }, { token: rider })).status, 400, 'Ladder sign-up asks for zMAP, not vELO');
+  const joined = await app.post('/api/me/signups', { series: 'ladder', zmap: 4.26 }, { token: rider });
+  assert.equal(ser(joined.body, 'ladder').signedUp, true);
+  assert.equal(ser(joined.body, 'ladder').zmap, 4.26);
   const list = (await app.get('/api/ladder/interest', { token: admin })).body.riders;
-  assert.deepEqual(list.map(r => r.zwid), ['1002']);
+  assert.deepEqual(list.map(r => [r.zwid, r.zmap]), [['1002', 4.26]]);
   assert.ok([401, 403].includes((await app.get('/api/ladder/interest', { token: rider })).status));
   await app.post('/api/me/signups', { series: 'ladder', out: true }, { token: rider });
   assert.equal((await app.get('/api/ladder/interest', { token: admin })).body.riders.length, 0);

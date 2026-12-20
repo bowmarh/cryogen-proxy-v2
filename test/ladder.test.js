@@ -1,5 +1,5 @@
 'use strict';
-// Zwift Club Ladder: a roster of up to 15, five-rider line-ups inside three vELO ranks, a challenge with route, time and private link, the
+// Zwift Club Ladder: a roster of up to 15, five-rider line-ups inside a 1.20 w/kg zMAP spread, a match with route, time and private link, the
 // result (10 points for 1st down to 1 for 10th) and the notices in between.
 const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
@@ -8,9 +8,10 @@ const h = require('./helpers');
 h.setEnv();
 let app, world, admin, mod;
 const CATS = ['Diamond', 'Diamond', 'Ruby', 'Ruby', 'Ruby', 'Emerald', 'Emerald', 'Emerald', 'Sapphire', 'Sapphire', 'Sapphire', 'Amethyst', 'Amethyst', 'Platinum', 'Gold', ''];
+const ZMAPS = [5.0, 4.9, 4.7, 4.6, 4.5, 4.4, 4.3, 4.2, 3.7, 3.6, 3.5, 3.1, 3.0, 2.7, 2.3, 0];
 const RATINGS = [2300, 2250, 2100, 2050, 2000, 1900, 1850, 1800, 1700, 1650, 1600, 1450, 1400, 1300, 1100, 0];
 before(async () => {
-  world = h.createWorld({ riders: CATS.map((cat, i) => ({ riderId: 2000 + i, name: `Lad ${i}`, country: 'gb', zpCategory: 'B', race: { current: cat ? { rating: RATINGS[i], mixed: { category: cat } } : undefined } })) });
+  world = h.createWorld({ riders: CATS.map((cat, i) => ({ riderId: 2000 + i, name: `Lad ${i}`, country: 'gb', zpCategory: 'B', power: { wkg300: ZMAPS[i], wkg1200: 3.4 }, race: { current: cat ? { rating: RATINGS[i], mixed: { category: cat } } : undefined } })) });
   app = await h.startApp(world); admin = await app.login('admin'); mod = await app.login('mod');
 });
 after(() => app.close());
@@ -33,7 +34,7 @@ test('only signed-in riders and staff see the ladder; only staff change it', asy
   assert.equal((await get(await app.memberSession('1002'))).status, 200);
 });
 
-test('the roster holds fifteen riders at most, takes names from the club roster and shows their vELO category', async () => {
+test('the roster holds fifteen riders at most, takes names from the club roster and shows their zMAP, strongest first', async () => {
   await addAll(15);
   const full = await post('roster', { zwid: ID(15) });
   assert.equal(full.status, 409);
@@ -42,19 +43,20 @@ test('the roster holds fifteen riders at most, takes names from the club roster 
   assert.equal((await post('roster', { zwid: 'abc' })).status, 400);
   const v = (await get()).body;
   assert.equal(v.roster.length, 15);
-  assert.deepEqual(v.roster.slice(0, 2).map(r => [r.name, r.cat, r.rating]), [['Lad 0', 'Diamond', 2300], ['Lad 1', 'Diamond', 2250]], 'best category and rating first');
+  assert.deepEqual(v.roster.slice(0, 2).map(r => [r.name, r.zmap]), [['Lad 0', 5], ['Lad 1', 4.9]], 'strongest zMAP first');
+  assert.equal(v.limits.spread, 1.2); assert.equal(v.spreadAudit.ok, false, 'a 2.70 spread roster breaches and is flagged'); assert.ok(v.spreadAudit.breaches.length >= 1);
   await post('roster', { zwid: ID(14), remove: true });
   assert.equal((await post('roster', { zwid: ID(15) })).status, 200, 'a place opened up');
 });
 
-test('a line-up is at most five riders inside three consecutive vELO ranks', async () => {
+test('a line-up is at most five riders inside a 1.20 w/kg zMAP spread', async () => {
   await addAll(15);
   const m = await newMatch();
   const set = (idx, extra = {}) => post('lineup', { match: m.id, zwids: idx.map(ID), ...extra });
-  assert.equal((await set([0, 2, 5, 3, 6])).status, 200, 'Diamond, Ruby and Emerald');
+  assert.equal((await set([0, 2, 5, 3, 6])).status, 200, 'zMAP 5.00 down to 4.30: spread 0.70');
   const bad = await set([0, 2, 5, 3, 8]);
   assert.equal(bad.status, 400);
-  assert.match(bad.body.error, /spans 4 ranks \(Diamond to Sapphire\)/);
+  assert.match(bad.body.error, /spans 1\.30 w\/kg of zMAP \(3\.70 to 5\.00\); the ladder allows 1\.20/);
   assert.equal((await set([0, 1, 2, 3, 4, 5])).status, 400, 'six riders');
   assert.equal((await set([0, 0, 2])).status, 400, 'the same rider twice');
   assert.equal((await set([0, 15])).status, 400, 'a rider off the roster');
@@ -68,8 +70,8 @@ test('the suggestion is the strongest legal five among riders who have not said 
   await addAll(14);
   const m = await newMatch();
   const s1 = (await app.get(`/api/ladder/suggest?match=${m.id}`, A())).body;
-  assert.deepEqual(s1.zwids.map(Number).sort(), [2000, 2001, 2002, 2003, 2004], 'top five: Diamond and Ruby');
-  assert.equal(s1.window, 'Diamond to Emerald');
+  assert.deepEqual(s1.zwids.map(Number).sort(), [2000, 2001, 2002, 2003, 2004], 'strongest five by zMAP');
+  assert.equal(s1.window, 'zMAP 3.80 to 5.00 w/kg');
   for (const i of [0, 1, 2]) await post('availability', { match: m.id, zwid: ID(i), status: 'no' });
   const s2 = (await app.get(`/api/ladder/suggest?match=${m.id}`, A())).body;
   assert.ok(!s2.zwids.includes(ID(0)) && !s2.zwids.includes(ID(1)), 'those who said no are left out');
@@ -141,7 +143,7 @@ test('posting goes to the ladder channel with the line-up and the private link, 
   const text = app.world.discord.map(p => p.body.content).join('\n');
   assert.match(text, /Ladder line-up\*\*: CRYO-GEN v Team Rocket/);
   assert.match(text, /Private event link:\*\* https:\/\/www\.zwift\.com\/events\/view\/9\?eventSecret=zz/);
-  assert.match(text, /• Lad 0 \(Diamond\)/);
+  assert.match(text, /• Lad 0 \(zMAP 5\.00\)/);
   assert.match(text, /Thu 12 Nov, 19:30 UK/);
   assert.equal((await post('post', { match: m.id, kind: 'lineup' })).status, 429);
   assert.equal((await post('post', { match: m.id, kind: 'callout' })).status, 200);
@@ -190,4 +192,25 @@ test('the private event link is shown only to staff and riders on the ladder ros
   assert.match(await link(admin), /eventSecret=s3cret/);
   assert.match(await link(await app.memberSession(ID(0), { name: 'Lad 0' })), /eventSecret=s3cret/);
   assert.equal(await link(await app.memberSession('1002')), 'hidden', 'a club member not on the roster does not get it');
+});
+
+test('zMAP: declared at roster add, self-declared later, and a breach suggests a fitting team without moving anyone', async () => {
+  await post('team', { name: 'Gears of Glory' });
+  const gears = (await get()).body.teams.find(t => t.name === 'Gears of Glory');
+  // Gears riders sit around 3.5-3.7; Keith-like rider at 3.6 on the strong team breaches there but fits Gears.
+  for (const i of [8, 9, 10]) await post('roster', { zwid: ID(i), team: gears.id });
+  const main = (await get()).body.teams[0];
+  for (const i of [0, 1, 2, 3]) await post('roster', { zwid: ID(i), team: main.id });
+  await post('roster', { zwid: ID(15), name: 'Keith S', zmap: 3.6, team: main.id });
+  const v = (await app.get(`/api/ladder?team=${main.id}`, { token: admin })).body;
+  const breach = v.spreadAudit.breaches.find(b => b.zwid === ID(15));
+  assert.ok(breach, JSON.stringify(v.spreadAudit));
+  assert.match(breach.suggestion, /would fit Gears of Glory/);
+  assert.ok(v.roster.some(r => r.zwid === ID(15)), 'suggestion only: still on the original roster');
+  // self-declare updates the figure
+  const keith = await app.memberSession(ID(15), { name: 'Keith S' });
+  const after = await post('zmap', { team: main.id, zmap: 4.9 }, keith);
+  assert.equal(after.status, 200);
+  assert.equal(after.body.roster.find(r => r.zwid === ID(15)).zmap, 4.9, 'declared figure used where the roster has no power data');
+  assert.equal((await post('zmap', { team: main.id, zmap: 99 }, keith)).status, 400);
 });

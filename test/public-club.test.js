@@ -8,7 +8,7 @@ h.setEnv();
 let app, admin;
 const CATS = ['Diamond', 'Diamond', 'Ruby', 'Ruby', 'Ruby'];
 before(async () => {
-  const world = h.createWorld({ riders: CATS.map((cat, i) => ({ riderId: 2000 + i, name: `Secret Rider ${i}`, country: 'gb', zpCategory: 'B', race: { current: { rating: 2300 - i * 50, mixed: { category: cat } } } })) });
+  const world = h.createWorld({ riders: CATS.map((cat, i) => ({ riderId: 2000 + i, name: `Secret Rider ${i}`, country: 'gb', zpCategory: 'B', power: { wkg300: 5 - i * 0.1, wkg1200: 3.4 }, race: { current: { rating: 2300 - i * 50, mixed: { category: cat } } } })) });
   app = await h.startApp(world); admin = await app.login('admin');
 });
 after(() => app.close());
