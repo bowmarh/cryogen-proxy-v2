@@ -5,7 +5,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const cadenceOrigin = require('../lib/cadenceOrigin');   // Slice A5: the one extra CORS origin (cadenceclub.coach), Cadence paths only
-const tttBoard = require('../lib/tttboard');   // TTT TEAM LIST board reading + import planning (converges on double-listed riders)
+const tttBoard = require('../lib/tttboard');
+const smokeAlert = require('../lib/smokealert');   // one post-deploy failure alert per hour per failing-check set, not one per retry   // TTT TEAM LIST board reading + import planning (converges on double-listed riders)
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, '..', 'public'); // local dev only; Vercel serves public/ itself
@@ -3505,8 +3506,19 @@ async function route(req, res){
     await check('Sign-in', async () => { const r = await authsec.selfCheck(); if (r.unreadable.length) throw new Error(`${r.unreadable.length} authenticator(s) can no longer be opened: was AUTH_ENC_KEY changed?`); if (!r.levels.admin || !r.levels.mod) throw new Error(`${!r.levels.admin ? 'Administrator' : 'Moderator'} sign-in is not set up (password missing)`); return `${r.authenticators} authenticator(s) readable; owner ${r.levels.owner ? 'set' : 'not set'}`; });
     await check('Static pages', async () => { const fs = require('fs'), path = require('path'); for (const f of ['index.html', 'join.html', 'race.html', 'js/app.js', 'js/control.js']) if (!fs.existsSync(path.join(__dirname, '..', 'public', f))) throw new Error(`${f} is missing`); return 'present'; });
     const ok = checks.every(c => c.ok);
-    if (!ok) await push.sendStaff({ title: 'CRYO-GEN: post-deploy check failed', body: checks.filter(c => !c.ok).map(c => c.name).join(', '), url: SITE_URL }).catch(() => {});
-    if (!ok) await discord('admin', { content: `🚨 **Post-deploy check failed:**\n${checks.filter(c => !c.ok).map(c => `- ${c.name}: ${c.detail}`).join('\n')}\n${SITE_URL}` }).catch(() => {});
+    if (!ok) {
+      // The workflow retries three times and every deploy re-runs this, so alert once per hour for the same
+      // set of failing checks (names only: details like a paused-send subject change between retries).
+      let alert = true;
+      try {
+        const [lastRaw] = await redis([['GET', 'cg:smoke:alert']]);
+        const last = lastRaw ? JSON.parse(lastRaw) : null;
+        alert = smokeAlert.shouldAlert(last, checks, Date.now());
+        if (alert) await redis([['SET', 'cg:smoke:alert', JSON.stringify({ sig: smokeAlert.signature(checks), at: Date.now() })]]);
+      } catch (e) { /* storage trouble is itself a failing check above; still alert */ }
+      if (alert) await push.sendStaff({ title: 'CRYO-GEN: post-deploy check failed', body: checks.filter(c => !c.ok).map(c => c.name).join(', '), url: SITE_URL }).catch(() => {});
+      if (alert) await discord('admin', { content: `🚨 **Post-deploy check failed:**\n${checks.filter(c => !c.ok).map(c => `- ${c.name}: ${c.detail}`).join('\n')}\n${SITE_URL}` }).catch(() => {});
+    }
     return sendJSON(res, ok ? 200 : 503, { ok, checks });
   }
 
