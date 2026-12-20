@@ -3190,7 +3190,7 @@ const adaptiveCoach = require('../lib/adaptivecoach')({ redis, HttpError, member
 const oura = require('../lib/oura')({ redis, HttpError, memberFromRequest,   // optional Oura (Daily scope only) readiness/sleep aggregates for opted-in coach riders; tokens sealed, never staff-visible; off until OURA_CLIENT_ID/OURA_CLIENT_SECRET are set
   signState: payload => signToken('oura-state', payload, 10 * 60 * 1000),
   readState: token => { const sess = sessionFromRequest({ headers: { authorization: `Bearer ${token}` } }); return sess && sess.role === 'oura-state' ? sess : null; } });
-const wearables = require('../lib/wearables')({ redis, HttpError, memberFromRequest,   // Garmin (partner-gated; off until GARMIN_*/CADENCE_GARMIN_* set) + Apple Health Shortcut intake; aggregates only, HRV never stored
+const wearables = require('../lib/wearables')({ redis, HttpError, memberFromRequest,   // Garmin (partner-gated) + Whoop/Polar OAuth + Apple Health Shortcut intake; aggregates only, HRV never stored; off until GARMIN_*/WHOOP_*/POLAR_* (+ CADENCE_* twins) set
   customers: { byToken: t => cadenceCustomers.byToken(t) },
   signState: payload => signToken('garmin-state', payload, 10 * 60 * 1000),
   readState: token => { const sess = sessionFromRequest({ headers: { authorization: `Bearer ${token}` } }); return sess && sess.role === 'garmin-state' ? sess : null; } });
@@ -3591,6 +3591,27 @@ async function route(req, res){
     const outcome = await wearables.garminCallback('cadence', parsed.query).catch(() => 'failed');
     const cadenceSite = String(process.env.CADENCE_SITE_URL || 'https://cadenceclub.coach').replace(/\/+$/, '');
     res.writeHead(302, { Location: `${cadenceSite}/dashboard.html?garmin=${outcome}`, 'Cache-Control': 'no-store' }); return res.end();
+  }
+  for (const prov of ['whoop', 'polar']){   // Whoop/Polar: Cadence connect+callback (via cadenceclub.coach bridge) and club callback
+    const label = prov === 'whoop' ? 'Whoop' : 'Polar';
+    if (pathname === `/api/cadence/${prov}/connect` && req.method === 'GET'){
+      const customer = await cadenceCustomers.byToken(parsed.query.token).catch(() => null);
+      if (!customer) return sendJSON(res, 401, { error: 'That Cadence link is not valid. Open the link from your welcome email.' });
+      if (!['active', 'trialing'].includes(String(customer.status || '').toLowerCase())) return sendJSON(res, 403, { error: `Your Cadence subscription is not active, so ${label} cannot be connected. You can still disconnect.` });
+      try {
+        const out = await wearables.providerConnect('cadence', prov, wearables.cadenceOwner(customer.email), parsed.query.consent === '1');
+        res.writeHead(302, { Location: out.authorizeUrl, 'Cache-Control': 'no-store' }); return res.end();
+      } catch (e) { return sendJSON(res, e.status || 502, { error: e.message || `${label} connect did not finish. Please try again.` }); }
+    }
+    if (pathname === `/api/cadence/${prov}/callback` && req.method === 'GET'){   // via cadenceclub.coach/api/<prov>/callback bridge
+      const outcome = await wearables.providerCallback('cadence', prov, parsed.query).catch(() => 'failed');
+      const cadenceSite = String(process.env.CADENCE_SITE_URL || 'https://cadenceclub.coach').replace(/\/+$/, '');
+      res.writeHead(302, { Location: `${cadenceSite}/dashboard.html?${prov}=${outcome}`, 'Cache-Control': 'no-store' }); return res.end();
+    }
+    if (pathname === `/api/${prov}/callback` && req.method === 'GET'){   // the club app's registered callback
+      const outcome = await wearables.providerCallback('club', prov, parsed.query).catch(() => 'failed');
+      res.writeHead(302, { Location: `/#${prov}=${outcome}`, 'Cache-Control': 'no-store' }); return res.end();
+    }
   }
   if (pathname === '/api/garmin/callback' && req.method === 'GET'){   // the club Garmin app's registered callback
     const outcome = await wearables.garminCallback('club', parsed.query).catch(() => 'failed');

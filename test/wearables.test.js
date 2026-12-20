@@ -156,3 +156,167 @@ test('cadence apple: active connects, frozen cannot, intake is audience-scoped',
   assert.equal(st.connected, true);
   assert.equal(st.aggregates.sleepHours.latest, 6.5);
 });
+
+// ---- Whoop + Polar ---------------------------------------------------------
+const WP_ENV = { WHOOP_CLIENT_ID: 'w-club-id', WHOOP_CLIENT_SECRET: 'w-club-secret',
+  CADENCE_WHOOP_CLIENT_ID: 'w-cad-id', CADENCE_WHOOP_CLIENT_SECRET: 'w-cad-secret',
+  POLAR_CLIENT_ID: 'p-club-id', POLAR_CLIENT_SECRET: 'p-club-secret',
+  CADENCE_POLAR_CLIENT_ID: 'p-cad-id', CADENCE_POLAR_CLIENT_SECRET: 'p-cad-secret' };
+
+function makeProviders(env = WP_ENV) {
+  const hashes = new Map(), strings = new Map(), calls = [];
+  const redis = async cmds => cmds.map(([op, key, ...rest]) => {
+    if (op === 'HGET') { const h = hashes.get(key); return h && rest[0] in h ? h[rest[0]] : null; }
+    if (op === 'HSET') { const h = hashes.get(key) || {}; h[rest[0]] = rest[1]; hashes.set(key, h); return 1; }
+    if (op === 'HDEL') { const h = hashes.get(key); if (h) delete h[rest[0]]; return 1; }
+    if (op === 'GET') return strings.has(key) ? strings.get(key) : null;
+    if (op === 'DEL') { strings.delete(key); return 1; }
+    if (op === 'SET') { if (rest.includes('NX') && strings.has(key)) return null; strings.set(key, rest[0]); return 'OK'; }
+    throw new Error('redis op ' + op);
+  });
+  hashes.set('cg:coach:consent', { 123: '1' });
+  const fetchImpl = async (url, opts = {}) => {
+    calls.push({ url: String(url), opts });
+    const u = new URL(String(url));
+    if (u.hostname === 'api.prod.whoop.com' && u.pathname === '/oauth/oauth2/token') {
+      const body = new URLSearchParams(opts.body);
+      if (body.get('grant_type') === 'refresh_token') {
+        assert.equal(body.get('scope'), 'offline');
+        return json({ access_token: 'w-access-2', refresh_token: 'w-refresh-2', expires_in: 3600 });
+      }
+      assert.equal(body.get('grant_type'), 'authorization_code');
+      assert.ok(body.get('client_id')); assert.ok(body.get('client_secret'));
+      return json({ access_token: 'w-access', refresh_token: 'w-refresh', expires_in: 3600 });
+    }
+    if (u.hostname === 'api.prod.whoop.com' && u.pathname === '/developer/v2/recovery') {
+      return json({ records: [{ created_at: '2026-12-20T07:00:00Z', score_state: 'SCORED',
+        score: { recovery_score: 82, hrv_rmssd_milli: 61, resting_heart_rate: 47, spo2_percentage: 97 } },
+        { created_at: '2026-12-19T07:00:00Z', score_state: 'PENDING_SCORE', score: null }] });
+    }
+    if (u.hostname === 'api.prod.whoop.com' && u.pathname === '/developer/v2/activity/sleep') {
+      return json({ records: [{ end: '2026-12-20T06:30:00Z', nap: false, score_state: 'SCORED',
+        score: { sleep_performance_percentage: 91, respiratory_rate: 14,
+          stage_summary: { total_light_sleep_time_milli: 4 * 3600000, total_slow_wave_sleep_time_milli: 1.5 * 3600000,
+            total_rem_sleep_time_milli: 2 * 3600000, total_awake_time_milli: 1800000 } } },
+        { end: '2026-12-20T15:00:00Z', nap: true, score_state: 'SCORED',
+          score: { sleep_performance_percentage: 50, stage_summary: { total_light_sleep_time_milli: 3600000 } } }] });
+    }
+    if (u.hostname === 'api.prod.whoop.com' && u.pathname === '/developer/v2/user/access') {
+      assert.equal(opts.method, 'DELETE'); return json({}, 204);
+    }
+    if (u.hostname === 'polarremote.com' && u.pathname === '/v2/oauth2/token') {
+      assert.match(opts.headers.Authorization, /^Basic /);
+      const body = new URLSearchParams(opts.body);
+      assert.equal(body.get('grant_type'), 'authorization_code');
+      return json({ access_token: 'p-access', token_type: 'bearer', expires_in: 31535999, x_user_id: 4242 });
+    }
+    if (u.hostname === 'www.polaraccesslink.com' && u.pathname === '/v3/users' && opts.method === 'POST') {
+      const body = JSON.parse(opts.body);
+      assert.ok(body['member-id'] && !/123|example/i.test(body['member-id'])); // opaque, no zwid/email
+      return json({ 'polar-user-id': 4242, 'member-id': body['member-id'], 'first-name': 'Nope', weight: 70 });
+    }
+    if (u.hostname === 'www.polaraccesslink.com' && u.pathname === '/v3/users/sleep') {
+      return json({ nights: [{ date: '2026-12-20', light_sleep: 14400, deep_sleep: 5400, rem_sleep: 7200,
+        unrecognized_sleep_stage: 0, sleep_score: 84, heart_rate_samples: { '00:41': 50 } }] });
+    }
+    if (u.hostname === 'www.polaraccesslink.com' && u.pathname === '/v3/users/nightly-recharge') {
+      return json({ recharges: [{ date: '2026-12-20', nightly_recharge_status: 5,
+        heart_rate_variability_avg: 55, hrv_samples: { '00:41': 55 }, heart_rate_avg: 48 }] });
+    }
+    if (u.hostname === 'www.polaraccesslink.com' && u.pathname === '/v3/users/4242' && opts.method === 'DELETE') {
+      return json({}, 204);
+    }
+    return json({}, 404);
+  };
+  const customers = { byToken: async t => (t === 'tok-active'
+    ? { email: 'Rider@Example.com', status: 'active' }
+    : t === 'tok-frozen' ? { email: 'frozen@example.com', status: 'frozen' } : null) };
+  const w = createWearables({ redis, HttpError, customers, fetchImpl,
+    memberFromRequest: req => (req && req.zwid ? { zwid: req.zwid } : null),
+    signState: p => 'signed:' + p.nonce,
+    readState: t => (String(t).startsWith('signed:') ? { nonce: String(t).slice(7) } : null),
+    env: { AUTH_ENC_KEY: 'test-enc-key', ...env }, now: () => NOW });
+  return { w, hashes, strings, calls };
+}
+
+test('whoop/polar honest not-configured until env set', async () => {
+  const { w } = makeProviders({});
+  for (const prov of ['whoop', 'polar']) {
+    const pub = await w.routes[`GET /api/${prov}/status`]();
+    assert.equal(pub.configured, false); assert.equal(pub.hrvStored, false);
+    await assert.rejects(() => w.routes[`POST /api/coach/${prov}/connect`]({ zwid: 123 }, { consent: true }),
+      e => e.status === 503);
+    assert.equal(await w.providerCallback('club', prov, { code: 'x', state: 'y' }), 'not_configured');
+  }
+});
+
+test('club whoop OAuth: 8-char state, minimal scopes, aggregates only, disconnect revokes+deletes', async () => {
+  const { w, hashes, calls } = makeProviders();
+  await assert.rejects(() => w.routes['POST /api/coach/whoop/connect']({ zwid: 123 }, {}), e => e.status === 400);
+  await assert.rejects(() => w.routes['POST /api/coach/whoop/connect']({ zwid: 999 }, { consent: true }), e => e.status === 403);
+  const { authorizeUrl } = await w.routes['POST /api/coach/whoop/connect']({ zwid: 123 }, { consent: true });
+  const u = new URL(authorizeUrl);
+  assert.equal(u.origin + u.pathname, 'https://api.prod.whoop.com/oauth/oauth2/auth');
+  assert.equal(u.searchParams.get('redirect_uri'), 'https://club.cryogen.team/api/whoop/callback');
+  assert.equal(u.searchParams.get('scope'), 'read:recovery read:sleep offline');
+  assert.equal(u.searchParams.get('state').length, 8); // Whoop requirement
+  assert.equal(await w.providerCallback('club', 'whoop', { code: 'c1', state: u.searchParams.get('state') }), 'ok');
+  assert.equal(await w.providerCallback('club', 'whoop', { code: 'c1', state: u.searchParams.get('state') }), 'expired');
+  const stored = hashes.get('cg:coach:whoop')['123'];
+  assert.ok(stored && !stored.includes('w-access')); // sealed
+  const agg = await w.aggregatesFor('club', 123);
+  assert.equal(agg.whoop.readiness.latest, 82);
+  assert.equal(agg.whoop.sleepHours.latest, 7.5);
+  assert.equal(agg.whoop.sleepScore.latest, 91);
+  assert.ok(!JSON.stringify(agg).match(/hrv|heart|spo2|respiratory/i));
+  const disc = await w.routes['POST /api/coach/whoop/disconnect']({ zwid: 123 });
+  assert.equal(disc.disconnected, true); assert.equal(disc.revoked, true); assert.equal(disc.connected, false);
+  assert.ok(calls.some(c => c.url.includes('/developer/v2/user/access') && c.opts.method === 'DELETE'));
+  assert.equal(await w.aggregatesFor('club', 123), null);
+});
+
+test('cadence whoop uses separate app + cadenceclub.coach redirect', async () => {
+  const { w } = makeProviders();
+  const { authorizeUrl } = await w.providerConnect('cadence', 'whoop', w.cadenceOwner('rider@example.com'), true);
+  const u = new URL(authorizeUrl);
+  assert.equal(u.searchParams.get('client_id'), 'w-cad-id');
+  assert.equal(u.searchParams.get('redirect_uri'), 'https://cadenceclub.coach/api/whoop/callback');
+  assert.equal(await w.providerCallback('cadence', 'whoop', { code: 'c', state: u.searchParams.get('state') }), 'ok');
+  const st = await w.routes['GET /api/cadence/whoop/status']({}, undefined, { token: 'tok-active' });
+  assert.equal(st.connected, true); assert.equal(st.aggregates.readiness.latest, 82);
+});
+
+test('club polar OAuth: read_all scope, register user, aggregates only, disconnect de-registers', async () => {
+  const { w, hashes, calls } = makeProviders();
+  await assert.rejects(() => w.routes['POST /api/coach/polar/connect']({ zwid: 123 }, {}), e => e.status === 400);
+  const { authorizeUrl } = await w.routes['POST /api/coach/polar/connect']({ zwid: 123 }, { consent: true });
+  const u = new URL(authorizeUrl);
+  assert.equal(u.origin + u.pathname, 'https://flow.polar.com/oauth2/authorization');
+  assert.equal(u.searchParams.get('redirect_uri'), 'https://club.cryogen.team/api/polar/callback');
+  assert.equal(u.searchParams.get('scope'), 'accesslink.read_all');
+  assert.equal(await w.providerCallback('club', 'polar', { code: 'c1', state: u.searchParams.get('state') }), 'ok');
+  const stored = hashes.get('cg:coach:polar')['123'];
+  assert.ok(stored && !stored.includes('p-access') && !stored.includes('Nope')); // sealed, profile discarded
+  const agg = await w.aggregatesFor('club', 123);
+  assert.equal(agg.polar.sleepHours.latest, 7.5);
+  assert.equal(agg.polar.sleepScore.latest, 84);
+  assert.equal(agg.polar.rechargeStatus.latest, 5);
+  assert.ok(!JSON.stringify(agg).match(/hrv|heart/i));
+  const disc = await w.routes['POST /api/coach/polar/disconnect']({ zwid: 123 });
+  assert.equal(disc.revoked, true); assert.equal(disc.connected, false);
+  assert.ok(calls.some(c => c.url.endsWith('/v3/users/4242') && c.opts.method === 'DELETE'));
+});
+
+test('cadence polar separate app/redirect; frozen cannot sync', async () => {
+  const { w } = makeProviders();
+  const { authorizeUrl } = await w.providerConnect('cadence', 'polar', w.cadenceOwner('rider@example.com'), true);
+  const u = new URL(authorizeUrl);
+  assert.equal(u.searchParams.get('client_id'), 'p-cad-id');
+  assert.equal(u.searchParams.get('redirect_uri'), 'https://cadenceclub.coach/api/polar/callback');
+  assert.equal(await w.providerCallback('cadence', 'polar', { code: 'c', state: u.searchParams.get('state') }), 'ok');
+  const st = await w.routes['GET /api/cadence/polar/status']({}, undefined, { token: 'tok-active' });
+  assert.equal(st.connected, true); assert.equal(st.aggregates.sleepScore.latest, 84);
+  await assert.rejects(() => w.routes['POST /api/cadence/polar/sync']({}, { token: 'tok-frozen' }), e => e.status === 403);
+  const disc = await w.routes['POST /api/cadence/polar/disconnect']({}, { token: 'tok-active' });
+  assert.equal(disc.connected, false);
+});
