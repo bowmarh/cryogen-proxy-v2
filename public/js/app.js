@@ -1470,6 +1470,9 @@ function riderEditor(su,regions){
       <div>${lbl('Commitment')}<select id="pe-commit" class="inp" style="width:auto">${opt([['full','Full season'],['reserve','Reserve']],su.commit)}</select></div></div>
     <div style="margin-top:8px">${lbl('Time zones')}${regions.map(z=>`<label style="margin-right:14px;font-size:13px"><input type="checkbox" class="pe-region" value="${esc(z.id)}" ${(su.regions||[]).includes(z.id)?'checked':''}/> ${esc(z.name)}</label>`).join('')}</div>
     <div style="margin-top:6px"><label style="font-size:13px;margin-right:14px"><input type="checkbox" id="pe-captain" ${su.captain?'checked':''}/> ⭐ happy to captain</label><label style="font-size:13px"><input type="checkbox" id="pe-dev" ${su.devOk?'checked':''}/> Dev eligible</label></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><div>${lbl('Declared zFTP (w/kg)')}<input id="pe-zftp" style="${inp};width:130px" inputmode="decimal" value="${esc(su.zftp||'')}" placeholder="e.g. 3.10"/></div>
+      <div>${lbl('Declared zMAP (w/kg)')}<input id="pe-zmap" style="${inp};width:130px" inputmode="decimal" value="${esc(su.zmap||'')}" placeholder="e.g. 3.90"/></div>
+      <div style="font-size:11px;color:#8b95a5;align-self:flex-end;max-width:260px">Only used for the WTRL division-limit check when Zwift Link is not connected. From zwift.com → Power.</div></div>
     <div style="margin-top:10px"><button class="btn-cyan" style="width:auto;padding:8px 18px" onclick="riderEditSave('${esc(su.key)}')">Save sign-up details</button> <span style="font-size:11px;color:#8b95a5">Changing the Zwift ID or name keeps their team place.</span></div>`;
 }
 async function riderEditSave(key){
@@ -1478,7 +1481,7 @@ async function riderEditSave(key){
   if(racing&&!regions.length){ rpMsg='Tick at least one time zone for a rider who is racing.'; renderRider(); return; }
   const zwid=g('pe-zwid').value.trim();
   try{
-    const res=await fetch('/api/zrl/signup-edit',{method:'POST',headers:tttHeaders(),body:JSON.stringify({ key, name:g('pe-name').value, zwid, in:racing, regions, cat:g('pe-cat').value, commit:g('pe-commit').value, captain:g('pe-captain').checked, devOk:g('pe-dev').checked })});
+    const res=await fetch('/api/zrl/signup-edit',{method:'POST',headers:tttHeaders(),body:JSON.stringify({ key, name:g('pe-name').value, zwid, in:racing, regions, cat:g('pe-cat').value, commit:g('pe-commit').value, captain:g('pe-captain').checked, devOk:g('pe-dev').checked, zftp:g('pe-zftp').value.trim(), zmap:g('pe-zmap').value.trim() })});
     const d=await res.json(); if(!res.ok) throw new Error(d.error||('Request failed ('+res.status+')'));
     rpMsg='✓ Sign-up saved.'; rpId=zwid||''; rpKey=zwid||g('pe-name').value.trim().toLowerCase();
     if(typeof zrlReady!=='undefined'&&document.getElementById('zrl-root')){ zrlReady=null; try{ loadZrl(); }catch(e){} }
@@ -3597,12 +3600,14 @@ function zrlCatCard(){
     out=`<div style="font-size:12px;margin-top:8px;color:#9ca3af">Checked ${c.checked} racing riders against ${c.clubRiders} club riders${c.stale?' (the kept copy: ZwiftRacing.app asked us to wait)':''}. Club list from ${esc(new Date(c.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}.${c.looked?` ${c.looked} rider${c.looked===1?' was':'s were'} outside the club and looked up individually.`:''}</div>${c.lookupNote?`<div style="font-size:12px;margin-top:4px;color:#FBBF24">${esc(c.lookupNote)}</div>`:''}
       ${list('Declared a weaker category than ZwiftPower','#FBBF24',c.understated,row)}
       ${list('On a team whose category is weaker than their ZwiftPower category','#f87171',c.misplaced,x=>`<div style="font-size:12px;padding:2px 0">${rn(x.name,x.zwid,x.key)} · ZwiftPower <b>${esc(x.zp)}</b> on ${esc(x.team.replace(/^CRYO-GEN\s+/,''))} (category ${esc(x.teamCat)})</div>`)}
+      ${list('Over the WTRL zFTP/zMAP limit for their division (flag only — nobody is moved)','#f87171',c.overLimits||[],x=>`<div style="font-size:12px;padding:2px 0">${rn(x.name,x.zwid,x.key)} · ${esc(x.team.replace(/^CRYO-GEN\s+/,''))} (${esc(x.teamCat)}${x.dev?' Dev':''}) · zFTP ${esc(x.zftp||'—')} · zMAP ${esc(x.zmap||'—')} w/kg${x.source?' · '+esc(x.source):''} — ${esc((x.reasons||[]).join('; '))}</div>`)}
+      ${list('zFTP/zMAP limit cannot be checked yet','#FBBF24',c.unknownLimits||[],x=>`<div style="font-size:12px;padding:2px 0">${rn(x.name,x.zwid,x.key)} · ${esc(x.team.replace(/^CRYO-GEN\s+/,''))} (${esc(x.teamCat)}${x.dev?' Dev':''}) — ${esc((x.reasons||[]).join('; '))}. Connect Zwift Link or add their declared zFTP/zMAP w/kg in Edit sign-up.</div>`)}
       ${list('Declared a stronger category than ZwiftPower (harmless)','#9ca3af',c.overstated,row)}
       ${list('Could not be checked','#9ca3af',c.notFound,x=>`<div style="font-size:12px;padding:2px 0">${rn(x.name,x.zwid,x.key)}${x.hasId?(x.noProfile?' · ZwiftRacing.app has no profile for this ID (check the ID, or the rider has opted out)':' · not looked up yet'):' · no Zwift ID'}</div>`)}
       ${!c.understated.length&&!c.misplaced.length?'<div style="font-size:12px;margin-top:8px;color:#10B981">No category problems found.</div>':''}`;
   }
   return `<div class="card" style="padding:14px 16px;margin-top:14px"><div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#8b95a5;margin:0 0 6px">Category check (ZwiftPower, via ZwiftRacing.app)</div>
-    <div style="font-size:12px;color:#9ca3af;margin-bottom:8px">Compares what each rider said at sign-up with their ZwiftPower category, and checks nobody is on a team below their class. The club list is kept for an hour (ZwiftRacing.app allows it every ten minutes).</div>
+    <div style="font-size:12px;color:#9ca3af;margin-bottom:8px">Compares what each rider said at sign-up with their ZwiftPower category, checks nobody is on a team below their class, and flags anyone over the WTRL zFTP/zMAP ceiling for their division (Development stricter; Zwift Link figures where connected, else declared). Flags only — nobody is moved. The club list is kept for an hour (ZwiftRacing.app allows it every ten minutes).</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button onclick="zrlCatCheck(false)" style="${btn}">Check categories</button><button onclick="zrlCatCheck(true)" style="${btn};background:rgba(255,255,255,0.05);color:#e5e7eb;border-color:rgba(255,255,255,0.15)">Refresh the club list</button></div>${out}</div>`;
 }
 const zrlRiderCat3=x=>zrlRiderCat(x)||'?';
