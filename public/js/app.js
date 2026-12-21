@@ -288,7 +288,8 @@ function launchApp(r){
 // Phone install: Android and desktop Chrome offer a real Install button; iPhones get the Share > Add to Home Screen steps. Shown once, after sign-in.
 let installEvent=null;
 window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); installEvent=e; installBtnRefresh(); });
-if('serviceWorker' in navigator) window.addEventListener('load',()=>{ navigator.serviceWorker.register('/sw.js').catch(()=>{}); });
+// updateViaCache 'none': never let the 7-day HTTP cache on /sw.js delay a new worker reaching this device.
+if('serviceWorker' in navigator) window.addEventListener('load',()=>{ navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(()=>{}); });
 // "📲 Install app" in the header menu: always there while the app is not installed, so a dismissed prompt can be found again. Android and desktop Chrome get the
 // real install dialog; iPhone, iPad and other browsers get the exact steps; a browser built into another app (Discord, Facebook…) is told to open Safari or Chrome first.
 function installAvailable(){
