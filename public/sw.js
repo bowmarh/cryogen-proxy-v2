@@ -5,7 +5,7 @@
 // in public/index.html and public/cadence-coach.html to the same number (test/pwa.test.js enforces that they match). The Hostinger CDN serves
 // .js files with Cache-Control: public, max-age=604800 whatever the app sends, so an unversioned script URL can stay stale on a device for
 // seven days; a new ?v= is a new URL, which no cache has seen. Forgetting the bump is how a wearable card once stayed stale after its deploy.
-const SHELL_VERSION = '71';
+const SHELL_VERSION = '72';
 const CACHE = 'cryogen-shell-v' + SHELL_VERSION;
 const SHELL = ['/', '/manifest.json', '/icon-192.png', '/icon-512.png', '/logo.png', '/js/app.js', '/js/staff.js', '/js/errors.js', '/js/ui.js', '/js/viewmode.js',
   '/js/navbuttons.js', '/js/undotoast.js', '/js/polls.js', '/js/pacematch.js', '/js/rideideas.js', '/js/slots.js', '/js/mentoring.js', '/js/ridegoal.js', '/js/ridecheckin.js',
@@ -45,7 +45,7 @@ self.addEventListener('notificationclick', e => {
 });
 
 // Pages and the app's own files: network first (fresh, past the HTTP cache), the saved copy only when the network fails. Pages are always
-// saved under "/", scripts under their plain pathname, so ?v=70, ?v=71 and no version at all share one offline entry — the newest one fetched.
+// saved under "/", scripts under their plain pathname, so ?v=71, ?v=72 and no version at all share one offline entry — the newest one fetched.
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== 'GET' || u.origin !== self.location.origin || u.pathname.startsWith('/api/')) return;
