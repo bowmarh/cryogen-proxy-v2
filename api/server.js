@@ -3194,11 +3194,11 @@ const adaptiveCoach = require('../lib/adaptivecoach')({ redis, HttpError, member
 const oura = require('../lib/oura')({ redis, HttpError, memberFromRequest,   // optional Oura (Daily scope only) readiness/sleep aggregates for opted-in coach riders; tokens sealed, never staff-visible; off until OURA_CLIENT_ID/OURA_CLIENT_SECRET are set
   signState: payload => signToken('oura-state', payload, 10 * 60 * 1000),
   readState: token => { const sess = sessionFromRequest({ headers: { authorization: `Bearer ${token}` } }); return sess && sess.role === 'oura-state' ? sess : null; } });
-const wearables = require('../lib/wearables')({ redis, HttpError, memberFromRequest,   // Garmin (partner-gated) + Whoop/Polar OAuth + Apple Health Shortcut intake; aggregates only, HRV never stored; off until GARMIN_*/WHOOP_*/POLAR_* (+ CADENCE_* twins) set
+const wearables = require('../lib/wearables')({ redis, HttpError, memberFromRequest,   // Garmin (partner-gated) + Whoop/Polar/Huawei OAuth + Apple Health Shortcut + Android Health Connect intake; aggregates only, HRV never stored; off until GARMIN_*/WHOOP_*/POLAR_*/HUAWEI_* (+ CADENCE_* twins) set
   customers: { byToken: t => cadenceCustomers.byToken(t) },
   signState: payload => signToken('garmin-state', payload, 10 * 60 * 1000),
   readState: token => { const sess = sessionFromRequest({ headers: { authorization: `Bearer ${token}` } }); return sess && sess.role === 'garmin-state' ? sess : null; } });
-const coachOura = { aggregates: async zwid => {   // coach context: Oura + Garmin/Whoop/Polar/Apple + Zwift aggregates, each optional and separately consented
+const coachOura = { aggregates: async zwid => {   // coach context: Oura + Garmin/Whoop/Polar/Huawei/Apple/Health Connect + Zwift aggregates, each optional and separately consented
   const [o, w, z] = await Promise.all([oura.aggregates(zwid).catch(() => null), wearables.aggregatesFor('club', zwid).catch(() => null),
     zwiftLink.aggregates('club', zwid).catch(() => null)]);   // zwiftLink is defined below; only called after start-up
   if (!o && !w && !z) return null; return { ...(o || {}), ...(w || {}), ...(z ? { zwift: z } : {}) }; } };
@@ -3612,8 +3612,8 @@ async function route(req, res){
     const cadenceSite = String(process.env.CADENCE_SITE_URL || 'https://cadenceclub.coach').replace(/\/+$/, '');
     res.writeHead(302, { Location: `${cadenceSite}/dashboard.html?garmin=${outcome}`, 'Cache-Control': 'no-store' }); return res.end();
   }
-  for (const prov of ['whoop', 'polar']){   // Whoop/Polar: Cadence connect+callback (via cadenceclub.coach bridge) and club callback
-    const label = prov === 'whoop' ? 'Whoop' : 'Polar';
+  for (const prov of ['whoop', 'polar', 'huawei']){   // Whoop/Polar/Huawei: Cadence connect+callback (via cadenceclub.coach bridge) and club callback
+    const label = prov === 'whoop' ? 'Whoop' : prov === 'polar' ? 'Polar' : 'Huawei Health';
     if (pathname === `/api/cadence/${prov}/connect` && req.method === 'GET'){
       const customer = await cadenceCustomers.byToken(parsed.query.token).catch(() => null);
       if (!customer) return sendJSON(res, 401, { error: 'That Cadence link is not valid. Open the link from your welcome email.' });
