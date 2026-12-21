@@ -161,7 +161,9 @@ test('cadence apple: active connects, frozen cannot, intake is audience-scoped',
 const WP_ENV = { WHOOP_CLIENT_ID: 'w-club-id', WHOOP_CLIENT_SECRET: 'w-club-secret',
   CADENCE_WHOOP_CLIENT_ID: 'w-cad-id', CADENCE_WHOOP_CLIENT_SECRET: 'w-cad-secret',
   POLAR_CLIENT_ID: 'p-club-id', POLAR_CLIENT_SECRET: 'p-club-secret',
-  CADENCE_POLAR_CLIENT_ID: 'p-cad-id', CADENCE_POLAR_CLIENT_SECRET: 'p-cad-secret' };
+  CADENCE_POLAR_CLIENT_ID: 'p-cad-id', CADENCE_POLAR_CLIENT_SECRET: 'p-cad-secret',
+  HUAWEI_CLIENT_ID: 'h-club-id', HUAWEI_CLIENT_SECRET: 'h-club-secret',
+  CADENCE_HUAWEI_CLIENT_ID: 'h-cad-id', CADENCE_HUAWEI_CLIENT_SECRET: 'h-cad-secret' };
 
 function makeProviders(env = WP_ENV) {
   const hashes = new Map(), strings = new Map(), calls = [];
@@ -225,6 +227,18 @@ function makeProviders(env = WP_ENV) {
     }
     if (u.hostname === 'www.polaraccesslink.com' && u.pathname === '/v3/users/4242' && opts.method === 'DELETE') {
       return json({}, 204);
+    }
+    if (u.hostname === 'oauth-login.cloud.huawei.com' && u.pathname === '/oauth2/v3/token') {
+      const body = new URLSearchParams(opts.body);
+      assert.ok(['authorization_code', 'refresh_token'].includes(body.get('grant_type')));
+      assert.ok(body.get('client_id')); assert.ok(body.get('client_secret'));
+      return json({ access_token: 'h-access', refresh_token: 'h-refresh', expires_in: 3600 });
+    }
+    if (u.hostname === 'health-api.cloud.huawei.com' && u.pathname === '/healthkit/v2/healthRecords') {
+      assert.equal(u.searchParams.get('dataType'), 'com.huawei.health.record.sleep');
+      assert.ok(opts.headers['x-client-id']);
+      return json({ healthRecords: [{ wakeup_time: Date.parse('2026-12-20T06:30:00Z'),
+        all_sleep_time: 450, sleep_score: 88, hrv: 61, heart_rate: 47, spo2: 97 }] });
     }
     return json({}, 404);
   };
@@ -404,4 +418,126 @@ test('coach page: apple 3-step card, test sync and admin guides are wired', () =
     'Exact redirect URI to register', 'hPanel env names', 'shown once'])
     assert.ok(ui.includes(needle), needle);
   assert.ok(!ui.includes('localStorage.setItem(\'cg:apple')); // token never persisted in the browser
+});
+
+// ---- Huawei Health + Android Health Connect --------------------------------
+test('huawei honest not-configured until Health Service Kit approval + env set', async () => {
+  const { w } = makeProviders({});
+  const pub = await w.routes['GET /api/huawei/status']();
+  assert.equal(pub.configured, false); assert.equal(pub.hrvStored, false);
+  assert.match(pub.detail, /Health Service Kit approval/);
+  assert.equal(pub.scope, 'openid https://www.huawei.com/healthkit/sleep.read');
+  assert.equal(pub.setupGuide.redirectUri, 'https://club.cryogen.team/api/huawei/callback');
+  assert.ok(pub.setupGuide.envNames.some(x => x.startsWith('HUAWEI_CLIENT_ID')));
+  assert.ok(pub.setupGuide.envNames.some(x => x.startsWith('HUAWEI_CLIENT_SECRET')));
+  await assert.rejects(() => w.routes['POST /api/coach/huawei/connect']({ zwid: 123 }, { consent: true }),
+    e => e.status === 503);
+  assert.equal(await w.providerCallback('club', 'huawei', { code: 'x', state: 'y' }), 'not_configured');
+  assert.equal(w.providerSetupGuide('cadence', 'huawei').redirectUri, 'https://cadenceclub.coach/api/huawei/callback');
+  assert.ok(w.providerSetupGuide('cadence', 'huawei').envNames.some(x => x.startsWith('CADENCE_HUAWEI_CLIENT_SECRET')));
+});
+
+test('club huawei OAuth: sleep.read only, offline, aggregates only, disconnect deletes', async () => {
+  const { w, hashes, calls } = makeProviders();
+  await assert.rejects(() => w.routes['POST /api/coach/huawei/connect']({ zwid: 123 }, {}), e => e.status === 400);
+  await assert.rejects(() => w.routes['POST /api/coach/huawei/connect']({ zwid: 999 }, { consent: true }), e => e.status === 403);
+  const { authorizeUrl } = await w.routes['POST /api/coach/huawei/connect']({ zwid: 123 }, { consent: true });
+  const u = new URL(authorizeUrl);
+  assert.equal(u.origin + u.pathname, 'https://oauth-login.cloud.huawei.com/oauth2/v3/authorize');
+  assert.equal(u.searchParams.get('redirect_uri'), 'https://club.cryogen.team/api/huawei/callback');
+  assert.equal(u.searchParams.get('scope'), 'openid https://www.huawei.com/healthkit/sleep.read');
+  assert.ok(!u.searchParams.get('scope').match(/heartrate|hrv/i));
+  assert.equal(u.searchParams.get('access_type'), 'offline');
+  assert.equal(await w.providerCallback('club', 'huawei', { code: 'c1', state: u.searchParams.get('state') }), 'ok');
+  assert.equal(await w.providerCallback('club', 'huawei', { code: 'c1', state: u.searchParams.get('state') }), 'expired');
+  const stored = hashes.get('cg:coach:huawei')['123'];
+  assert.ok(stored && !stored.includes('h-access')); // sealed, never plaintext
+  assert.ok(calls.some(c => c.url.includes('health-api.cloud.huawei.com/healthkit/v2/healthRecords')
+    && c.url.includes('com.huawei.health.record.sleep') && c.opts.headers['x-client-id'] === 'h-club-id'));
+  const agg = await w.aggregatesFor('club', 123);
+  assert.equal(agg.huawei.sleepHours.latest, 7.5);
+  assert.equal(agg.huawei.sleepScore.latest, 88);
+  assert.ok(!JSON.stringify(agg).match(/hrv|heart|spo2/i));
+  const disc = await w.routes['POST /api/coach/huawei/disconnect']({ zwid: 123 });
+  assert.equal(disc.disconnected, true); assert.equal(disc.connected, false);
+  assert.equal(await w.aggregatesFor('club', 123), null);
+});
+
+test('cadence huawei separate app/redirect; frozen cannot sync', async () => {
+  const { w } = makeProviders();
+  const { authorizeUrl } = await w.providerConnect('cadence', 'huawei', w.cadenceOwner('rider@example.com'), true);
+  const u = new URL(authorizeUrl);
+  assert.equal(u.searchParams.get('client_id'), 'h-cad-id');
+  assert.equal(u.searchParams.get('redirect_uri'), 'https://cadenceclub.coach/api/huawei/callback');
+  assert.equal(await w.providerCallback('cadence', 'huawei', { code: 'c', state: u.searchParams.get('state') }), 'ok');
+  const st = await w.routes['GET /api/cadence/huawei/status']({}, undefined, { token: 'tok-active' });
+  assert.equal(st.connected, true); assert.equal(st.aggregates.sleepHours.latest, 7.5);
+  await assert.rejects(() => w.routes['POST /api/cadence/huawei/sync']({}, { token: 'tok-frozen' }), e => e.status === 403);
+  const disc = await w.routes['POST /api/cadence/huawei/disconnect']({}, { token: 'tok-active' });
+  assert.equal(disc.connected, false);
+});
+
+test('health connect guided intake: hashed audience token, test-sync, HRV ignored, disconnect deletes', async () => {
+  const { w, hashes } = make(GARMIN_ENV);
+  const pub = await w.routes['GET /api/health-connect/status']();
+  assert.equal(pub.hrvStored, false); assert.match(pub.detail, /no web API/);
+  await assert.rejects(() => w.routes['POST /api/coach/health-connect/connect']({ zwid: 123 }, {}), e => e.status === 400);
+  await assert.rejects(() => w.routes['POST /api/coach/health-connect/connect']({ zwid: 999 }, { consent: true }), e => e.status === 403);
+  const d = await w.routes['POST /api/coach/health-connect/connect']({ zwid: 123 }, { consent: true });
+  assert.match(d.token, /^hc_/);
+  assert.equal(d.intakeUrl, 'https://club.cryogen.team/api/health-connect/intake');
+  assert.equal(d.setup.steps.length, 3);
+  assert.match(d.setup.honestNote, /no web API/);
+  assert.match(d.setup.qrSvg, /^<svg/);
+  assert.ok(d.setup.downloadText.includes(d.token)); // own download only
+  assert.ok(!JSON.stringify([...hashes.values()]).includes(d.token)); // hash-only at rest
+  const st = await w.routes['GET /api/coach/health-connect']({ zwid: 123 });
+  assert.ok(!JSON.stringify(st).includes(d.token)); // status never re-shows it
+  const req = { headers: { authorization: 'Bearer ' + d.token } };
+  const ping = await w.routes['POST /api/health-connect/intake'](req, { test: true });
+  assert.deepEqual([ping.ok, ping.test, ping.stored, ping.hrvStored], [true, true, false, false]);
+  assert.equal(await w.aggregatesFor('club', 123), null); // test stored nothing
+  const out = await w.routes['POST /api/health-connect/intake'](req,
+    { date: '2026-12-20', sleepHours: 7.5, sleepScore: 86, readiness: 80, hrv: 58, heartRate: 50, steps: 9000 });
+  assert.equal(out.ok, true);
+  const agg = await w.aggregatesFor('club', 123);
+  assert.equal(agg.healthConnect.sleepHours.latest, 7.5);
+  assert.equal(agg.healthConnect.sleepScore.latest, 86);
+  assert.equal(agg.healthConnect.readiness.latest, 80);
+  assert.equal(agg.healthConnect.steps, null); // sleep/readiness only
+  assert.ok(!JSON.stringify(agg).match(/hrv|heart/i));
+  await assert.rejects(() => w.routes['POST /api/cadence/health-connect/intake'](req, { sleepHours: 7 }),
+    e => e.status === 401); // club token does not work on the Cadence intake
+  await assert.rejects(() => w.routes['POST /api/health-connect/intake'](req, { sleepHours: 99 }), e => e.status === 400);
+  const disc = await w.routes['POST /api/coach/health-connect/disconnect']({ zwid: 123 });
+  assert.equal(disc.connected, false);
+  await assert.rejects(() => w.routes['POST /api/health-connect/intake'](req, { sleepHours: 7 }), e => e.status === 401);
+});
+
+test('cadence health connect: active connects, frozen cannot, intake audience-scoped', async () => {
+  const { w } = make(GARMIN_ENV);
+  await assert.rejects(() => w.routes['POST /api/cadence/health-connect/connect']({}, { token: 'tok-frozen', consent: true }),
+    e => e.status === 403);
+  const { token, intakeUrl } = await w.routes['POST /api/cadence/health-connect/connect']({}, { token: 'tok-active', consent: true });
+  assert.equal(intakeUrl, 'https://club.cryogen.team/api/cadence/health-connect/intake');
+  const req = { headers: { authorization: 'Bearer ' + token } };
+  assert.equal((await w.routes['POST /api/cadence/health-connect/intake'](req, { test: true })).stored, false);
+  assert.equal((await w.routes['POST /api/cadence/health-connect/intake'](req, { date: '2026-12-20', sleepHours: 6.5, readiness: 72 })).ok, true);
+  await assert.rejects(() => w.routes['POST /api/health-connect/intake'](req, { sleepHours: 6.5 }), e => e.status === 401);
+  const st = await w.routes['GET /api/cadence/health-connect/status']({}, undefined, { token: 'tok-active' });
+  assert.equal(st.connected, true); assert.equal(st.aggregates.sleepHours.latest, 6.5);
+  const disc = await w.routes['POST /api/cadence/health-connect/disconnect']({}, { token: 'tok-active' });
+  assert.equal(disc.connected, false);
+});
+
+test('coach page: huawei + health connect cards wired, shell bumped', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const ui = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'coach.js'), 'utf8');
+  for (const needle of ["providerCard('huawei'", 'healthConnectCard()', 'Android Health Connect',
+    'coachHcConnect', 'coachHcTest', 'coachHcImport', 'Manual import', '/api/coach/health-connect'])
+    assert.ok(ui.includes(needle), needle);
+  const sw = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
+  assert.match(sw, /SHELL_VERSION = '73'/);
+  const idx = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  assert.ok(idx.includes('?v=73')); assert.ok(!idx.includes('?v=72'));
 });
