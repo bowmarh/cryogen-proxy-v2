@@ -156,6 +156,9 @@ test('cadence: honest not-configured, then separate app connects, aggregates onl
   assert.deepEqual([st.configured, st.connected], [false, false]);
   assert.match(st.detail, /CADENCE_ZWIFT_LINK_CLIENT_ID/);
   assert.equal(st.setupGuide.redirectUri, 'https://cadenceclub.coach/api/zwift/callback');
+  const pub = await off.z.routes['GET /api/cadence/zwift/public-status']();
+  assert.equal(pub.configured, false);
+  assert.equal(pub.setupGuide.redirectUri, 'https://cadenceclub.coach/api/zwift/callback');
   await assert.rejects(() => off.z.coachConnect('cadence', off.z.cadenceOwner('rider@example.com'), true), /not configured/);
 
   const seen = [];
