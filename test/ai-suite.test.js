@@ -105,7 +105,26 @@ test('a draft for a quiet rider: warm, with the first name put back by the club,
   process.env.ANTHROPIC_API_KEY = 'sk-test';
   const staff = createAiStaff({ redis: k.redis, HttpError: k.HttpError, requireRole() {}, memberFromRequest: () => null, roleFromRequest: () => 'admin', ai: k.ai, zrl: {}, lifecycle: { quiet: async () => [{ zwid: '7', name: 'Dee Dawson', days: 70, tier: 'full' }] }, digest: async () => ({}), discord: async () => {}, publicClub: async () => ({}), fetchRoster: async () => ({ riders: [] }) });
   const r = await staff.driftDraft('7');
-  assert.match(r.draft, /^Hi Dee, we have missed you/); assert.match(r.note, /send it yourself/);
+  assert.match(r.draft, /^Hi Dee, we have missed you/); assert.match(r.note, /Nothing sends until you tap Send/);
   assert.ok(!/Dee|Dawson/.test(JSON.stringify(k.seen[0])), 'the model never sees the name'); assert.match(k.seen[0].messages[0].content, /"weeksSinceLastRace":10/);
   await assert.rejects(() => staff.driftDraft('8'), /not on the quiet list/);
+});
+
+test('win-back send: only on a consented channel, only for a quiet rider, once in 60 days', async () => {
+  const k = kit(), dms = [], emails = [];
+  const staff = createAiStaff({ redis: k.redis, HttpError: k.HttpError, requireRole() {}, memberFromRequest: () => null, roleFromRequest: () => 'admin', ai: k.ai, zrl: {},
+    lifecycle: { quiet: async () => [{ zwid: '7', name: 'Dee Dawson', days: 70, tier: 'full' }] }, digest: async () => ({}), discord: async () => {}, publicClub: async () => ({}), fetchRoster: async () => ({ riders: [] }),
+    comms: { eligibility: async () => ({ ok: true, reason: '' }), sendDirect: async (z, text, kind) => { dms.push([z, text, kind]); return { ok: true }; } },
+    mail: { prefsOf: async () => ({ known: true, choice: 'news' }), sendTo: async m => { emails.push(m); } } });
+  const r = await staff.driftSend({}, { zwid: '7', channel: 'discord', text: 'Hi Dee, we have missed you! Fancy a social ride?' });
+  assert.equal(r.sent, true); assert.deepEqual(dms, [['7', 'Hi Dee, we have missed you! Fancy a social ride?', 'club']]);
+  await assert.rejects(() => staff.driftSend({}, { zwid: '7', channel: 'discord', text: 'Hi Dee, again so soon?' }), /already went/);
+  await assert.rejects(() => staff.driftSend({}, { zwid: '8', channel: 'discord', text: 'Hi there, we miss you!' }), /not on the quiet list/);
+  // Email respects a news opt-out even though the rider is quiet.
+  const k2 = kit();
+  const staff2 = createAiStaff({ redis: k2.redis, HttpError: k2.HttpError, requireRole() {}, memberFromRequest: () => null, roleFromRequest: () => 'admin', ai: k2.ai, zrl: {},
+    lifecycle: { quiet: async () => [{ zwid: '7', name: 'Dee Dawson', days: 70, tier: 'full' }] }, digest: async () => ({}), discord: async () => {}, publicClub: async () => ({}), fetchRoster: async () => ({ riders: [] }),
+    comms: null, mail: { prefsOf: async () => ({ known: true, choice: 'news' }), sendTo: async m => { emails.push(m); } } });
+  await assert.rejects(() => staff2.driftSend({}, { zwid: '7', channel: 'email', text: 'Hi Dee, we have missed you!' }), /opted out/);
+  assert.equal(emails.length, 0);
 });

@@ -30,7 +30,7 @@ test('without a bot a rider\'s ID is saved as unverified, and staff can use it',
   assert.deepEqual([r.body.saved, r.body.needsCode, r.body.verified], [true, false, false]);
   const me = await mine(t);
   assert.deepEqual([me.linked, me.id, me.verified, me.dm, me.byStaff, me.canVerify, me.pending, me.oauth], [true, D1, false, true, false, false, false, false]);
-  assert.deepEqual(me.prefs, { race: true, rides: true, club: true });
+  assert.deepEqual(me.prefs, { race: true, rides: true, club: true, coach: true, week: true, captain: true });
   const row = (await app.get('/api/comms', { token: admin })).body.links['1002'];
   assert.deepEqual(row, { id: D1, self: true, verified: false, dm: true, off: [] });
   const out = await send({ audience: 'members', zwids: ['1002'], message: 'Hello' });

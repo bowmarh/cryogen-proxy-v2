@@ -40,7 +40,7 @@ test('the rider pages pass the basic accessibility checks', async ({ page, baseU
   }
   await expect(page.locator('a.skip')).toHaveAttribute('href', '#main');
   await expect(page.locator('main#main')).toBeAttached();
-  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en-GB');
 });
 
 test('text colours used for small print are readable on the dark cards', async ({ page, baseURL }) => {

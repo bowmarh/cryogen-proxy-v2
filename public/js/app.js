@@ -2194,10 +2194,10 @@ function tttBoardCard(){
   else if(c.error) body=`<div style="font-size:13px;color:#FBBF24">${esc(c.error)}</div>`;
   else if(c.done) body=`<div style="font-size:13px;color:#10B981">✅ ${c.done.placed} rider${c.done.placed===1?'':'s'} placed${c.done.created?`, ${c.done.created} new sign-up${c.done.created===1?'':'s'} created`:''}.${c.done.skipped.length?` <span style="color:#FBBF24">${c.done.skipped.length} left out: ${esc(c.done.skipped.slice(0,4).map(x=>x.name+' ('+x.reason+')').join(', '))}</span>`:''}</div>`;
   else{
-    const p=c.preview, n=p.counts, st={ same:['#10B981','agrees'], unplaced:['var(--accent)','can be placed'], new:['var(--accent)','new sign-up'], elsewhere:['#FBBF24','app has another team'], 'also-listed':['#8b95a5','also listed here — stays where they are'], 'no-team':['#8b95a5','no team of that name here'] };
+    const p=c.preview, n=p.counts, st={ same:['#10B981','agrees'], unplaced:['var(--accent)','can be placed'], new:['var(--accent)','new sign-up'], elsewhere:['#FBBF24','app has another team'], 'also-listed':['#8b95a5','also listed here — two-team limit or team full'], 'no-team':['#8b95a5','no team of that name here'] };
     const place=n.unplaced+n.new;
     body=`<div style="font-size:12px;color:#9ca3af;margin-bottom:8px">Read from <b style="color:#e5e7eb">${esc(p.tab)}</b>: ${p.blocks.map(b=>`<span style="white-space:nowrap">${esc(b.cols)} ${b.label?'<b style="color:'+(b.team?'#10B981':'#FBBF24')+'">'+esc(b.label)+'</b>':'(no label)'} (${b.riders}${b.withId<b.riders?', '+(b.riders-b.withId)+' matched by name':''})</span>`).join(' · ')||'no blocks of names with Zwift IDs beside them were found'}.</div>
-      <div style="font-size:12px;color:#9ca3af;margin-bottom:8px">${n.same} already agree${n.unplaced?`, <b style="color:var(--accent)">${n.unplaced} can be placed</b>`:''}${n.new?`, <b style="color:var(--accent)">${n.new} are not signed up here yet</b>`:''}${n.elsewhere?`, <b style="color:#FBBF24">${n.elsewhere} are on a different team here</b>`:''}${n['also-listed']?`, ${n['also-listed']} also listed in another block (they stay where they are)`:''}${n['no-team']?`, ${n['no-team']} are in a block with no matching team here`:''}.</div>
+      <div style="font-size:12px;color:#9ca3af;margin-bottom:8px">${n.same} already agree${n.unplaced?`, <b style="color:var(--accent)">${n.unplaced} can be placed</b>`:''}${n.new?`, <b style="color:var(--accent)">${n.new} are not signed up here yet</b>`:''}${n.elsewhere?`, <b style="color:#FBBF24">${n.elsewhere} are on a different team here</b>`:''}${n['also-listed']?`, ${n['also-listed']} also listed in another block (two-team limit or team full)`:''}${n['no-team']?`, ${n['no-team']} are in a block with no matching team here`:''}.</div>
       <div style="max-height:240px;overflow:auto;margin-bottom:8px"><table style="width:100%;font-size:12px;border-collapse:collapse">${p.plan.filter(x=>x.status!=='same').map(x=>`<tr style="border-top:1px solid rgba(255,255,255,0.05)"><td style="padding:4px 6px">${rnName(x.name)}</td><td style="padding:4px 6px;color:#9ca3af">${esc(x.label)} <span style="color:#9aa3b2">${esc(x.block)}</span></td><td style="padding:4px 6px;color:${st[x.status][0]}">${st[x.status][1]}${x.appTeams.length?': '+esc(x.appTeams.join(', ')):''}</td></tr>`).join('')||'<tr><td style="padding:6px;color:#10B981">The app and the sheet agree.</td></tr>'}</table></div>
       ${place?`<button onclick="tttBoardRun(true,false)" style="${btn};background:rgba(var(--accent-rgb),0.12);color:var(--accent);border-color:rgba(var(--accent-rgb),0.4)">Place ${place} rider${place===1?'':'s'} as the sheet has them</button> `:''}${n.elsewhere?`<button onclick="if(confirm('Move ${n.elsewhere} rider${n.elsewhere===1?'':'s'} to the team the sheet names? Their team here is replaced.'))tttBoardRun(true,true)" style="${btn};color:#FBBF24;border-color:rgba(251,191,36,0.4)">Also move ${n.elsewhere} to the sheet's team</button> `:''}`;
   }
@@ -2538,20 +2538,37 @@ function ladderPlanCard(){
     <div style="margin-top:8px"><button onclick="tableImportOpen({ title:'The ladder table', hint:'Paste the Club Ladder standings for your region (rank and team, and when each team last raced if you have it). Your own team is found by name and sets your rung.', path:'/api/ladder/standings', extra:{ team:ladderTeam }, done:()=>{ ladderPlan(); } })" style="${btn}">📋 Paste the ladder table</button></div>
     <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#8b95a5;margin:10px 0 4px">Dates to propose (UK time)</div>
     <div style="font-size:12px;color:#9ca3af;margin-bottom:4px">${p.proposalsSaved?'Saved by the captain — edit and save to change them.':'Suggested from free days at your usual race time — edit any of them and save, and they stay set for this team.'}</div>
-    ${[0,1,2].map(i=>{const s=p.slots[i]||{};return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;padding:3px 0"><input id="lp-date-${i}" type="date" class="inp" style="padding:5px 8px;font-size:12px;width:150px" value="${esc(s.date||'')}" oninput="ladderPlanDraft()"/><input id="lp-time-${i}" class="inp" style="padding:5px 8px;font-size:12px;width:80px" maxlength="5" placeholder="19:30" value="${esc(s.time||'')}" oninput="ladderPlanDraft()"/><span id="lp-label-${i}" style="flex:1;min-width:120px;color:#cbd5e1">${esc(s.label||'')}</span>${s.date?`<button onclick="ladderPlanUse('${esc(s.date)}','${esc(s.time)}')" style="${btn}">Use this date</button>`:''}</div>`}).join('')}
+    ${[0,1,2].map(i=>{const s=p.slots[i]||{};return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;padding:3px 0">${ukDateField('lp-date-'+i, s.date||'', 'padding:5px 8px;font-size:12px;width:110px', 'ladderPlanDraft()')}<input id="lp-time-${i}" class="inp" style="padding:5px 8px;font-size:12px;width:80px" maxlength="5" placeholder="19:30" value="${esc(s.time||'')}" oninput="ladderPlanDraft()"/><span id="lp-label-${i}" style="flex:1;min-width:120px;color:#cbd5e1">${esc(s.label||'')}</span>${s.date?`<button onclick="ladderPlanUse('${esc(s.date)}','${esc(s.time)}')" style="${btn}">Use this date</button>`:''}</div>`}).join('')}
     <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><button onclick="ladderPlanSave()" style="${btn};background:rgba(var(--accent-rgb),0.12);color:var(--accent);border-color:rgba(var(--accent-rgb),0.4)">Save these dates</button>${p.proposalsSaved?`<button onclick="ladderPlanClear()" style="${btn}">Back to suggested dates</button>`:''}</div>
     <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#8b95a5;margin:10px 0 4px">Draft message for their captain (send it on the Ladder site / Discord)</div>
     <textarea id="lp-draft" readonly style="width:100%;min-height:80px;font-size:12px;background:#0f1623;color:#e5e7eb;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:8px">${esc(p.draft)}</textarea>
     <div style="margin-top:8px;display:flex;gap:6px"><button onclick="navigator.clipboard&&navigator.clipboard.writeText(ladderPlanData.draft).then(()=>alert('Copied.'))" style="${btn}">Copy the message</button><button onclick="ladderPlanData=null;renderLadder()" style="${btn}">Close</button></div></div>`;
 }
+// Dates are shown and typed UK style (dd/mm/yyyy) whatever the device locale says: a native date input
+// renders m/d/yyyy on a US-locale phone, which is how match dates get entered a month out. The text field
+// is the source of truth; the calendar button opens a hidden native picker that writes back in UK order.
+function isoToUk(iso){ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||''); return m?`${m[3]}/${m[2]}/${m[1]}`:''; }
+function ukDateToIso(v){ v=String(v||'').trim(); if(!v) return ''; if(/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+  const m=/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(v); if(!m) return null;
+  const d=+m[1], mo=+m[2], y=+m[3], dt=new Date(Date.UTC(y,mo-1,d));
+  if(dt.getUTCFullYear()!==y||dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d) return null;
+  return `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`; }
+function ukDateField(id, iso, style, oninput){
+  return `<span style="display:inline-flex;gap:4px;align-items:center"><input id="${id}" class="inp" style="${style}" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" value="${esc(isoToUk(iso))}" oninput="${oninput}"/><input id="${id}-pick" type="date" lang="en-GB" tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;pointer-events:none;width:1px;height:1px" value="${esc(iso||'')}" onchange="ukDatePicked('${id}')"/><button type="button" title="Pick from a calendar" onclick="ukDatePick('${id}')" style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.18);color:#e5e7eb;border-radius:8px;padding:5px 8px;cursor:pointer">📅</button></span>`;
+}
+function ukDatePick(id){ const el=document.getElementById(id+'-pick'); if(!el) return;
+  const iso=ukDateToIso(document.getElementById(id).value); if(iso) el.value=iso;
+  try{ el.showPicker(); }catch(e){ el.focus(); el.click(); } }
+function ukDatePicked(id){ const pick=document.getElementById(id+'-pick'), el=document.getElementById(id);
+  if(!pick||!el||!pick.value) return; el.value=isoToUk(pick.value); el.dispatchEvent(new Event('input',{bubbles:true})); }
 function ladderPlanUse(date,time){ ladderFormOpen('new'); ladderForm.date=date; ladderForm.time=time; ladderPlanData=null; renderLadder(); }
-function ladderPlanSlots(){ return [0,1,2].map(i=>({ date:(document.getElementById('lp-date-'+i)||{}).value||'', time:(document.getElementById('lp-time-'+i)||{}).value.trim() })).filter(x=>x.date||x.time); }
+function ladderPlanSlots(){ return [0,1,2].map(i=>{ const raw=(document.getElementById('lp-date-'+i)||{}).value||''; return { date:ukDateToIso(raw)??raw, time:(document.getElementById('lp-time-'+i)||{}).value.trim() }; }).filter(x=>x.date||x.time); }
 function ladderPlanLabel(x){ if(!/^\d{4}-\d{2}-\d{2}$/.test(x.date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(x.time)) return ''; const d=new Date(x.date+'T12:00:00Z'); return d.toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short'})+', '+x.time+' UK'; }
 function ladderPlanDraft(){ const p=ladderPlanData; if(!p) return; const slots=ladderPlanSlots(); [0,1,2].forEach(i=>{ const el=document.getElementById('lp-label-'+i); if(el) el.textContent=ladderPlanLabel(slots[i]||{}); });
   const labels=slots.map(ladderPlanLabel).filter(Boolean), team=(p.targets&&p.targets[0])?p.targets[0].team:'[your team]';
   p.draft='Hi, CRYO-GEN would like to challenge '+team+' to a Club Ladder match. Could you do '+labels.join(', or ')+'? As challengers we would like [route, 15 to 25 km] with [one or two power-ups]. Could you confirm which suits and send the private event link? Thanks!';
   const ta=document.getElementById('lp-draft'); if(ta) ta.value=p.draft; }
-async function ladderPlanSave(){ const slots=ladderPlanSlots(); if(slots.some(x=>!ladderPlanLabel(x))){ alert('Each date needs a day and a UK time like 19:30.'); return; }
+async function ladderPlanSave(){ const slots=ladderPlanSlots(); if(slots.some(x=>!ladderPlanLabel(x))){ alert('Each date needs a day as dd/mm/yyyy and a UK time like 19:30.'); return; }
   try{ const r=await fetch('/api/ladder/proposals',{method:'POST',headers:tttHeaders(),body:JSON.stringify({ team:ladderTeam, slots })}); const d=await r.json(); if(!r.ok) throw new Error(d.error||'Could not save.'); }catch(e){ alert(e.message); return; }
   await ladderPlan(); alert('Dates saved — the draft below now uses them.'); }
 async function ladderPlanClear(){ try{ const r=await fetch('/api/ladder/proposals',{method:'POST',headers:tttHeaders(),body:JSON.stringify({ team:ladderTeam, slots:[] })}); const d=await r.json(); if(!r.ok) throw new Error(d.error||'Could not clear.'); }catch(e){ alert(e.message); return; } await ladderPlan(); }
@@ -2611,16 +2628,21 @@ function ladderFormCard(){
       <input id="lf-pu" ${inp}width:200px" placeholder="1 or 2 power-ups (Feather…)" maxlength="80" value="${esc(f.powerUps||'')}"/>
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
-      <input id="lf-date" type="date" ${inp}width:150px" value="${esc(f.date)}"/><input id="lf-time" ${inp}width:80px" placeholder="19:30" maxlength="5" value="${esc(f.time)}"/><span style="font-size:11px;color:#8b95a5">UK time</span>
+      ${ukDateField('lf-date', f.date, 'padding:5px 8px;font-size:12px;width:110px', 'ladderFormDateLabel()')}<span id="lf-label" style="font-size:11px;color:#cbd5e1"></span><input id="lf-time" ${inp}width:80px" placeholder="19:30" maxlength="5" value="${esc(f.time)}"/><span style="font-size:11px;color:#8b95a5">UK time</span>
       <input id="lf-link" ${inp}flex:1;min-width:220px" placeholder="Private Zwift event link (https://…)" value="${esc(f.eventLink)}"/>
     </div>
     <input id="lf-notes" ${inp}width:100%;margin-bottom:8px" placeholder="Notes (staff and riders can see)" maxlength="300" value="${esc(f.notes)}"/>
     <div style="font-size:11px;color:#8b95a5;margin-bottom:8px">Challenging and auctions happen on the Ladder site. Record the match here once a team accepts; the date, time and link can be added later, once the two captains have agreed them.</div>
     <div style="display:flex;gap:6px"><button onclick="ladderFormSave()" style="${btn};background:rgba(var(--accent-rgb),0.12);color:var(--accent);border-color:rgba(var(--accent-rgb),0.4)">${f.id?'Save':'Record the match'}</button><button onclick="ladderForm=null;renderLadder()" style="${btn}">Cancel</button></div></div>`;
 }
+function ladderFormDateLabel(){ const el=document.getElementById('lf-label'); if(!el) return;
+  const iso=ukDateToIso((document.getElementById('lf-date')||{}).value);
+  el.textContent=iso?new Date(iso+'T12:00:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short',year:'numeric'}):''; }
 async function ladderFormSave(){
   const g=id=>document.getElementById(id).value.trim(), f=ladderForm;
-  const ok=await ladderPost('match',{ id:f.id, opponent:g('lf-opp'), challenger:g('lf-ch'), routeName:g('lf-route'), routeKm:g('lf-km'), routeMinutes:g('lf-min'), powerUps:g('lf-pu'), date:g('lf-date'), time:g('lf-time'), eventLink:g('lf-link'), notes:g('lf-notes'), clearTime:!g('lf-date')&&!g('lf-time') });
+  const lfIso=ukDateToIso(g('lf-date'));
+  if(lfIso===null){ alert('The match date needs to be dd/mm/yyyy, like 05/01/2027.'); return; }
+  const ok=await ladderPost('match',{ id:f.id, opponent:g('lf-opp'), challenger:g('lf-ch'), routeName:g('lf-route'), routeKm:g('lf-km'), routeMinutes:g('lf-min'), powerUps:g('lf-pu'), date:lfIso, time:g('lf-time'), eventLink:g('lf-link'), notes:g('lf-notes'), clearTime:!lfIso&&!g('lf-time') });
   if(ok){ ladderForm=null; renderLadder(); }
 }
 function ladderRosterCard(){
