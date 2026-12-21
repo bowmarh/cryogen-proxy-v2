@@ -18,7 +18,7 @@
     b.querySelector('button').onclick = () => b.remove(); document.body.appendChild(b); setTimeout(() => b.remove(), 15000); return true;
   }
   { let n = 0; const t = setInterval(() => { if (supporterNote() || ++n > 40) clearInterval(t); }, 1000); }
-  let st = null, chat = [], busy = false, ride = null, mode = 'coach', rideMode = 'training', plan = null, adaptive = null, oura = null, ouraNote = '', garmin = null, garminNote = '', whoop = null, whoopNote = '', polar = null, polarNote = '', apple = null, appleToken = '', workouts = null;
+  let st = null, chat = [], busy = false, ride = null, mode = 'coach', rideMode = 'training', plan = null, adaptive = null, oura = null, ouraNote = '', garmin = null, garminNote = '', whoop = null, whoopNote = '', polar = null, polarNote = '', apple = null, appleToken = '', appleSetup = null, appleNote = '', workouts = null;
   // Coming back from Oura (/#oura=<outcome>): say so once on the coach page, then tidy the address.
   try {
     const m = /#oura=(\w+)/.exec(location.hash || '');
@@ -110,52 +110,88 @@
     if (a.steps) bits.push('steps 7-day avg ' + a.steps.average);
     return bits.length ? bits.join(' · ') : 'No recent sleep or steps aggregates yet.';
   }
+  // Collapsed admin setup guide (Rick): exact redirect to register + env
+  // names for hPanel. Names only, never secret values.
+  function setupGuideHtml(data) {
+    const g = data && data.setupGuide; if (!g) return '';
+    const steps = (g.steps || []).map(x => `<li>${E(x)}</li>`).join('');
+    const envs = (g.envNames || []).map(x => `<code>${E(x)}</code>`).join('<br/>');
+    return `<details style="margin-top:10px;font-size:12px;color:#8b95a5"><summary style="cursor:pointer">Setting up ${E(g.label)} (admin guide)</summary>
+      <div style="margin-top:6px">Portal: <a href="${E(g.portalUrl)}" target="_blank" rel="noopener" style="color:#67e8f9">${E(g.portalLabel)}</a>${g.docsUrl ? ` · <a href="${E(g.docsUrl)}" target="_blank" rel="noopener" style="color:#67e8f9">Docs</a>` : ''}<br/>
+      Exact redirect URI to register:<br/><code style="word-break:break-all;color:#e5e7eb">${E(g.redirectUri)}</code>
+      ${g.webhookUrl ? `<br/>Webhook URL (push + ping, sleeps + dailies):<br/><code style="word-break:break-all;color:#e5e7eb">${E(g.webhookUrl)}</code>` : ''}
+      <br/>hPanel env names (values go in hPanel only, never chat):<br/>${envs}</div>
+      <ol style="margin:8px 0 0 18px;line-height:1.6">${steps}</ol></details>`;
+  }
   function garminCard() {
     if (!garmin) return '';
     const note = garminNote ? `<div role="status" style="font-size:13px;margin:6px 0">${E(garminNote)}</div>` : '';
     if (!garmin.configured) return `<div class="card" style="padding:12px 16px;margin-top:12px"><b>⌚ Connect Garmin (optional)</b>${note}
-      <div style="font-size:12px;color:#8b95a5;margin:4px 0 8px">${E(garmin.detail || 'Garmin is not configured yet.')}</div></div>`;
+      <div style="font-size:12px;color:#8b95a5;margin:4px 0 8px">${E(garmin.detail || 'Garmin is not configured yet.')}</div>${setupGuideHtml(garmin)}</div>`;
     if (!garmin.connected) return `<div class="card" style="padding:12px 16px;margin-top:12px"><b>⌚ Connect Garmin (optional)</b>${note}
       <div style="font-size:12px;color:#8b95a5;margin:4px 0 8px">Let your coach use sleep and steps aggregates only. HRV and raw Garmin data are never stored. Tokens are stored encrypted, never visible to staff, and you can disconnect any time (that deletes them).</div>
       <label style="display:block;font-size:13px;margin-top:8px"><input id="garmin-consent" type="checkbox"/> ${E(garmin.consentText || 'I consent to the club reading sleep and steps aggregates from Garmin for my coaching')}</label>
       <button type="button" class="btn-cyan" style="width:auto;padding:8px 18px;font-size:13px;margin-top:10px" onclick="coachGarminConnect()">Connect Garmin</button>
-      <div id="garmin-msg" role="status" style="font-size:12px;color:#8b95a5;margin-top:6px"></div></div>`;
+      <div id="garmin-msg" role="status" style="font-size:12px;color:#8b95a5;margin-top:6px"></div>${setupGuideHtml(garmin)}</div>`;
     return `<div class="card" style="padding:12px 16px;margin-top:12px"><b>⌚ Garmin connected</b> <span style="font-size:12px;color:#8b95a5">(sleep/steps aggregates · tokens encrypted, never shown to staff · HRV never stored)</span>${note}
       <div style="font-size:13px;margin-top:6px">${E(aggLine(garmin.aggregates))}</div>
-      <button type="button" style="${btn};margin-top:10px" onclick="coachGarminDisconnect()">Disconnect and delete my tokens</button></div>`;
+      <button type="button" style="${btn};margin-top:10px" onclick="coachGarminDisconnect()">Disconnect and delete my tokens</button>${setupGuideHtml(garmin)}</div>`;
   }
   function providerCard(prov, data, noteText) {
     if (!data) return '';
     const label = prov === 'whoop' ? 'Whoop' : 'Polar';
     const note = noteText ? `<div role="status" style="font-size:13px;margin:6px 0">${E(noteText)}</div>` : '';
     if (!data.configured) return `<div class="card" style="padding:12px 16px;margin-top:12px"><b>⌚ Connect ${label} (optional)</b>${note}
-      <div style="font-size:12px;color:#8b95a5;margin:4px 0 8px">${E(data.detail || (label + ' is not configured yet.'))}</div></div>`;
+      <div style="font-size:12px;color:#8b95a5;margin:4px 0 8px">${E(data.detail || (label + ' is not configured yet.'))}</div>${setupGuideHtml(data)}</div>`;
     if (!data.connected) return `<div class="card" style="padding:12px 16px;margin-top:12px"><b>⌚ Connect ${label} (optional)</b>${note}
       <div style="font-size:12px;color:#8b95a5;margin:4px 0 8px">Let your coach use recovery/readiness and sleep aggregates only. HRV and raw ${label} data are never stored. Tokens are stored encrypted, never visible to staff, and you can disconnect any time (that deletes them and revokes access).</div>
       <label style="display:block;font-size:13px;margin-top:8px"><input id="${prov}-consent" type="checkbox"/> ${E(data.consentText || ('I consent to the club reading recovery and sleep aggregates from ' + label + ' for my coaching'))}</label>
       <button type="button" class="btn-cyan" style="width:auto;padding:8px 18px;font-size:13px;margin-top:10px" onclick="coachProviderConnect('${prov}')">Connect ${label}</button>
-      <div id="${prov}-msg" role="status" style="font-size:12px;color:#8b95a5;margin-top:6px"></div></div>`;
+      <div id="${prov}-msg" role="status" style="font-size:12px;color:#8b95a5;margin-top:6px"></div>${setupGuideHtml(data)}</div>`;
     return `<div class="card" style="padding:12px 16px;margin-top:12px"><b>⌚ ${label} connected</b> <span style="font-size:12px;color:#8b95a5">(recovery/sleep aggregates · tokens encrypted, never shown to staff · HRV never stored)</span>${note}
       <div style="font-size:13px;margin-top:6px">${E(aggLine(data.aggregates))}</div>
       <button type="button" style="${btn};margin-top:10px" onclick="coachProviderSync('${prov}')">Sync now</button>
       <button type="button" style="${btn};margin-top:10px" onclick="coachProviderDisconnect('${prov}')">Disconnect and delete my tokens</button>
-      <div id="${prov}-msg" role="status" style="font-size:12px;color:#8b95a5;margin-top:6px"></div></div>`;
+      <div id="${prov}-msg" role="status" style="font-size:12px;color:#8b95a5;margin-top:6px"></div>${setupGuideHtml(data)}</div>`;
   }
   function appleCard() {
     if (!apple) return '';
-    const steps = (apple.instructions || []).map(x => `<li>${E(x)}</li>`).join('');
-    const tokenBox = appleToken ? `<div style="font-size:13px;margin-top:8px">Your intake token (shown once, copy it into your Shortcut):<br/><code style="word-break:break-all">${E(appleToken)}</code><br/>Intake URL: <code style="word-break:break-all">${E(apple.intakeUrl || '')}</code></div>` : '';
-    if (!apple.connected) return `<div class="card" style="padding:12px 16px;margin-top:12px"><b>🍎 Apple Health via Shortcut (optional)</b>
-      <div style="font-size:12px;color:#8b95a5;margin:4px 0 8px">Apple Health has no web API, so your own iOS Shortcut sends daily sleep hours and steps. HRV is never stored, your token is stored only as a hash, and you can disconnect any time (that deletes token and aggregates).</div>
+    const setup = appleSetup || apple.setup || {};
+    const steps = (setup.steps || apple.instructions || []).map(x => `<li>${E(x)}</li>`).join('');
+    const signed = setup.signedShortcut || {};
+    const links = setup.deepLinks || {};
+    const cp = setup.copyPaste || {};
+    const installBtn = signed.available && signed.installUrl
+      ? `<a href="${E(signed.installUrl)}" class="btn-cyan" style="display:inline-block;width:auto;padding:8px 18px;font-size:13px;text-decoration:none;margin-top:10px">📲 Install Shortcut (one tap)</a>`
+      : `<a href="${E(links.createShortcut || 'shortcuts://create-shortcut')}" class="btn-cyan" style="display:inline-block;width:auto;padding:8px 18px;font-size:13px;text-decoration:none;margin-top:10px">Open Shortcuts to create it</a>`;
+    const qrBox = setup.qrSvg ? `<div style="margin-top:10px"><div style="background:#fff;display:inline-block;padding:6px;border-radius:8px;line-height:0" role="img" aria-label="QR code for Apple Health Shortcut setup">${setup.qrSvg}</div><div style="font-size:11px;color:#8b95a5;margin-top:4px">${setup.qrKind === 'own-token-setup' ? 'On a computer? Scan with your iPhone camera to copy your own setup text to the phone. It contains your token — treat it like a password and do not share screenshots.' : 'Scan with your iPhone camera to install the Shortcut.'}</div></div>` : '';
+    const copyRow = appleToken ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+      <button type="button" style="${btn}" onclick="coachAppleCopy('token',this)">Copy token</button>
+      <button type="button" style="${btn}" onclick="coachAppleCopy('url',this)">Copy intake URL</button>
+      <button type="button" style="${btn}" onclick="coachAppleCopy('auth',this)">Copy Authorization header</button>
+      <button type="button" style="${btn}" onclick="coachAppleCopy('json',this)">Copy JSON body</button>
+      <button type="button" style="${btn}" onclick="coachAppleDownload()">Download my setup file</button></div>` : '';
+    const tokenBox = appleToken ? `<div style="font-size:13px;margin-top:8px">Your intake token (shown once, only here and in your own setup download — copy it into your Shortcut, or paste it when the installed Shortcut asks):<br/><code style="word-break:break-all">${E(appleToken)}</code><br/>Intake URL: <code style="word-break:break-all">${E(cp.intakeUrl || apple.intakeUrl || '')}</code><br/>Header: <code style="word-break:break-all">Authorization: ${E(cp.authorization || '')}</code><br/>JSON body: <code style="word-break:break-all">${E(cp.jsonBody || '')}</code></div>${copyRow}${qrBox}` : qrBox;
+    const last = apple.lastSyncAt ? `<div style="font-size:12px;color:#6ee7b7;margin-top:6px">Last received from your Shortcut: ${E(new Date(apple.lastSyncAt).toLocaleString())}</div>`
+      : apple.connected ? '<div style="font-size:12px;color:#8b95a5;margin-top:6px">Nothing received from your Shortcut yet — run it once, then tap Test sync.</div>' : '';
+    const note = appleNote ? `<div role="status" style="font-size:13px;margin:6px 0">${E(appleNote)}</div>` : '';
+    const honest = `<div style="font-size:12px;color:#8b95a5;margin:4px 0 8px">${E(setup.honestNote || 'Apple Health has no web API, so your own iOS Shortcut sends daily sleep hours and steps.')} HRV is never stored, your token is stored only as a hash, and you can disconnect any time (that deletes token and aggregates).</div>
+      <div style="font-size:12px;color:#8b95a5;margin:4px 0 8px">${E(signed.note || '')}</div>
+      <ol style="margin:8px 0 0 18px;font-size:13px;color:#d1d5db;line-height:1.6">${steps}</ol>`;
+    if (!apple.connected) return `<div class="card" style="padding:12px 16px;margin-top:12px"><b>🍎 Apple Health via Shortcut (optional)</b>${note}
+      ${honest}
       <label style="display:block;font-size:13px;margin-top:8px"><input id="apple-consent" type="checkbox"/> ${E(apple.consentText || 'I consent to sending sleep hours and steps from Apple Health for my coaching')}</label>
-      <button type="button" class="btn-cyan" style="width:auto;padding:8px 18px;font-size:13px;margin-top:10px" onclick="coachAppleConnect()">Get my Shortcut token</button>
-      <div id="apple-msg" role="status" style="font-size:12px;color:#8b95a5;margin-top:6px"></div>${tokenBox}
-      <ol style="margin:8px 0 0 18px;font-size:12px;color:#8b95a5">${steps}</ol></div>`;
-    return `<div class="card" style="padding:12px 16px;margin-top:12px"><b>🍎 Apple Health Shortcut connected</b> <span style="font-size:12px;color:#8b95a5">(sleep/steps aggregates · token stored as hash · HRV never stored)</span>
-      <div style="font-size:13px;margin-top:6px">${E(aggLine(apple.aggregates))}</div>${tokenBox}
-      <ol style="margin:8px 0 0 18px;font-size:12px;color:#8b95a5">${steps}</ol>
-      <button type="button" style="${btn};margin-top:10px" onclick="coachAppleConnect()">New token (replaces the old one)</button>
-      <button type="button" style="${btn};margin-top:10px" onclick="coachAppleDisconnect()">Disconnect and delete</button>
+      <button type="button" class="btn-cyan" style="width:auto;padding:8px 18px;font-size:13px;margin-top:10px" onclick="coachAppleConnect()">1 · Get my Shortcut token</button>
+      ${installBtn}
+      <div id="apple-msg" role="status" style="font-size:12px;color:#8b95a5;margin-top:6px"></div>${tokenBox}</div>`;
+    return `<div class="card" style="padding:12px 16px;margin-top:12px"><b>🍎 Apple Health Shortcut connected</b> <span style="font-size:12px;color:#8b95a5">(sleep/steps aggregates · token stored as hash · HRV never stored)</span>${note}
+      <div style="font-size:13px;margin-top:6px">${E(aggLine(apple.aggregates))}</div>${last}
+      ${honest}${tokenBox}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
+      <a href="${E(links.runShortcut || 'shortcuts://')}" style="${btn};text-decoration:none;display:inline-block">▶ Run my Shortcut</a>
+      <button type="button" class="btn-cyan" style="width:auto;padding:8px 18px;font-size:13px" onclick="coachAppleTest()">Test sync</button>
+      <button type="button" style="${btn}" onclick="coachAppleConnect()">New token (replaces the old one)</button>
+      <button type="button" style="${btn}" onclick="coachAppleDisconnect()">Disconnect and delete</button></div>
       <div id="apple-msg" role="status" style="font-size:12px;color:#8b95a5;margin-top:6px"></div></div>`;
   }
   // The weekly plan: a supporter extra, sent on Monday to Discord or as a notification, and kept here to read.
@@ -206,8 +242,15 @@
   window.coachProviderConnect = async prov => { const label = prov === 'whoop' ? 'Whoop' : 'Polar'; const msg = document.getElementById(prov + '-msg'); try { msg.textContent = 'Taking you to ' + label + '…'; const d = await api('/api/coach/' + prov + '/connect', { consent: document.getElementById(prov + '-consent').checked }); if (!d.authorizeUrl) throw new Error(label + ' is not configured yet.'); location.href = d.authorizeUrl; } catch (e) { msg.textContent = '⚠️ ' + e.message; } };
   window.coachProviderSync = async prov => { try { const d = await api('/api/coach/' + prov + '/sync', {}); if (prov === 'whoop') whoop = d; else polar = d; render(); } catch (e) { alert(e.message); } };
   window.coachProviderDisconnect = async prov => { try { const d = await api('/api/coach/' + prov + '/disconnect', {}); if (prov === 'whoop') { whoop = d; whoopNote = 'Whoop disconnected. Stored tokens and aggregates were deleted.'; } else { polar = d; polarNote = 'Polar disconnected. Stored tokens and aggregates were deleted.'; } render(); } catch (e) { alert(e.message); } };
-  window.coachAppleConnect = async () => { const msg = document.getElementById('apple-msg'); try { const box = document.getElementById('apple-consent'); const d = await api('/api/coach/apple-health/connect', { consent: box ? box.checked : true }); appleToken = d.token || ''; apple = await api('/api/coach/apple-health'); render(); } catch (e) { if (msg) msg.textContent = '⚠️ ' + e.message; else alert(e.message); } };
-  window.coachAppleDisconnect = async () => { try { apple = await api('/api/coach/apple-health/disconnect', {}); appleToken = ''; render(); } catch (e) { alert(e.message); } };
+  window.coachAppleConnect = async () => { const msg = document.getElementById('apple-msg'); try { const box = document.getElementById('apple-consent'); const d = await api('/api/coach/apple-health/connect', { consent: box ? box.checked : true }); appleToken = d.token || ''; appleSetup = d.setup || null; appleNote = d.note || ''; apple = await api('/api/coach/apple-health'); render(); } catch (e) { if (msg) msg.textContent = '⚠️ ' + e.message; else alert(e.message); } };
+  window.coachAppleDisconnect = async () => { try { apple = await api('/api/coach/apple-health/disconnect', {}); appleToken = ''; appleSetup = null; appleNote = 'Apple Health disconnected. Your token and aggregates were deleted.'; render(); } catch (e) { alert(e.message); } };
+  // Copy buttons read from page memory only — the token is never put in an
+  // HTML attribute or sent anywhere except the intake test ping below.
+  window.coachAppleCopy = async (kind, el) => { const cp = (appleSetup && appleSetup.copyPaste) || {}; const text = { token: appleToken, url: cp.intakeUrl || (apple && apple.intakeUrl) || '', auth: 'Authorization: ' + (cp.authorization || ''), json: cp.jsonBody || '' }[kind] || ''; try { await navigator.clipboard.writeText(text); if (el) el.textContent = 'Copied ✓'; } catch (e) { alert('Copy failed — select the text above and copy it manually.'); } };
+  window.coachAppleDownload = () => { const text = appleSetup && appleSetup.downloadText; if (!text) { alert('Get a token first — the setup file is made from your one-time token and is never stored by the club.'); return; } const blob = new Blob([text], { type: 'text/plain' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'cryogen-apple-health-setup.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+  // Test sync: with the one-time token still on this page, ping the intake
+  // (stores nothing). Otherwise re-read status and report last received.
+  window.coachAppleTest = async () => { const msg = document.getElementById('apple-msg'); try { if (msg) msg.textContent = 'Testing…'; if (appleToken) { const r = await fetch((apple && apple.intakeUrl) || '/api/apple-health/intake', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + appleToken }, body: JSON.stringify({ test: true }) }); const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status)); appleNote = '✓ ' + (d.detail || 'Test sync OK.'); } apple = await api('/api/coach/apple-health'); if (!appleToken) appleNote = apple.lastSyncAt ? '✓ Last received from your Shortcut: ' + new Date(apple.lastSyncAt).toLocaleString() + '. Run it again any time; new sleep/steps will replace today\'s.' : 'Nothing received yet. Run your Shortcut once (▶ Run my Shortcut), allow Health access if asked, then tap Test sync again. If it still fails, get a new token and paste it into the Shortcut.'; render(); } catch (e) { if (msg) msg.textContent = '⚠️ ' + e.message; else alert(e.message); } };
   window.coachZwo = async i => { try { const r = await fetch('/api/plan/workout.zwo?index=' + i, { headers: tttHeaders() }); if (!r.ok) throw new Error('HTTP ' + r.status); const blob = await r.blob(), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = (workouts.workouts[i].name || 'cryogen-workout').replace(/[^a-z0-9]+/gi, '-') + '.zwo'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } catch (e) { alert(e.message); } };
   window.coachPushIntervals = async () => { try { const d = await api('/api/plan/push-intervals', {}); workouts = await api('/api/plan/workouts'); alert(d.ok ? 'Pushed to your Intervals calendar.' : 'Some workouts could not be pushed; the ones already there were not duplicated.'); render(); } catch (e) { alert(e.message); } };
   window.coachPlan = async on => { try { plan = { ...plan, ...(await api('/api/plan/optin', { on })) }; } catch (e) { alert(e.message); plan = await api('/api/plan').catch(() => plan); } render(); };
