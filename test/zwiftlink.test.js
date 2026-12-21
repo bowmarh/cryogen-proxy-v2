@@ -155,7 +155,7 @@ test('cadence: honest not-configured, then separate app connects, aggregates onl
   let st = await off.z.routes['GET /api/cadence/zwiftlink/status']({}, null, { token: 'tok' });
   assert.deepEqual([st.configured, st.connected], [false, false]);
   assert.match(st.detail, /CADENCE_ZWIFT_LINK_CLIENT_ID/);
-  assert.equal(st.setupGuide.redirectUri, 'https://cadenceclub.coach/api/zwiftlink/callback');
+  assert.equal(st.setupGuide.redirectUri, 'https://cadenceclub.coach/api/zwift/callback');
   await assert.rejects(() => off.z.coachConnect('cadence', off.z.cadenceOwner('rider@example.com'), true), /not configured/);
 
   const seen = [];
@@ -167,7 +167,7 @@ test('cadence: honest not-configured, then separate app connects, aggregates onl
   const { z, db } = make({ CADENCE_ZWIFT_LINK_CLIENT_ID: 'cad-cid', CADENCE_ZWIFT_LINK_CLIENT_SECRET: 'cad-secret' }, f, customers);
   const out = await z.coachConnect('cadence', z.cadenceOwner('rider@example.com'), true);
   const q = new URL(out.authorizeUrl).searchParams;
-  assert.deepEqual([q.get('client_id'), q.get('redirect_uri')], ['cad-cid', 'https://cadenceclub.coach/api/zwiftlink/callback']);
+  assert.deepEqual([q.get('client_id'), q.get('redirect_uri')], ['cad-cid', 'https://cadenceclub.coach/api/zwift/callback']);
   assert.equal(await z.callback({ code: 'abc', state: q.get('state') }), 'ok');
   await new Promise(r => setTimeout(r, 30));
   st = await z.routes['GET /api/cadence/zwiftlink/status']({}, null, { token: 'tok' });
@@ -182,6 +182,8 @@ test('cadence: honest not-configured, then separate app connects, aggregates onl
   await z.webhook({ notificationType: 'ActivitySaved', userId: UID, activityId: '999', notificationId: NID(9) });
   await new Promise(r => setTimeout(r, 30));
   assert.equal(db['cg:zwiftlink:acts'], undefined);
+  st = await z.routes['GET /api/cadence/zwift/status']({}, null, { token: 'tok' });   // merged dashboard slug alias
+  assert.equal(st.connected, true);
   st = await z.routes['POST /api/cadence/zwiftlink/disconnect']({}, { token: 'tok' });
   assert.equal(st.connected, false);
   assert.equal(await z.aggregatesForCadence('rider@example.com'), null);

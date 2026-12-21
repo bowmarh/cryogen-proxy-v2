@@ -3583,7 +3583,7 @@ async function route(req, res){
     const cadenceSite = String(process.env.CADENCE_SITE_URL || 'https://cadenceclub.coach').replace(/\/+$/, '');
     res.writeHead(302, { Location: `${cadenceSite}/dashboard.html?oura=${outcome}`, 'Cache-Control': 'no-store' }); return res.end();
   }
-  if (pathname === '/api/cadence/zwiftlink/connect' && req.method === 'GET'){   // Cadence subscriber connects Zwift Link; consent=1 is their tick
+  if ((pathname === '/api/cadence/zwiftlink/connect' || pathname === '/api/cadence/zwift/connect') && req.method === 'GET'){   // Cadence subscriber connects Zwift Link; consent=1 is their tick
     const customer = await cadenceCustomers.byToken(parsed.query.token).catch(() => null);
     if (!customer) return sendJSON(res, 401, { error: 'That Cadence link is not valid. Open the link from your welcome email.' });
     if (!['active', 'trialing'].includes(String(customer.status || '').toLowerCase())) return sendJSON(res, 403, { error: 'Your Cadence subscription is not active, so Zwift cannot be connected. You can still disconnect.' });
@@ -3593,7 +3593,7 @@ async function route(req, res){
       res.writeHead(302, { Location: out.authorizeUrl || `${cadenceSite}/dashboard.html?zwift=ok`, 'Cache-Control': 'no-store' }); return res.end();
     } catch (e) { return sendJSON(res, e.status || 502, { error: e.message || 'Zwift connect did not finish. Please try again.' }); }
   }
-  if (pathname === '/api/cadence/zwiftlink/callback' && req.method === 'GET'){   // via cadenceclub.coach/api/zwiftlink/callback bridge
+  if ((pathname === '/api/cadence/zwiftlink/callback' || pathname === '/api/cadence/zwift/callback') && req.method === 'GET'){   // via cadenceclub.coach/api/zwift/callback bridge
     const outcome = await zwiftLink.callback(parsed.query).catch(() => 'failed');
     const cadenceSite = String(process.env.CADENCE_SITE_URL || 'https://cadenceclub.coach').replace(/\/+$/, '');
     res.writeHead(302, { Location: `${cadenceSite}/dashboard.html?zwift=${outcome}`, 'Cache-Control': 'no-store' }); return res.end();
