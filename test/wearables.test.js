@@ -405,3 +405,19 @@ test('coach page: apple 3-step card, test sync and admin guides are wired', () =
     assert.ok(ui.includes(needle), needle);
   assert.ok(!ui.includes('localStorage.setItem(\'cg:apple')); // token never persisted in the browser
 });
+
+test('cadence garmin/whoop/polar public-status is honest configured:false with Cadence env names', async () => {
+  const { w } = make();
+  for (const [prov, envName, redirect] of [
+    ['garmin', 'CADENCE_GARMIN_CLIENT_ID', 'https://cadenceclub.coach/api/garmin/callback'],
+    ['whoop', 'CADENCE_WHOOP_CLIENT_ID', 'https://cadenceclub.coach/api/whoop/callback'],
+    ['polar', 'CADENCE_POLAR_CLIENT_ID', 'https://cadenceclub.coach/api/polar/callback'],
+  ]) {
+    const pub = await w.routes[`GET /api/cadence/${prov}/public-status`]();
+    assert.equal(pub.configured, false, prov);
+    assert.equal(pub.hrvStored, false, prov);
+    assert.match(JSON.stringify(pub.setupGuide), new RegExp(envName), prov);
+    assert.equal(pub.setupGuide.redirectUri, redirect, prov);
+    assert.match(pub.detail, /not configured yet/, prov);
+  }
+});
