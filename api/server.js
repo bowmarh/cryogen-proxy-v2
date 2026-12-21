@@ -2675,10 +2675,14 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascri
 const STATIC_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()' };
 const COMPRESSIBLE = /^(text\/|application\/(javascript|json|xml|manifest\+json)|image\/svg)/;
 const zlib = require('zlib');
-// Script and page names carry no version, so they are re-checked on every visit (cheap with an ETag); pictures and vendored libraries are kept a week.
+// Pages and scripts are re-checked on every visit (cheap with an ETag); pictures and vendored libraries are kept a week. Script URLs carry
+// ?v=<shell version> (see public/sw.js) because the Hostinger CDN overrides this header with max-age=604800 for .js files: the version in
+// the URL, not this header, is what gets a new deploy past that cache. The query string never reaches here (pathname only), so a
+// versioned script is served exactly like the plain one.
 function cacheFor(rel){
   if (/\.(html|json|webmanifest|txt|xml)$/.test(rel) || rel === '/sw.js') return 'no-cache';
   if (/^\/vendor\/|\.(png|jpe?g|webp|svg|ico|woff2)$/.test(rel)) return 'public, max-age=604800';
+  if (/\.(js|mjs|css)$/.test(rel)) return 'no-cache';
   return 'no-cache';
 }
 

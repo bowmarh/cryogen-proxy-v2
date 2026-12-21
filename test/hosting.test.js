@@ -51,3 +51,19 @@ test('robots.txt, sitemap.xml and llms.txt name this copy of the app and keep th
   assert.match(llms, /^# Team CRYO-GEN/);
   assert.match(llms, /Zwift/);
 });
+
+test('versioned script URLs serve the same file, re-checked, so ?v= can bust the CDN cache', async () => {
+  // The Hostinger CDN overrides the app header with max-age=604800 for .js; the ?v=<shell version> in the URL is what gets a new
+  // deploy past it, so the server must serve a versioned URL exactly like the plain one (query string ignored).
+  for (const url of ['/js/coach.js?v=70', '/sw.js?v=70']) {
+    const r = await fetch(app.base + url);
+    assert.equal(r.status, 200, url);
+    assert.match(r.headers.get('content-type'), /javascript/, url);
+    assert.equal(r.headers.get('cache-control'), 'no-cache', url);
+    await r.text();
+  }
+  const coach = await (await fetch(app.base + '/js/coach.js?v=70')).text();
+  assert.match(coach, /Connect Oura/); assert.match(coach, /Whoop/); assert.match(coach, /Polar/);
+  const plain = await (await fetch(app.base + '/js/coach.js')).text();
+  assert.equal(coach, plain, 'versioned and plain URLs serve identical bytes');
+});
