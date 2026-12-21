@@ -6,10 +6,10 @@ const h = require('./helpers');
 
 const UID = '11111111-2222-4333-8444-555555555555', NID = n => `aaaaaaaa-bbbb-4ccc-8ddd-${String(n).padStart(12, '0')}`;
 const jwt = sub => `x.${Buffer.from(JSON.stringify({ sub })).toString('base64url')}.y`;
-function make(env = {}, fetchImpl) {
+function make(env = {}, fetchImpl, customers) {
   const db = {}, redis = async cmds => cmds.map(c => h.redisRun(db, c)), calls = [];
   const states = {};
-  const z = require('../lib/zwiftlink')({ redis, HttpError: class extends Error { constructor(s, m) { super(m); this.status = s; } }, requireRole: () => 'admin', memberFromRequest: () => ({ zwid: '1002', name: 'Rider' }), siteUrl: 'https://club.test',
+  const z = require('../lib/zwiftlink')({ redis, HttpError: class extends Error { constructor(s, m) { super(m); this.status = s; } }, requireRole: () => 'admin', memberFromRequest: () => ({ zwid: '1002', name: 'Rider' }), customers, siteUrl: 'https://club.test',
     signState: p => { const k = `s${Object.keys(states).length}`; states[k] = p; return k; }, readState: t => states[t] || null,
     env: { ZWIFT_LINK_CLIENT_ID: 'cid', ZWIFT_LINK_CLIENT_SECRET: 'secret', ADMIN_PASSWORD: 'pw', ...env },
     fetchImpl: fetchImpl || (async (url, o) => { calls.push([url, String(o.body)]); return { ok: true, json: async () => ({ access_token: jwt(UID), refresh_token: 'r-token', expires_in: 1800, scope: 'activity' }) }; }) });
@@ -107,4 +107,83 @@ test('allProfiles lists connected riders and their numbers only', async () => {
   assert.deepEqual(out.connected, ['1002']);
   assert.deepEqual(out.profiles, [{ zwid: '1002', zftp: 250, zmap: 300, vo2max: 55, racingScore: 600, category: 'B', kg: 70, at: 'now' }]);
   assert.equal(JSON.stringify(out).includes('sealed'), false, 'no tokens in the output');
+});
+
+test('coach: Zwift connected for racing is not fed to the coach until separate consent; aggregates exclude weight; revoke stops the feed', async () => {
+  const { z, db } = make();
+  db['cg:coach:consent'] = { 1002: 'yes' };
+  const q = new URL((await z.routes['GET /api/me/zwiftlink/start']({})).url).searchParams;
+  assert.equal(await z.callback({ code: 'abc', state: q.get('state') }), 'ok');
+  await new Promise(r => setTimeout(r, 30));   // let the connect-time profile pull settle
+  const seed = () => { db['cg:zwiftlink:profiles'] = { 1002: JSON.stringify({ zwid: '1002', zftp: 260.4, zmap: 330, vo2max: 55.14, racingScore: 601.6, category: 'B', kg: 72.5, at: 'now' }) }; };
+  seed(); db['cg:zwiftlink:profiles'] = { 1002: JSON.stringify({ zwid: '1002', zftp: 260.4, zmap: 330, vo2max: 55.14, racingScore: 601.6, category: 'B', kg: 72.5, at: 'now' }) };
+  assert.equal(await z.aggregates('club', '1002'), null, 'no coach consent yet, no feed');
+  let st = await z.routes['GET /api/coach/zwiftlink']({});
+  assert.deepEqual([st.configured, st.connected, st.coachConsent, st.aggregates], [true, true, false, null]);
+  await assert.rejects(() => z.routes['POST /api/coach/zwiftlink/connect']({}, { consent: false }), /separate Zwift consent/);
+  st = await z.routes['POST /api/coach/zwiftlink/connect']({}, { consent: true });
+  assert.equal(st.authorizeUrl, null, 'already connected: consent only, no second OAuth');
+  await new Promise(r => setTimeout(r, 30)); seed();
+  const agg = await z.aggregates('club', '1002');
+  assert.deepEqual(agg, { zftpW: 260, zmapW: 330, vo2max: 55.1, racingScore: 602, category: 'B', updatedAt: 'now' });
+  assert.equal(JSON.stringify(agg).includes('72.5'), false, 'weight never reaches the coach');
+  st = await z.routes['POST /api/coach/zwiftlink/revoke-coach']({});
+  assert.deepEqual([st.connected, st.coachConsent], [true, false], 'revoking coach consent keeps the racing link');
+  assert.equal(await z.aggregates('club', '1002'), null);
+  st = await z.routes['POST /api/coach/zwiftlink/disconnect']({});
+  assert.deepEqual([st.connected, st.coachConsent], [false, false]);
+  assert.equal(db['cg:zwiftlink:profiles']['1002'], undefined, 'profile deleted on disconnect');
+  assert.equal(db['cg:zwiftlink:byuser'][UID], undefined);
+});
+
+test('coach connect from scratch requires AI Coach opt-in and carries coach consent through the callback', async () => {
+  const { z, db } = make();
+  await assert.rejects(() => z.routes['POST /api/coach/zwiftlink/connect']({}, { consent: true }), /AI Coach first/);
+  db['cg:coach:consent'] = { 1002: 'yes' };
+  const out = await z.routes['POST /api/coach/zwiftlink/connect']({}, { consent: true });
+  const q = new URL(out.authorizeUrl).searchParams;
+  assert.equal(q.get('redirect_uri'), 'https://club.test/api/zwiftlink/callback');
+  assert.match(q.get('scope'), /fitness_metrics:read/);
+  assert.equal(await z.callback({ code: 'abc', state: q.get('state') }), 'ok');
+  const st = await z.routes['GET /api/coach/zwiftlink']({});
+  assert.deepEqual([st.connected, st.coachConsent], [true, true]);
+});
+
+test('cadence: honest not-configured, then separate app connects, aggregates only, disconnect deletes', async () => {
+  const customers = { byToken: async t => t === 'tok' ? { email: 'Rider@Example.com', status: 'active' } : null };
+  const off = make({}, undefined, customers);
+  let st = await off.z.routes['GET /api/cadence/zwiftlink/status']({}, null, { token: 'tok' });
+  assert.deepEqual([st.configured, st.connected], [false, false]);
+  assert.match(st.detail, /CADENCE_ZWIFT_LINK_CLIENT_ID/);
+  assert.equal(st.setupGuide.redirectUri, 'https://cadenceclub.coach/api/zwiftlink/callback');
+  await assert.rejects(() => off.z.coachConnect('cadence', off.z.cadenceOwner('rider@example.com'), true), /not configured/);
+
+  const seen = [];
+  const f = async (url, o) => { seen.push(`${o.method} ${url} ${String(o.body || '')}`);
+    if (url.endsWith('/token')) return { ok: true, status: 200, json: async () => ({ access_token: jwt(UID), refresh_token: 'cad-r', expires_in: 1800 }) };
+    if (url.includes('power-profile')) return { ok: true, status: 200, json: async () => ({ zftp: 240, zmap: 300, vo2max: 50, category: 'C', weightInGrams: 80000 }) };
+    if (url.includes('racing-profile')) return { ok: true, status: 200, json: async () => ({ competitionMetrics: { racingScore: 450 } }) };
+    return { ok: true, status: 204, json: async () => ({}) }; };
+  const { z, db } = make({ CADENCE_ZWIFT_LINK_CLIENT_ID: 'cad-cid', CADENCE_ZWIFT_LINK_CLIENT_SECRET: 'cad-secret' }, f, customers);
+  const out = await z.coachConnect('cadence', z.cadenceOwner('rider@example.com'), true);
+  const q = new URL(out.authorizeUrl).searchParams;
+  assert.deepEqual([q.get('client_id'), q.get('redirect_uri')], ['cad-cid', 'https://cadenceclub.coach/api/zwiftlink/callback']);
+  assert.equal(await z.callback({ code: 'abc', state: q.get('state') }), 'ok');
+  await new Promise(r => setTimeout(r, 30));
+  st = await z.routes['GET /api/cadence/zwiftlink/status']({}, null, { token: 'tok' });
+  assert.deepEqual([st.configured, st.connected, st.coachConsent], [true, true, true]);
+  assert.deepEqual(st.aggregates.zftpW, 240);
+  const agg = await z.aggregatesForCadence('rider@example.com');
+  assert.equal(agg.racingScore, 450);
+  assert.equal(JSON.stringify(db).includes('cad-r'), false, 'cadence refresh token sealed');
+  assert.equal(JSON.stringify(db['cg:cadence:zwiftlink:profiles']).includes('80'), false, 'no weight stored for Cadence');
+  assert.match(db['cg:zwiftlink:byuser'][UID], /^cadence:/);
+  // ActivitySaved for a Cadence subscriber refreshes aggregates, stores no activity.
+  await z.webhook({ notificationType: 'ActivitySaved', userId: UID, activityId: '999', notificationId: NID(9) });
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(db['cg:zwiftlink:acts'], undefined);
+  st = await z.routes['POST /api/cadence/zwiftlink/disconnect']({}, { token: 'tok' });
+  assert.equal(st.connected, false);
+  assert.equal(await z.aggregatesForCadence('rider@example.com'), null);
+  assert.ok(seen.some(x => x.includes('/revoke')), 'disconnect revokes at Zwift');
 });

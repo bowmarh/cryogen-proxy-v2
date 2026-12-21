@@ -3198,9 +3198,10 @@ const wearables = require('../lib/wearables')({ redis, HttpError, memberFromRequ
   customers: { byToken: t => cadenceCustomers.byToken(t) },
   signState: payload => signToken('garmin-state', payload, 10 * 60 * 1000),
   readState: token => { const sess = sessionFromRequest({ headers: { authorization: `Bearer ${token}` } }); return sess && sess.role === 'garmin-state' ? sess : null; } });
-const coachOura = { aggregates: async zwid => {   // coach context: Oura + Garmin/Apple aggregates, each optional
-  const [o, w] = await Promise.all([oura.aggregates(zwid).catch(() => null), wearables.aggregatesFor('club', zwid).catch(() => null)]);
-  if (!o && !w) return null; return { ...(o || {}), ...(w || {}) }; } };
+const coachOura = { aggregates: async zwid => {   // coach context: Oura + Garmin/Whoop/Polar/Apple + Zwift aggregates, each optional and separately consented
+  const [o, w, z] = await Promise.all([oura.aggregates(zwid).catch(() => null), wearables.aggregatesFor('club', zwid).catch(() => null),
+    zwiftLink.aggregates('club', zwid).catch(() => null)]);   // zwiftLink is defined below; only called after start-up
+  if (!o && !w && !z) return null; return { ...(o || {}), ...(w || {}), ...(z ? { zwift: z } : {}) }; } };
 const coach = require('../lib/coach')({ redis, HttpError, memberFromRequest, fetchRoster, support, myweek: { build: req => myweek.build(req) }, analyse: fitAnalysis.analyse,
   clubData: () => publicClub(Date.now()), seasonOf: m => seasonOf(m), adaptive: adaptiveCoach, oura: coachOura });
 // The AI messages that go to riders on their own (Monday plans, race-day briefings) and the AI drafts for the staff.
@@ -3293,7 +3294,7 @@ const clubTheme = require('../lib/clubtheme')({ redis, HttpError, requireRole })
 const community = require('../lib/community')({ redis, HttpError, requireRole, memberFromRequest });   // newcomer buddies, anniversaries, the records board
 const rideDay = require('../lib/rideday')({ redis, HttpError, requireRole, memberFromRequest, ridesKey: KEYS.rides });   // post-ride ratings and the leader's checklist
 const shoutouts = require('../lib/shoutouts')({ redis, HttpError, requireRole, memberFromRequest, roster: fetchRoster });   // riders thanking each other
-const zwiftLink = require('../lib/zwiftlink')({ redis, HttpError, requireRole, memberFromRequest, siteUrl: SITE_URL,   // riders connect their Zwift account; Zwift tells the app when they finish an activity
+const zwiftLink = require('../lib/zwiftlink')({ redis, HttpError, requireRole, memberFromRequest, customers: cadenceCustomers, siteUrl: SITE_URL,   // riders connect their Zwift account; Zwift tells the app when they finish an activity
   signState: payload => signToken('zwiftlink-state', payload),
   readState: token => { const sess = sessionFromRequest({ headers: { authorization: `Bearer ${token}` } }); return sess && sess.role === 'zwiftlink-state' ? sess : null; } });
 const people = require('../lib/people')({ redis, HttpError, requireRole, memberFromRequest, roleFromRequest, roster: fetchRoster, wpUsers: fetchWpUsers, loadLinks: () => comms.loadLinks(), siteUrl: SITE_URL });   // 👥 people directory, search and cards
@@ -3309,7 +3310,7 @@ const cadenceNote = require('../lib/cadenceNote')({ redis, HttpError, requireRol
 const cadenceCallClaude = typeof coach.call === 'function' ? (messages, maxTokens, system) => coach.call(messages, maxTokens, system) : null;
 const cadenceOura = require('../lib/cadenceOura')({ redis, HttpError, customers: cadenceCustomers });   // Cadence Oura OAuth (separate Oura app: CADENCE_OURA_CLIENT_ID/SECRET); daily readiness/sleep aggregates only
 const cadenceApi = require('../lib/cadenceApi')({ redis, HttpError, requireRole, env: process.env,
-                                                   customers: cadenceCustomers, daily: cadenceDaily, note: cadenceNote, oura: cadenceOura, wearables, callClaude: cadenceCallClaude });
+                                                   customers: cadenceCustomers, daily: cadenceDaily, note: cadenceNote, oura: cadenceOura, wearables, zwift: zwiftLink, callClaude: cadenceCallClaude });
 const finder = require('../lib/finder')({ redis, HttpError, requireRole, memberFromRequest, roster: fetchRoster, ridesKey: KEYS.rides, rsvpsKey: KEYS.rsvps });   // staff search and who's riding
 const tableViews = require('../lib/tableviews')({ redis, HttpError, requireRole });
 const feed = require('../lib/feed')({ redis, HttpError, requireRole, memberFromRequest, roleFromRequest });
@@ -3581,6 +3582,21 @@ async function route(req, res){
     const outcome = await cadenceOura.callback(parsed.query).catch(() => 'failed');
     const cadenceSite = String(process.env.CADENCE_SITE_URL || 'https://cadenceclub.coach').replace(/\/+$/, '');
     res.writeHead(302, { Location: `${cadenceSite}/dashboard.html?oura=${outcome}`, 'Cache-Control': 'no-store' }); return res.end();
+  }
+  if (pathname === '/api/cadence/zwiftlink/connect' && req.method === 'GET'){   // Cadence subscriber connects Zwift Link; consent=1 is their tick
+    const customer = await cadenceCustomers.byToken(parsed.query.token).catch(() => null);
+    if (!customer) return sendJSON(res, 401, { error: 'That Cadence link is not valid. Open the link from your welcome email.' });
+    if (!['active', 'trialing'].includes(String(customer.status || '').toLowerCase())) return sendJSON(res, 403, { error: 'Your Cadence subscription is not active, so Zwift cannot be connected. You can still disconnect.' });
+    try {
+      const out = await zwiftLink.coachConnect('cadence', zwiftLink.cadenceOwner(customer.email), parsed.query.consent === '1');
+      const cadenceSite = String(process.env.CADENCE_SITE_URL || 'https://cadenceclub.coach').replace(/\/+$/, '');
+      res.writeHead(302, { Location: out.authorizeUrl || `${cadenceSite}/dashboard.html?zwift=ok`, 'Cache-Control': 'no-store' }); return res.end();
+    } catch (e) { return sendJSON(res, e.status || 502, { error: e.message || 'Zwift connect did not finish. Please try again.' }); }
+  }
+  if (pathname === '/api/cadence/zwiftlink/callback' && req.method === 'GET'){   // via cadenceclub.coach/api/zwiftlink/callback bridge
+    const outcome = await zwiftLink.callback(parsed.query).catch(() => 'failed');
+    const cadenceSite = String(process.env.CADENCE_SITE_URL || 'https://cadenceclub.coach').replace(/\/+$/, '');
+    res.writeHead(302, { Location: `${cadenceSite}/dashboard.html?zwift=${outcome}`, 'Cache-Control': 'no-store' }); return res.end();
   }
   if (pathname === '/api/cadence/garmin/connect' && req.method === 'GET'){   // Cadence subscriber connects Garmin; consent=1 is their tick
     const customer = await cadenceCustomers.byToken(parsed.query.token).catch(() => null);
