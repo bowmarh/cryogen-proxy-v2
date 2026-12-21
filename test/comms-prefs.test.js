@@ -22,7 +22,7 @@ test('a rider picks which kinds of message they get; staff sends respect it, by 
   await linkStaff('1002', D1);
   const t = await rider();
   const r = await mePost('/prefs', { kinds: { race: false } }, t);
-  assert.deepEqual(r.body.prefs, { race: false, rides: true, club: true });
+  assert.deepEqual(r.body.prefs, { race: false, rides: true, club: true, coach: true, week: true, captain: true });
   const race = await send({ audience: 'members', zwids: ['1002'], message: 'Race note', kind: 'race' });
   assert.match(race.body.results[0].error, /Turned off race reminders/);
   assert.equal((await send({ audience: 'members', zwids: ['1002'], message: 'News', kind: 'club' })).body.sent, 1, 'club news still arrives');

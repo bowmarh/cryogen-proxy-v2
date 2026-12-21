@@ -17,7 +17,7 @@ function kit({ ai = null, results = {}, lineup = {}, avail = {}, inactive = [], 
     availOf: (w, week, z) => avail[`${week}:${z}`] || '', standingsOf: (round, res) => ({ groups: [{ name: 'Div 1', teams: [{ id: 't1', rank: 2, total: 40 }, { id: 't2', rank: 1, total: 60 }] }] }) };
   const tidy = { analyse: async () => ({ inactive }) };
   const mail = mailOn ? { routes: { 'POST /api/mail/send-one': async (req, b) => { sent.push(['one', b]); return { ok: true }; } }, optOutAddress: async (e, s) => opt.push([e, s]),
-    autoSend: async b => { if (!mailEnabled) return { sent: false, why: 'off' }; sent.push(['auto', b]); return { sent: true, id: 'c1' }; } } : null;
+    autoSend: async b => { if (!mailEnabled) return { sent: false, why: 'off' }; sent.push(['auto', b]); return { sent: true, id: 'c1' }; }, sendDirect: async b => { sent.push(['direct', b]); } } : null;
   const o = createAiOps({ notify: async (z, t) => { dms.push([z, t]); return true; }, redis, HttpError, requireRole: () => 'admin', staffNameOf: () => 'Ricks', ai: stubAi, zrl, tidy, fetchRoster: async () => ({ riders: [{ riderId: 1, name: 'Ann Lee', zpCategory: 'A', race: { current: { rating: 1800 }, finishes: 20 } }, { riderId: 2, name: 'Bo Dunn', race: { current: { rating: 1500 }, finishes: 3 } }, { riderId: 3, name: 'Cy Ray', race: { current: { rating: 1600 }, finishes: 9 } }] }),
     publicClub: async () => ({ podium: [] }), digest: async () => ({ needsAttention: 0 }), discord: async (ch, b) => { posts.push([ch, b.content]); return true; }, mail, siteUrl: 'https://club.test' });
   return { o, db, dms, posts, sent, opt, state, HttpError };
@@ -114,4 +114,14 @@ test('the season wrap: when a round completes and automatic reports are on, each
   await k.o.radioTick(); const msgs = Object.fromEntries(k.dms.map(([z, t]) => [z, t]));
   assert.ok(msgs['1'] && msgs['2'] && msgs['3'] && msgs['4'], 'every rider on a team'); assert.match(msgs['1'], /Alpha finished 2nd of 2 in Div 1 with 40 points/); assert.match(msgs['1'], /line-up for 3 of 4 races/); assert.match(msgs['4'], /Bravo finished 1st of 2/); assert.ok(!/line-up for/.test(msgs['4']), 'no race count for someone who was never picked');
   const count = k.dms.length; await k.o.radioTick(); assert.equal(k.dms.length, count, 'once only');
+});
+
+test('triage reply sends from the desk and marks done; opt-outs are never replied to', async () => {
+  const k = kit();
+  const q = (await call(k, 'POST /api/aiops/triage', { from: 'di@x.test', subject: 'Next race', text: 'When is the next race?' })).item;
+  const r = await call(k, 'POST /api/aiops/triage-reply', { id: q.id, text: 'Tuesday 19:30 — see you there!' });
+  assert.equal(r.sent, true);
+  assert.deepEqual(k.sent, [['direct', { to: 'di@x.test', name: '', subject: 'Re: Next race', body: 'Tuesday 19:30 — see you there!' }]]);
+  assert.equal((await call(k, 'GET /api/aiops')).triage, 0, 'marked done automatically');
+  await assert.rejects(() => call(k, 'POST /api/aiops/triage-reply', { id: q.id, text: 'Again?' }), /already marked done/);
 });
