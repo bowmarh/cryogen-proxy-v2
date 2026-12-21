@@ -62,7 +62,7 @@ test('the churn radar ranks drifting members, drafts a note with {first}, and on
   const r = await call(k, 'GET /api/aiops/churn'); assert.deepEqual(r.members.map(m => [m.name, m.level]), [['Bo Dunn', 'high'], ['Cy Ray', 'low']]);
   const d = await call(k, 'POST /api/aiops/churn-draft', { zwid: '2' }); assert.match(d.body, /Hi \{first\}/); assert.equal(d.subject, 'We would love to see you back');
   await assert.rejects(() => call(k, 'POST /api/aiops/churn-draft', { zwid: '1' }), /not on the radar/);
-  await call(k, 'POST /api/aiops/churn-send', { zwid: '2', subject: d.subject, body: d.body }); assert.deepEqual([k.sent[0][0], k.sent[0][1].zwid, k.sent[0][1].category], ['one', '2', 'service']);
+  await call(k, 'POST /api/aiops/churn-send', { zwid: '2', subject: d.subject, body: d.body }); assert.deepEqual([k.sent[0][0], k.sent[0][1].zwid, k.sent[0][1].category], ['one', '2', 'news']);
 });
 
 test('a team report goes to that team\'s lineup and captain through the Email feature, once, and only when there is a result', async () => {

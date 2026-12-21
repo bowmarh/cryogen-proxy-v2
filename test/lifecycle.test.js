@@ -27,7 +27,7 @@ test('staff see members 45 to 180 days since a race; recent racers, long-gone me
 });
 
 test('a quiet member with a verified Discord gets one message, only with automatic messages on, and not again for two months; nothing about their record changes', async () => {
-  await app.post('/api/comms/link', { zwid: '7001', discordId: '123456789012345678' }, A);
+  app.world.db['cg:comms:discord'] = { '7001': JSON.stringify({ id: '123456789012345678', by: 'self', verified: true, dm: true, prefs: { club: true } }) };   // self-linked: consented
   await tick();
   assert.equal(world.dms.filter(d => /missed you/.test(d.body.content)).length, 0, 'automatic messages are off');
   app.world.db['cg:lifecycle:sent'] = {};   // a new day
