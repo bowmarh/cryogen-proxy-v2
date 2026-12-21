@@ -125,7 +125,7 @@ function zrlBoard(teams) {
   });
   return { cols: rows[0].map((_, i) => `c${i}`), rows };
 }
-test('pull for ZRL: the sheet wins for riders on teams the app has; captains, race times and teams only one side has are left alone', async () => {
+test('pull for ZRL: the sheet wins except staff placements, which are kept; captains, race times and teams only one side has are left alone', async () => {
   await app.post('/api/zrl/round', { name: 'Round 2', start: '2026-11-17', closes: h.ymd(10) }, A);
   world.sheet.tabs['TEAM LIST'] = zrlBoard([['CRYO Alpha', [['Ann Able', 4378027, 'B'], ['Bob Baker', 2436518, 'D']]], ['CRYO Beta', [['Rider 2', 1002, 'B']]]]);
   const regions = { 'cryo-alpha': 'eu', 'cryo-beta': 'am' };
@@ -138,11 +138,11 @@ test('pull for ZRL: the sheet wins for riders on teams the app has; captains, ra
   const r = await run({ series: 'zrl', direction: 'pull' });
   assert.equal(r.body.series.zrl.state.pull.ok, true, JSON.stringify(r.body.series.zrl.state.pull));
   const sync = r.body.result.pull;
-  assert.deepEqual([sync.teams, sync.placed, sync.removed, sync.created], [2, 2, 2, 1]);
+  assert.deepEqual([sync.teams, sync.placed, sync.removed, sync.created], [2, 2, 1, 1]);   // Bob comes off Alpha; App Only was placed by staff, so the pull keeps them
   assert.deepEqual([sync.newOnSheet, sync.notOnSheet], [['CRYO Gamma'], []]);
   const v = (await app.get('/api/zrl', A)).body, at = k => v.placements[k];
   assert.deepEqual([at('4378027'), at('1381556'), at('2436518'), at('1002')], [['cryo-alpha'], ['cryo-alpha'], ['cryo-beta'], ['cryo-beta']]);
-  assert.equal(at('1004'), undefined, 'the app-only placement is taken off, the sheet wins');
+  assert.deepEqual(at('1004'), ['cryo-alpha'], 'a staff placement in the app is kept, as the editor promises'); assert.equal(sync.keptManual, 1);
   const alpha = v.round.teams.find(t => t.id === 'cryo-alpha');
   assert.deepEqual([alpha.slot, alpha.captain], ['Tue 18:00 UTC', '4378027'], 'race time and captain untouched');
   assert.equal(v.round.teams.length, 2, 'a team only the sheet has is reported, not created');

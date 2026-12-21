@@ -10,14 +10,18 @@ const teams = [
 const block = (label, riders) => ({ cols: 'A:B', label, zone: '', riders: riders.map(([name, zwid]) => ({ name, zwid: zwid || '', sheetId: !!zwid })) });
 const signup = (name, zwid) => ({ name, zwid: zwid || '', available: true });
 
-test('a rider listed in two blocks stays in the team the app already has them in', () => {
+test('a rider listed in two blocks is placed in both teams (double-up pulls through)', () => {
   const blocks = [block('Hawks', [['Ann Lee', '1111']]), block('Owls', [['Ann Lee', '1111']])];
   const signups = [signup('Ann Lee', '1111')];
-  for (const assign of [{ 'ann lee': ['hawks'] }, { 'ann lee': ['owls'] }]) {
+  for (const [assign, want] of [[{ 'ann lee': ['hawks'] }, ['hawks', 'owls']], [{ 'ann lee': ['owls'] }, ['owls', 'hawks']], [{}, ['hawks', 'owls']]]) {
     const r = planBoardImport({ blocks, teams, signups, assign, overwrite: true, prune: true });
-    assert.equal(r.placed, 0); assert.equal(r.pruned, 0); assert.equal(r.changes.size, 0);
+    assert.equal(r.placed, 1); assert.equal(r.pruned, 0);
+    assert.deepEqual(r.changes.get('ann lee'), want);
     assert.equal(r.skipped.length, 0);
-    assert.equal(r.counts.same, 1); assert.equal(r.counts['also-listed'], 1); assert.equal(r.counts.elsewhere, 0);
+    assert.equal(r.counts['also-listed'], 0); assert.equal(r.counts.elsewhere, 0);
+    // and a repeat pull converges: both listings now agree
+    const again = planBoardImport({ blocks, teams, signups, assign: { 'ann lee': want }, overwrite: true, prune: true });
+    assert.equal(again.placed, 0); assert.equal(again.changes.size, 0); assert.equal(again.counts.same, 2);
   }
 });
 
@@ -30,7 +34,7 @@ test('applying the same board twice places and removes nobody the second time', 
   const signups = ['Ann Lee', 'Bo Dunn', 'Cy Ray', 'Di Fox', 'Ed Kim'].map((n, i) => signup(n, String(1111 * (i + 1))));
   let assign = { 'ann lee': ['owls'], 'bo dunn': ['hawks'], 'cy ray': ['crows'], 'ed kim': ['crows'] };
   const first = planBoardImport({ blocks, teams, signups, assign, overwrite: true, prune: true });
-  assert.equal(first.placed, 1);   // only Di Fox, who had no team
+  assert.equal(first.placed, 4);   // Ann, Bo and Cy each gain their second listed team; Di Fox had no team
   assert.equal(first.pruned, 0);
   for (const [k, ids] of first.changes) assign = { ...assign, [k]: ids };
   const second = planBoardImport({ blocks, teams, signups, assign, overwrite: true, prune: true });
