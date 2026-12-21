@@ -320,3 +320,88 @@ test('cadence polar separate app/redirect; frozen cannot sync', async () => {
   const disc = await w.routes['POST /api/cadence/polar/disconnect']({}, { token: 'tok-active' });
   assert.equal(disc.connected, false);
 });
+
+// ---- Easier Apple setup + admin setup guides -------------------------------
+test('apple guided setup: 3 steps, honest signed note, token once in own QR/download only', async () => {
+  const { w, hashes } = make(GARMIN_ENV);
+  const before = await w.routes['GET /api/coach/apple-health']({ zwid: 123 });
+  assert.equal(before.setup.steps.length, 3);
+  assert.equal(before.setup.signedShortcut.available, false);
+  assert.match(before.setup.signedShortcut.note, /signed shortcuts.*Mac signed into iCloud/);
+  assert.match(before.setup.honestNote, /no web API/);
+  assert.equal(before.setup.qrSvg, null); // no install link, no token: no QR
+  assert.equal(before.setup.downloadText, null);
+  const d = await w.routes['POST /api/coach/apple-health/connect']({ zwid: 123 }, { consent: true });
+  assert.equal(d.setup.steps.length, 3);
+  assert.equal(d.setup.deepLinks.createShortcut, 'shortcuts://create-shortcut');
+  assert.match(d.setup.deepLinks.runShortcut, /^shortcuts:\/\/run-shortcut\?name=/);
+  assert.equal(d.setup.copyPaste.intakeUrl, 'https://club.cryogen.team/api/apple-health/intake');
+  assert.equal(d.setup.copyPaste.authorization, 'Bearer ' + d.token);
+  assert.match(d.setup.qrSvg, /^<svg/); assert.equal(d.setup.qrKind, 'own-token-setup');
+  assert.ok(d.setup.downloadText.includes(d.token)); // own download only
+  assert.ok(!JSON.stringify([...hashes.values()]).includes(d.token)); // still hash-only at rest
+  const st = await w.routes['GET /api/coach/apple-health']({ zwid: 123 });
+  assert.ok(!JSON.stringify(st).includes(d.token)); // status never re-shows the token
+  assert.equal(st.setup.downloadText, null);
+  assert.equal(st.lastSyncAt, null);
+  // Test-sync ping proves the token and stores nothing.
+  const req = { headers: { authorization: 'Bearer ' + d.token } };
+  const ping = await w.routes['POST /api/apple-health/intake'](req, { test: true });
+  assert.deepEqual([ping.ok, ping.test, ping.stored], [true, true, false]);
+  assert.equal((await w.routes['GET /api/coach/apple-health']({ zwid: 123 })).lastSyncAt, null);
+  assert.equal(await w.aggregatesFor('club', 123), null);
+  await w.routes['POST /api/apple-health/intake'](req, { date: '2026-12-20', sleepHours: 7, steps: 5000 });
+  const after = await w.routes['GET /api/coach/apple-health']({ zwid: 123 });
+  assert.ok(after.lastSyncAt); // real run shows as last received
+  const ping2 = await w.routes['POST /api/apple-health/intake'](req, { test: true });
+  assert.equal(ping2.lastSyncAt, after.lastSyncAt);
+});
+
+test('apple one-tap install only from a genuine shared iCloud shortcut link', async () => {
+  const good = make({ ...GARMIN_ENV, APPLE_SHORTCUT_ICLOUD_URL: 'https://www.icloud.com/shortcuts/abc123XYZ' });
+  const st = await good.w.routes['GET /api/coach/apple-health']({ zwid: 123 });
+  assert.equal(st.setup.signedShortcut.available, true);
+  assert.equal(st.setup.signedShortcut.installUrl, 'https://www.icloud.com/shortcuts/abc123XYZ');
+  assert.match(st.setup.qrSvg, /^<svg/); assert.equal(st.setup.qrKind, 'install-link');
+  assert.match(st.setup.signedShortcut.note, /contains no token/);
+  const bad = make({ ...GARMIN_ENV, APPLE_SHORTCUT_ICLOUD_URL: 'https://example.com/shortcuts/abc' });
+  const st2 = await bad.w.routes['GET /api/coach/apple-health']({ zwid: 123 });
+  assert.equal(st2.setup.signedShortcut.available, false);
+  assert.equal(st2.setup.qrSvg, null);
+});
+
+test('setup guides: exact club redirects, portal links and env names', async () => {
+  const { w } = make(GARMIN_ENV);
+  const g = (await w.routes['GET /api/coach/garmin']({ zwid: 123 })).setupGuide;
+  assert.equal(g.redirectUri, 'https://club.cryogen.team/api/garmin/callback');
+  assert.equal(g.webhookUrl, 'https://club.cryogen.team/api/garmin/webhook');
+  assert.equal(g.portalUrl, 'https://developer.garmin.com/gc-developer-program/');
+  assert.ok(g.envNames.some(x => x.startsWith('GARMIN_CLIENT_ID')));
+  assert.ok(g.envNames.some(x => x.startsWith('GARMIN_CLIENT_SECRET')));
+  assert.ok(!JSON.stringify(g).includes('club-secret')); // names only, never values
+  const whoop = (await w.routes['GET /api/whoop/status']()).setupGuide;
+  assert.equal(whoop.redirectUri, 'https://club.cryogen.team/api/whoop/callback');
+  assert.equal(whoop.portalUrl, 'https://developer-dashboard.whoop.com');
+  assert.ok(whoop.envNames.some(x => x.startsWith('WHOOP_CLIENT_ID')));
+  assert.match(whoop.steps.join(' '), /read:recovery, read:sleep and offline/);
+  const polar = (await w.routes['GET /api/polar/status']()).setupGuide;
+  assert.equal(polar.redirectUri, 'https://club.cryogen.team/api/polar/callback');
+  assert.equal(polar.portalUrl, 'https://admin.polaraccesslink.com');
+  assert.ok(polar.envNames.some(x => x.startsWith('POLAR_CLIENT_SECRET')));
+  // Cadence twins: separate apps, cadenceclub.coach redirects, CADENCE_ env.
+  const cg = w.garminSetupGuide('cadence');
+  assert.equal(cg.redirectUri, 'https://cadenceclub.coach/api/garmin/callback');
+  assert.ok(cg.envNames.some(x => x.startsWith('CADENCE_GARMIN_CLIENT_ID')));
+  assert.equal(w.providerSetupGuide('cadence', 'whoop').redirectUri, 'https://cadenceclub.coach/api/whoop/callback');
+  assert.equal(w.providerSetupGuide('cadence', 'polar').redirectUri, 'https://cadenceclub.coach/api/polar/callback');
+});
+
+test('coach page: apple 3-step card, test sync and admin guides are wired', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const ui = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'coach.js'), 'utf8');
+  for (const needle of ['Install Shortcut (one tap)', 'Open Shortcuts to create it', 'Test sync',
+    'Download my setup file', 'coachAppleCopy', 'coachAppleTest', 'Setting up', 'admin guide',
+    'Exact redirect URI to register', 'hPanel env names', 'shown once'])
+    assert.ok(ui.includes(needle), needle);
+  assert.ok(!ui.includes('localStorage.setItem(\'cg:apple')); // token never persisted in the browser
+});
