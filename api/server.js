@@ -3017,6 +3017,7 @@ async function handleSync(route, req, res){
 // The public club page (public/club.html): season tables, results and next races, with no rider names, no private links and nothing about people.
 // Off until an administrator turns it on; while it is off the address answers 404.
 const PUBLIC_KEY = 'cg:public:settings';
+let publicRidesCache = null;
 let publicCache = null;
 const publicOn = async () => { try { return !!JSON.parse((await redis([['GET', PUBLIC_KEY]]))[0] || 'null').on; } catch (e) { return false; } };
 async function publicClub(now = Date.now()){
@@ -3648,6 +3649,11 @@ async function route(req, res){
     return sendJSON(res, out.status, { ok: false });
   }
 
+  if (pathname === '/api/public/rides' && req.method === 'GET'){   // upcoming social rides for the website: titles, dates, times and counts only
+    if (!await publicOn()) return sendJSON(res, 404, { error: 'Not found' });
+    if (!publicRidesCache || Date.now() - publicRidesCache.at > 60000) publicRidesCache = { at: Date.now(), data: { rides: require('../lib/publicrides').upcoming(await loadState(), new Date().toISOString().slice(0, 10)) } };
+    return sendJSON(res, 200, publicRidesCache.data);
+  }
   if (pathname === '/api/public/club' && req.method === 'GET'){
     if (!await publicOn()) return sendJSON(res, 404, { error: 'Not found' });
     // Anyone can ask for this page, so the answer is made at most once a minute per server instance.
