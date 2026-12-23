@@ -9,7 +9,7 @@ h.setEnv({ HOSTINGER_MAIL_TOKEN: 'mail-token', HOSTINGER_MAIL_MAILBOX_ID: 'mbx_1
 // ── The module on its own, with stand-ins for everything it talks to ──
 const MEMBERS = [['1', 'Ann Lee'], ['2', 'Bo Dunn'], ['3', 'Cy Ray'], ['4', 'Di Fox'], ['5', 'Ed Pike'], ['6', 'Flo Gray'], ['7', 'Gus Hill (CRYO-GEN)'], ['8', 'Hal Roe']].map(([z, n]) => ({ zwift_id: z, name: n, status: 'active' }));
 const USERS = [['Ann Lee', 'ann@x.test'], ['Bo Dunn', 'bo@x.test'], ['Cy Ray', 'cy@x.test'], ['Di Fox', 'di@x.test'], ['Ed Pike', 'ed@x.test'], ['Flo Gray', 'flo@x.test'], ['Gus Hill', 'gus@x.test'], ['Hal Roe', 'hal1@x.test'], ['Hal Roe', 'hal2@x.test']].map(([name, email], id) => ({ id, name, email }));
-function kit({ ai = null, segments = {}, onboarding = null, lifecycle = null, configured = true, links = undefined, users = USERS } = {}) {
+function kit({ ai = null, segments = {}, onboarding = null, lifecycle = null, configured = true, links = undefined, users = USERS, members = MEMBERS, pace = 0 } = {}) {
   const db = {}, sent = [], posts = [], state = { fail: null, failFor: new Set(), slept: [], limit: 0 };
   const redis = async cmds => cmds.map(c => h.redisRun(db, c));
   const mailer = { status: () => ({ configured, provider: 'hostinger' }), send: async m => {
@@ -19,8 +19,8 @@ function kit({ ai = null, segments = {}, onboarding = null, lifecycle = null, co
     sent.push(m); return { ok: true };
   } };
   const stubAi = ai || { enabled: () => false, complete: async () => { throw new Error('off'); }, json: t => { try { return JSON.parse(t); } catch (e) { return null; } } };
-  const m = createMail({ ...(links ? { links } : {}), redis, HttpError: class extends Error { constructor(s, msg) { super(msg); this.status = s; } }, requireRole() { return 'admin'; }, staffNameOf: () => 'Ricks', mailer, sleep: async ms => { state.slept.push(ms); }, paceMs: 0, ai: stubAi,
-    fetchRoster: async () => ({ members: MEMBERS, riders: [] }), activeMembers: async () => MEMBERS.map(x => x.zwift_id), wpUsers: async () => users, segmentsOf: async n => new Set(segments[n] || []),
+  const m = createMail({ ...(links ? { links } : {}), redis, HttpError: class extends Error { constructor(s, msg) { super(msg); this.status = s; } }, requireRole() { return 'admin'; }, staffNameOf: () => 'Ricks', mailer, sleep: async ms => { state.slept.push(ms); }, paceMs: pace, ai: stubAi,
+    fetchRoster: async () => ({ members, riders: [] }), activeMembers: async () => members.map(x => x.zwift_id), wpUsers: async () => users, segmentsOf: async n => new Set(segments[n] || []),
     publicClub: async () => ({ next: [{ series: 'ZRL', title: 'Round 2 · race 3', date: '2026-11-17' }], podium: [{ division: 'Div 1', top: [{ rank: 1, team: 'Alpha', points: 90 }] }] }),
     lifecycle, onboarding, discord: async (ch, b) => { posts.push([ch, b.content]); return true; }, secret: () => 'test-secret', siteUrl: 'https://club.test' });
   return { m, db, sent, posts, state };
@@ -251,4 +251,28 @@ test('a "too many requests" (429) answer makes the send slow down and retry the 
   assert.notEqual(p.status, 'paused'); assert.ok(k.sent.length > 0);
   assert.deepEqual(k.state.slept.slice(0, 2), [2000, 2000], 'it waited the time the service asked for, twice');
   assert.equal(new Set(k.sent.map(x => x.to)).size, k.sent.length, 'nobody got it twice');
+});
+
+// ── Pacing regression (23 Dec 2026): the provider 429s on a burst of ~15 rapid sends, which auto-paused campaigns ──
+const MANY = Array.from({ length: 20 }, (_, i) => ({ zwift_id: String(101 + i), name: `Rider ${String(i + 1).padStart(2, '0')}`, status: 'active' }));
+const MANY_USERS = MANY.map((m, id) => ({ id, name: m.name, email: `rider${m.zwift_id}@x.test` }));
+
+test('pacing: one run sends at most PUMP_BATCH messages, however many are waiting, and the next run carries on', async () => {
+  const k = kit({ members: MANY, users: MANY_USERS }); await enable(k, { perHour: 500, perDay: 500 });
+  const c = await approved(k); assert.equal(c.counts.total, 20);
+  assert.equal(k.m.PUMP_BATCH, 12, 'the per-run cap stays under the provider burst limit of about 15');
+  const first = await k.m.runSchedule(NOW);
+  assert.deepEqual(first, ['email-12']); assert.equal(k.sent.length, 12);
+  assert.equal((await run(k.m, 'GET /api/mail/campaign', {}, { id: c.id })).campaign.status, 'sending', 'not paused, not finished: it carries on next run');
+  await k.m.runSchedule(NOW + 60000);
+  assert.equal(k.sent.length, 20); assert.equal((await run(k.m, 'GET /api/mail/campaign', {}, { id: c.id })).campaign.status, 'sent');
+  assert.equal(new Set(k.sent.map(x => x.to)).size, 20, 'nobody got it twice');
+});
+
+test('pacing: sends are spaced by the pace gap, and the shipped defaults are the paced ones', async () => {
+  const k = kit({ pace: 2500 }); await enable(k, { perHour: 50, perDay: 100 }); await approved(k);
+  await k.m.runSchedule(NOW);
+  assert.ok(k.sent.length >= 3); assert.deepEqual(k.state.slept, Array(k.sent.length - 1).fill(2500), 'a gap between every pair of sends, none after the last');
+  assert.ok(k.m.DEFAULT_PACE_MS >= 2000, 'the default gap is a few seconds, not the old 300ms burst pace');
+  assert.ok(k.m.PUMP_BATCH > 0 && k.m.PUMP_BATCH < 15, 'the default per-run cap is under the burst limit');
 });
