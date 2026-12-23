@@ -31,6 +31,22 @@ test('a new member must finish the channels, then sees every racing series, then
   expect(errors).toEqual([]);
 });
 
+test('steps are numbered in order, progress is shown, and the next step is highlighted', async ({ page, baseURL }) => {
+  const steps = [
+    { id: 'discord', title: 'Join and link Discord', why: 'Captains reach you here.', url: 'https://discord.gg/x', done: true, auto: true },
+    { id: 'zwiftpower', title: 'Join Team CRYO-GEN on ZwiftPower', why: 'Results are tied to it.', url: 'https://zwiftpower.com/team.php?id=1', done: false, accepted: false, action: 'Open the ZwiftPower team' },
+    { id: 'facebook', title: 'Join the Facebook group', why: 'News and photos.', url: 'https://facebook.com/groups/x', done: false, action: 'Open the Facebook group' },
+  ];
+  await page.route('**/api/me/welcome', r => r.fulfill({ json: { show: true, stage: 1, name: 'Pat Joiner', steps, series: [] } }));
+  const ticket = h.ssoToken({ zwid: '1002', name: 'Rider Two' });
+  await page.goto(`${baseURL}/api/auth/wp?t=${encodeURIComponent(ticket)}`);
+  const gate = page.locator('#welcome-gate'); await expect(gate).toBeVisible({ timeout: 15000 });
+  await expect(gate).toContainText('1 of 3 done'); await expect(gate).toContainText('2 to go');
+  await expect(gate).toContainText('Step 1: Join and link Discord'); await expect(gate).toContainText('Step 2: Join Team CRYO-GEN on ZwiftPower'); await expect(gate).toContainText('Step 3: Join the Facebook group');
+  await expect(gate).toContainText('Next: Step 2'); await expect(gate).toContainText('Your next step'); await expect(gate).toContainText('Then');
+  await expect(gate.getByRole('progressbar')).toHaveCount(1);
+});
+
 test('a finished step shows Done as a status badge, with a real Open button next to it', async ({ page, baseURL }) => {
   const steps = [
     { id: 'discord', title: 'Join and link Discord', why: 'Captains reach you here.', url: 'https://discord.gg/x', done: true, auto: true },
