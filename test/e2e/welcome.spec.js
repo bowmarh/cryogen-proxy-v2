@@ -30,3 +30,18 @@ test('a new member must finish the channels, then sees every racing series, then
   await expect(gate).toBeHidden(); await expect(page.locator('#app')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('a finished step shows Done as a status badge, with a real Open button next to it', async ({ page, baseURL }) => {
+  const steps = [
+    { id: 'discord', title: 'Join and link Discord', why: 'Captains reach you here.', url: 'https://discord.gg/x', done: true, auto: true },
+    { id: 'zwiftpower', title: 'Join Team CRYO-GEN on ZwiftPower', why: 'Results are tied to it.', url: 'https://zwiftpower.com/team.php?id=1', done: false, accepted: false, action: 'Open the ZwiftPower team' },
+    { id: 'facebook', title: 'Join the Facebook group', why: 'News and photos.', url: 'https://facebook.com/groups/x', done: false, action: 'Open the Facebook group' },
+  ];
+  await page.route('**/api/me/welcome', r => r.fulfill({ json: { show: true, stage: 1, name: 'Pat Joiner', steps, series: [] } }));
+  const ticket = h.ssoToken({ zwid: '1002', name: 'Rider Two' });
+  await page.goto(`${baseURL}/api/auth/wp?t=${encodeURIComponent(ticket)}`);
+  const gate = page.locator('#welcome-gate'); await expect(gate).toBeVisible({ timeout: 15000 });
+  await expect(gate).toContainText('✓ Done'); await expect(gate).toContainText('Your Discord account is linked.');
+  await expect(gate.getByRole('link', { name: 'Done' })).toHaveCount(0);   // the word Done itself is not a link any more
+  await expect(gate.getByRole('link', { name: /Open Discord/ })).toHaveAttribute('href', 'https://discord.gg/x');
+});
