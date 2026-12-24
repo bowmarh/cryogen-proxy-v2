@@ -301,6 +301,8 @@ function installFetch(world) {
       if (u.pathname === '/api/v10/users/@me' && /^Bot /.test((opts.headers || {}).Authorization || '')) return world.botBad ? json({}, 401) : json({ id: 'bot' });
       if (u.pathname === '/api/v10/users/@me') return (opts.headers || {}).Authorization === 'Bearer user-token' && world.oauthUser ? json(world.oauthUser) : json({}, 401);
       if (u.pathname.endsWith('/users/@me/channels')) { const id = JSON.parse(opts.body).recipient_id; return json(world.dmFail && world.dmFail.has(id) ? { code: 50007 } : { id: `dm-${id}` }, world.dmFail && world.dmFail.has(id) ? 403 : 200); }
+      const hookm = /^\/api\/v10\/webhooks\/([^/]+)\/([^/]+)(\/messages\/@original)?$/.exec(u.pathname);   // a follow-up to a button tap: world.followups
+      if (hookm) { (world.followups = world.followups || []).push({ edit: !!hookm[3], body: JSON.parse(opts.body) }); return json({ id: 'msg' }); }
       const chan = /\/channels\/(\d+)\/messages$/.exec(u.pathname);   // a message the bot posts in a server channel: world.channelPosts (world.channelFail makes Discord refuse)
       if (chan) { if (world.channelFail) return json({ code: 50013 }, 403); (world.channelPosts = world.channelPosts || []).push({ channel: chan[1], body: JSON.parse(opts.body) }); return json({ id: 'msg' }); }
       if (m) { (world.dms = world.dms || []).push({ userId: m[1], body: JSON.parse(opts.body), auth: (opts.headers || {}).Authorization }); return json({ id: 'msg' }); }
