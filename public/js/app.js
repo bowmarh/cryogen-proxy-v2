@@ -319,8 +319,9 @@ function installBarMaybe(){
   setTimeout(()=>{
     if(document.getElementById('install-bar')) return;
     if(!installEvent&&!ios) return;
+    if(document.getElementById('whatsnew')) return setTimeout(installBarMaybe,15000);   // one pop-up at a time
     const bar=document.createElement('div'); bar.id='install-bar';
-    bar.style.cssText='position:fixed;left:12px;right:12px;bottom:12px;z-index:60;background:#0f1623;border:1px solid rgba(var(--accent-rgb),0.4);border-radius:12px;padding:12px 14px;font-size:13px;display:flex;gap:10px;align-items:center;box-shadow:0 8px 30px rgba(0,0,0,0.5)';
+    bar.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:60;background:#0f1623;border:1px solid rgba(var(--accent-rgb),0.4);border-radius:12px;padding:12px 14px;font-size:13px;display:flex;gap:10px;align-items:center;box-shadow:0 8px 30px rgba(0,0,0,0.5)';
     bar.innerHTML=`<img src="/icon-192.png" width="36" height="36" style="border-radius:8px" alt=""/><div style="flex:1"><b>Put CRYO-GEN on your home screen</b><div style="font-size:12px;color:#9ca3af">${installEvent?'One tap to your race-day page.':'Tap <b>Share</b>, then <b>Add to Home Screen</b>.'}</div></div>${installEvent?'<button id="install-go" style="padding:7px 12px;font-size:12px;font-weight:700;border-radius:8px;border:1px solid rgba(var(--accent-rgb),0.5);background:rgba(var(--accent-rgb),0.15);color:var(--accent)">Install</button>':''}<button id="install-x" aria-label="Close" style="background:none;border:none;color:#9ca3af;font-size:18px">✕</button>`;
     document.body.appendChild(bar);
     const done=()=>{ try{ localStorage.setItem('installBarSeen','1'); }catch(e){} bar.remove(); };
