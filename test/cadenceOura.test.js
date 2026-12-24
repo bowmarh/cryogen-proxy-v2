@@ -126,7 +126,8 @@ test('callback exchanges with the registered redirect, seals tokens, syncs aggre
 
   const stored = JSON.stringify(db);
   assert.ok(!stored.includes('access-1') && !stored.includes('refresh-1'), 'tokens sealed, never plaintext');
-  assert.ok(!/hrv|average_heart|temperature/i.test(stored), 'no HRV/HR/temperature persisted');
+  // Look for stored field NAMES, not the letters anywhere: sealed tokens are random text and would sometimes contain "hrv" by chance.
+  assert.ok(!/"[a-z_]*(hrv|average_heart|temperature)[a-z_]*"\s*:/i.test(stored), 'no HRV/HR/temperature persisted');
   assert.ok(!stored.includes('Rider@Example.com'), 'keyed by email hash');
 
   const status = await oura.routes['GET /api/cadence/oura/status']({}, undefined, { token: 'tok-active' });
