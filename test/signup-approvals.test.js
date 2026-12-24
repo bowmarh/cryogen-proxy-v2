@@ -14,7 +14,7 @@ before(async () => {
   world = h.createWorld(); app = await h.startApp(world);
 });
 after(() => { for (const k of ['DISCORD_PUBLIC_KEY', 'DISCORD_BOT_TOKEN', 'DISCORD_ADMIN_CHANNEL_ID', 'WP_SYNC_SECRET']) delete process.env[k]; return app.close(); });
-beforeEach(() => { app.world.db = {}; world.channelPosts = []; world.decisions = []; world.channelFail = false; world.decisionReply = null; world.decisionStatus = 200; });
+beforeEach(() => { app.world.db = {}; world.channelPosts = []; world.followups = []; world.decisions = []; world.channelFail = false; world.decisionReply = null; world.decisionStatus = 200; });
 
 const push = (over = {}, { secret = 'sync-secret', ts = Math.floor(Date.now() / 1000), sig = null } = {}) => {
   const body = { ts, uid: 77, name: 'Ann Lee', zwift_id: '24650', status: 'awaiting_admin_review', ...over };
@@ -25,7 +25,7 @@ const signed = body => {
   return app.call('POST', '/api/discord/interactions', { body, headers: { 'X-Signature-Ed25519': sig, 'X-Signature-Timestamp': ts } });
 };
 const STAFF = '32', RIDER = '0';
-const tap = (customId, perms = STAFF) => signed({ type: 3, member: { permissions: perms, nick: 'Rick', user: { id: '9', username: 'rick' } }, data: { custom_id: customId }, message: { content: '🆕 **Ann Lee**', components: [{ type: 1, components: [] }] } });
+const tap = async (customId, perms = STAFF) => { const r = await signed({ type: 3, application_id: 'app1', token: 'tok1', member: { permissions: perms, nick: 'Rick', user: { id: '9', username: 'rick' } }, data: { custom_id: customId }, message: { content: '🆕 **Ann Lee**', components: [{ type: 1, components: [] }] } }); await new Promise(r => setTimeout(r, 60)); return r; };
 
 test('a signed push posts the sign-up in the admin channel with Full, Associate and Decline buttons', async () => {
   const r = await push();
@@ -57,12 +57,14 @@ test('when Discord cannot be used the website is told so it can send its plain l
   process.env.DISCORD_ADMIN_CHANNEL_ID = '555';
 });
 
-test('a tap by staff asks the website to apply it, as the person who tapped, and clears the buttons', async () => {
+test('a tap by staff is acknowledged at once, then the website applies it as the person who tapped and the message is edited with the buttons cleared', async () => {
   for (const [id, want] of [['su|77|full', 'full'], ['su|77|assoc', 'assoc'], ['su|77|no', 'decline']]) {
-    world.decisions = []; world.decisionReply = { ok: true, message: `Done ${want}.` };
+    world.decisions = []; world.followups = []; world.decisionReply = { ok: true, message: `Done ${want}.` };
     const r = await tap(id);
+    assert.deepEqual(r.body, { type: 6 }, 'Discord gets its answer inside three seconds');
     assert.deepEqual(world.decisions, [{ uid: '77', body: { decision: want, by: 'Rick' } }]);
-    assert.equal(r.body.type, 7); assert.deepEqual(r.body.data.components, []); assert.match(r.body.data.content, new RegExp(`✔ Done ${want}`));
+    const f = world.followups[0];
+    assert.equal(f.edit, true); assert.deepEqual(f.body.components, []); assert.match(f.body.content, new RegExp(`✔ Done ${want}`)); assert.match(f.body.content, /Ann Lee/);
   }
 });
 
@@ -71,15 +73,15 @@ test('a tap by someone who cannot manage the server does nothing', async () => {
   assert.equal(world.decisions.length, 0); assert.equal(r.body.data.flags, 64); assert.match(r.body.data.content, /Only people who can manage/);
   assert.equal((await tap('su|77|full', 'not-a-number')).body.data.flags, 64);
   assert.equal(world.decisions.length, 0);
-  assert.equal((await tap('su|77|full', '8')).body.type, 7, 'Administrator also counts');
+  assert.deepEqual((await tap('su|77|full', '8')).body, { type: 6 }, 'Administrator also counts');
 });
 
 test('when the website refuses, the buttons stay and only the tapper is told why', async () => {
   world.decisionReply = { ok: false, message: 'Ann gave a Zwift ID another member already holds.' }; world.decisionStatus = 409;
-  const r = await tap('su|77|full');
-  assert.equal(r.body.type, 4); assert.equal(r.body.data.flags, 64); assert.match(r.body.data.content, /already holds/);
-  world.decisionReply = {}; world.decisionStatus = 404;
-  assert.match((await tap('su|77|full')).body.data.content, /too old|1\.78/);
-  world.decisionStatus = 401;
-  assert.match((await tap('su|77|full')).body.data.content, /refused the app/);
+  await tap('su|77|full');
+  assert.equal(world.followups[0].edit, false); assert.equal(world.followups[0].body.flags, 64); assert.match(world.followups[0].body.content, /already holds/);
+  world.decisionReply = {}; world.decisionStatus = 404; world.followups = [];
+  await tap('su|77|full'); assert.match(world.followups[0].body.content, /too old|1\.78/);
+  world.decisionStatus = 401; world.followups = [];
+  await tap('su|77|full'); assert.match(world.followups[0].body.content, /refused the app/);
 });
