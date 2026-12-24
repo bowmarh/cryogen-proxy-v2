@@ -122,6 +122,28 @@ html[data-density="compact"] th{padding:6px 10px!important}
 html[data-theme="light"]{filter:invert(.93) hue-rotate(180deg);background:#fff}
 html[data-theme="light"] img,html[data-theme="light"] video,html[data-theme="light"] canvas{filter:invert(1) hue-rotate(180deg)}
 html[data-theme="light"] input,html[data-theme="light"] select{color-scheme:light}
+/* ── Interface refresh, stage 1: header and side menu. Appearance only: every id, class and handler is unchanged. (The light theme inverts the page, so this is written for the dark look.) ── */
+:root{--bar-h:62px}
+.brand-bar{position:sticky;top:0;z-index:250;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);background:linear-gradient(180deg,rgba(13,31,60,.96),rgba(10,22,44,.94));border-bottom:1px solid rgba(var(--accent-rgb),.28);box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.brand-bar:after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:linear-gradient(90deg,transparent,rgba(var(--accent-rgb),.8),transparent);opacity:.7;pointer-events:none}
+.brand-bar button{transition:background .15s,border-color .15s,color .15s,transform .12s}
+.brand-bar button:hover{background:rgba(var(--accent-rgb),.14)!important;border-color:rgba(var(--accent-rgb),.45)!important;color:#fff!important}
+.brand-bar button:active{transform:scale(.97)}
+.role-badge{border:1px solid currentColor;background:rgba(255,255,255,.04);letter-spacing:.06em}
+#sidebar{background:linear-gradient(180deg,#0a1124 0%,#070b17 100%)!important;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent}
+#sidebar::-webkit-scrollbar{width:6px}#sidebar::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:6px}
+.navgroup{display:flex;align-items:center;gap:8px;padding:16px 12px 6px;color:#7f8aa0}
+.navgroup:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,rgba(255,255,255,.12),transparent)}
+.navbtn{position:relative;padding:10px 12px;border-radius:10px;font-size:13px;color:#a3adc0;transition:background .15s,color .15s,border-color .15s,transform .12s}
+.navbtn:hover:not(.active){background:rgba(255,255,255,.06);color:#e5e7eb;transform:translateX(2px)}
+.navbtn.active{background:linear-gradient(90deg,rgba(var(--accent-rgb),.2),rgba(var(--accent-rgb),.05));border-color:rgba(var(--accent-rgb),.28);color:#fff;font-weight:700;box-shadow:inset 3px 0 0 var(--accent),0 4px 14px rgba(var(--accent-rgb),.12)}
+.navbtn:focus-visible,.brand-bar button:focus-visible{outline:2px solid rgba(var(--accent-rgb),.9);outline-offset:1px}
+@media(min-width:901px){
+  #sidebar{top:var(--bar-h)!important;height:calc(100vh - var(--bar-h))!important;max-height:calc(100vh - var(--bar-h))!important;width:232px!important;padding-bottom:16px}
+  #sidebar>div:first-child{display:none}   /* the logo is already in the header */
+  #sidebar nav{padding:10px 10px 24px!important}
+}
+@media(prefers-reduced-motion:reduce){.navbtn,.brand-bar button{transition:none}.navbtn:hover:not(.active){transform:none}}
 /* Room at the bottom of every page, so the floating "Something wrong?" button (bottom right) never sits on top of the last row or the page arrows of a table. */
 main{padding-bottom:88px!important}
 </style>
@@ -544,67 +566,67 @@ main{padding-bottom:88px!important}
   </div>
 </div>
 
-<script src="/js/errors.js?v=78"></script>
-<script src="/js/calendar-settings.js?v=78"></script>
-<script src="/js/staysignedin.js?v=78"></script>
-<script src="/js/app.js?v=78"></script>
-<script src="/js/tablefilter.js?v=78"></script>
-<script src="/js/quickfind.js?v=78"></script>
-<script src="/js/people.js?v=78"></script>
-<script src="/js/whatsnew.js?v=78"></script>
-<script src="/js/tabbar.js?v=78"></script>
-<script src="/js/navhelp.js?v=78"></script>
-<script src="/js/pagehelp.js?v=78"></script>
-<script src="/js/tour.js?v=78"></script>
-<script src="/js/zrllinks.js?v=78"></script>
-<script src="/js/bell.js?v=78"></script>
-<script src="/js/streamsui.js?v=78"></script>
-<script src="/js/milestones.js?v=78"></script><script src="/js/today.js?v=78"></script><script src="/js/shortcuts.js?v=78"></script><script src="/js/pulltorefresh.js?v=78"></script><script src="/js/myplace.js?v=78"></script>
-<script src="/js/fit.js?v=78"></script>
-<script src="/js/pairfit.js?v=78"></script>
-<script src="/js/pairui.js?v=78"></script>
-<script src="/js/caselogui.js?v=78"></script>
-<script src="/js/privacyui.js?v=78"></script>
-<script src="/js/membercards.js?v=78"></script>
-  <script src="/js/challenges.js?v=78"></script>
-  <script src="/js/records.js?v=78"></script>
-<script src="/js/clubstatsui.js?v=78"></script>
-<script src="/js/discordrolesui.js?v=78"></script>
-<script src="/js/investigate.js?v=78"></script>
-<script src="/js/coach.js?v=78"></script>
-<script src="/js/support.js?v=78"></script>
-<script src="/js/aistaff.js?v=78"></script>
-<script src="/js/studio.js?v=78"></script>
-<script src="/js/mailui.js?v=78"></script>
-<script src="/js/aidesk.js?v=78"></script>
-<script src="/js/authui.js?v=78"></script>
-<script src="/js/zrlpast.js?v=78"></script>
-<script src="/js/myseason.js?v=78"></script>
-<script src="/js/teamchange.js?v=78"></script>
-<script src="/js/cevents.js?v=78"></script>
-<script src="/js/welcome.js?v=78"></script>
-<script src="/js/control.js?v=78"></script><script src="/js/community.js?v=78"></script>
-<script src="/js/captain.js?v=78"></script>
-<script src="/js/mydetails.js?v=78"></script>
-<script src="/js/planui.js?v=78"></script>
-<script src="/js/referral.js?v=78"></script>
-<script src="/js/feedback.js?v=78"></script>
-<script src="/js/ui.js?v=78"></script>
-<script src="/js/viewmode.js?v=78"></script>
-<script src="/js/navbuttons.js?v=78"></script>
-<script src="/js/undotoast.js?v=78"></script>
-<script src="/js/polls.js?v=78"></script>
-<script src="/js/pacematch.js?v=78"></script>
-<script src="/js/rideideas.js?v=78"></script>
-<script src="/js/slots.js?v=78"></script>
-<script src="/js/mentoring.js?v=78"></script>
-<script src="/js/partners.js?v=78"></script>
-<script src="/js/ridegoal.js?v=78"></script>
-<script src="/js/ridecheckin.js?v=78"></script>
-<script src="/js/notices.js?v=78"></script>
-<script src="/js/quiethours.js?v=78"></script>
-<script src="/js/pins.js?v=78"></script>
-<script src="/js/captainpick.js?v=78"></script>
-<script src="/js/ridephotos.js?v=78"></script>
+<script src="/js/errors.js?v=79"></script>
+<script src="/js/calendar-settings.js?v=79"></script>
+<script src="/js/staysignedin.js?v=79"></script>
+<script src="/js/app.js?v=79"></script>
+<script src="/js/tablefilter.js?v=79"></script>
+<script src="/js/quickfind.js?v=79"></script>
+<script src="/js/people.js?v=79"></script>
+<script src="/js/whatsnew.js?v=79"></script>
+<script src="/js/tabbar.js?v=79"></script>
+<script src="/js/navhelp.js?v=79"></script>
+<script src="/js/pagehelp.js?v=79"></script>
+<script src="/js/tour.js?v=79"></script>
+<script src="/js/zrllinks.js?v=79"></script>
+<script src="/js/bell.js?v=79"></script>
+<script src="/js/streamsui.js?v=79"></script>
+<script src="/js/milestones.js?v=79"></script><script src="/js/today.js?v=79"></script><script src="/js/shortcuts.js?v=79"></script><script src="/js/pulltorefresh.js?v=79"></script><script src="/js/myplace.js?v=79"></script>
+<script src="/js/fit.js?v=79"></script>
+<script src="/js/pairfit.js?v=79"></script>
+<script src="/js/pairui.js?v=79"></script>
+<script src="/js/caselogui.js?v=79"></script>
+<script src="/js/privacyui.js?v=79"></script>
+<script src="/js/membercards.js?v=79"></script>
+  <script src="/js/challenges.js?v=79"></script>
+  <script src="/js/records.js?v=79"></script>
+<script src="/js/clubstatsui.js?v=79"></script>
+<script src="/js/discordrolesui.js?v=79"></script>
+<script src="/js/investigate.js?v=79"></script>
+<script src="/js/coach.js?v=79"></script>
+<script src="/js/support.js?v=79"></script>
+<script src="/js/aistaff.js?v=79"></script>
+<script src="/js/studio.js?v=79"></script>
+<script src="/js/mailui.js?v=79"></script>
+<script src="/js/aidesk.js?v=79"></script>
+<script src="/js/authui.js?v=79"></script>
+<script src="/js/zrlpast.js?v=79"></script>
+<script src="/js/myseason.js?v=79"></script>
+<script src="/js/teamchange.js?v=79"></script>
+<script src="/js/cevents.js?v=79"></script>
+<script src="/js/welcome.js?v=79"></script>
+<script src="/js/control.js?v=79"></script><script src="/js/community.js?v=79"></script>
+<script src="/js/captain.js?v=79"></script>
+<script src="/js/mydetails.js?v=79"></script>
+<script src="/js/planui.js?v=79"></script>
+<script src="/js/referral.js?v=79"></script>
+<script src="/js/feedback.js?v=79"></script>
+<script src="/js/ui.js?v=79"></script>
+<script src="/js/viewmode.js?v=79"></script>
+<script src="/js/navbuttons.js?v=79"></script>
+<script src="/js/undotoast.js?v=79"></script>
+<script src="/js/polls.js?v=79"></script>
+<script src="/js/pacematch.js?v=79"></script>
+<script src="/js/rideideas.js?v=79"></script>
+<script src="/js/slots.js?v=79"></script>
+<script src="/js/mentoring.js?v=79"></script>
+<script src="/js/partners.js?v=79"></script>
+<script src="/js/ridegoal.js?v=79"></script>
+<script src="/js/ridecheckin.js?v=79"></script>
+<script src="/js/notices.js?v=79"></script>
+<script src="/js/quiethours.js?v=79"></script>
+<script src="/js/pins.js?v=79"></script>
+<script src="/js/captainpick.js?v=79"></script>
+<script src="/js/ridephotos.js?v=79"></script>
 </body>
 </html>
