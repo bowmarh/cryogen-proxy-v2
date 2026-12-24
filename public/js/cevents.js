@@ -8,7 +8,7 @@
     const r = await fetch(path, body === undefined ? { headers: hdr() } : { method: 'POST', headers: hdr(), body: JSON.stringify(body) }), j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'Something went wrong. Try again.'); return j;
   }
-  let st = null, msg = '', edit = null, who = null, writing = null, kit = null;
+  let st = null, msg = '', edit = null, who = null, writing = null, kit = null, dup = null;
   const root = () => document.getElementById('cevents-root');
   const fmt = d => d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
   const when = e => e.start ? (e.end && e.end !== e.start ? `${fmt(e.start)} – ${fmt(e.end)}` : fmt(e.start)) : 'Date to be confirmed';
@@ -30,11 +30,19 @@
       if (m) h += `<div style="margin-top:6px;font-size:12px;color:${col[m.status]}">Your answer: <b>${E(lab[m.status])}</b></div>`;
     }
     if (staff && e.share) h += `<div style="margin-top:10px;font-size:12px;color:#9ca3af">Share link: <a href="${E(e.share)}" target="_blank" rel="noopener noreferrer">${E(e.share)}</a> <button class="btn-ghost" style="width:auto;padding:2px 10px;font-size:11px" data-cev-copy="${E(e.share)}">Copy</button></div>`;
-    if (staff) h += `<div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08);display:flex;gap:6px;flex-wrap:wrap"><button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-who>Who answered</button><button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-kit>Share kit</button><button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-write>Write a message</button><button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-edit>Edit</button>${e.status === 'draft' ? '<button class="btn-cyan" style="width:auto;padding:6px 12px;font-size:12px" data-cev-pub>Open sign-ups</button>' : e.status === 'open' ? '<button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-close>Close sign-ups</button>' : '<button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-pub>Re-open</button>'}</div>`;
+    if (staff) h += `<div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08);display:flex;gap:6px;flex-wrap:wrap"><button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-who>Who answered</button><button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-dup>⧉ Duplicate / series</button><button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-kit>Share kit</button><button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-write>Write a message</button><button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-edit>Edit</button>${e.status === 'draft' ? '<button class="btn-cyan" style="width:auto;padding:6px 12px;font-size:12px" data-cev-pub>Open sign-ups</button>' : e.status === 'open' ? '<button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-close>Close sign-ups</button>' : '<button class="btn-ghost" style="width:auto;padding:6px 12px;font-size:12px" data-cev-pub>Re-open</button>'}</div>`;
+    if (dup && dup.id === e.id) h += dupHtml();
     if (who && who.event.id === e.id) h += whoHtml();
     if (kit && kit.id === e.id) h += kitHtml();
     if (writing && writing.id === e.id) h += writeHtml();
     return h + '</div>';
+  }
+  function dupHtml() {
+    const d = dup, f = (id, l, v, ex = '') => `<div><label class="lbl" for="${id}">${l}</label><input class="inp" id="${id}" value="${E(v)}" ${ex}></div>`;
+    return `<div class="card" style="padding:14px;margin-top:12px;background:rgba(34,211,238,.06)"><b>⧉ Duplicate or make a series</b><div style="font-size:12px;color:#9ca3af;margin:4px 0 8px">Makes copies of this event as <b>drafts</b> (no answers copied). Nothing is public until you open sign-ups on each one.</div>
+<div style="display:flex;gap:10px;flex-wrap:wrap">${f('dp-n', 'How many copies (1 to 12)', d.copies, 'type="number" min="1" max="12"')}${f('dp-first', 'First copy starts (optional)', d.first, 'type="date"')}${f('dp-every', 'Repeat every … days', d.every, 'type="number" min="1" max="365"')}</div>
+${st.ai ? `<label class="lbl" for="dp-ai">Let the AI customise each copy (optional)</label><textarea class="inp" id="dp-ai" rows="2" maxlength="300" style="width:100%" placeholder="e.g. Round 1 hilly, round 2 flat, round 3 a team time trial">${E(d.instruction)}</textarea>` : ''}
+${d.note ? note(d.note) : ''}<div style="margin-top:10px;display:flex;gap:8px"><button class="btn-cyan" style="width:auto;padding:8px 16px" id="dp-go"${d.busy ? ' disabled' : ''}>${d.busy ? 'Making…' : 'Make the copies'}</button><button class="btn-ghost" style="width:auto;padding:8px 16px" id="dp-cancel">Cancel</button></div></div>`;
   }
   const CH = { discord: 'Discord', whatsapp: 'WhatsApp', facebook: 'Facebook', email: 'Email' };
   function kitHtml() {
@@ -92,6 +100,14 @@ ${inp('audience', 'Who is it for? (optional)', 'text', 'maxlength="60"')}${inp('
     try {
       if (t.id === 'cev-new') { edit = { status: 'draft' }; return draw(); }
       if (t.id === 'cf-cancel') { edit = null; return draw(); }
+      if ('cevDup' in t.dataset) { dup = dup && dup.id === id ? null : { id, copies: 3, first: '', every: 7, instruction: '' }; return draw(); }
+      if (t.id === 'dp-cancel') { dup = null; return draw(); }
+      if (t.id === 'dp-go') {
+        const g = k => (document.getElementById(k) || {}).value || '';
+        dup = { ...dup, copies: g('dp-n') || 3, first: g('dp-first'), every: g('dp-every') || 7, instruction: g('dp-ai'), busy: true }; draw();
+        try { const r = await call('/api/cevents/duplicate', { id: dup.id, copies: Number(dup.copies), firstStart: dup.first, everyDays: Number(dup.every), instruction: dup.instruction }); dup = null; msg = `Made ${r.events.length} draft cop${r.events.length === 1 ? 'y' : 'ies'}${r.ai ? ' (customised by the AI)' : ''}. Read each one, then open sign-ups.${r.note ? ' ' + r.note : ''}`; return load(); }
+        catch (e) { dup = { ...dup, busy: false, note: e.message }; return draw(); }
+      }
       if (t.id === 'cf-ai') {
         const text = document.getElementById('cf-paste').value; edit = { ...readForm(), busy: true }; draw();
         try { const r = await call('/api/cevents/ai-draft', { text }); edit = { ...r.draft, status: 'draft', note: r.note || 'Read it through and fix anything wrong before you save.' }; } catch (e) { edit = { ...edit, busy: false, note: e.message }; } return draw();
