@@ -2853,7 +2853,7 @@ async function handleAssoc(assocRoute, req, res){
 // Staff messages to Discord (lib/comms.js): everyone in the club channel, or chosen members by DM (with a bot) or @mention.
 const push = require('../lib/webpush')({ redis, HttpError, requireRole, memberFromRequest, siteUrl: SITE_URL,
   staffIdFromRequest: req => { const x = sessionFromRequest(req); return x && ['admin', 'mod'].includes(x.role) ? `staff:${x.owner ? 'owner' : x.role}:${String(x.staffName || '').toLowerCase().slice(0, 30)}` : ''; } });   // riders and staff devices
-const comms = require('../lib/comms')({
+const comms = require('../lib/comms')({ onAway: (...a) => rsvp.markAway(...a),
   push,
   buttonsFor: (series, id) => discordInteractions.buttons(series, id),   // created just below
   redis, HttpError, text, requireRole, roleFromRequest, memberFromRequest, discord,
