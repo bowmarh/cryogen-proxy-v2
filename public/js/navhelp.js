@@ -83,6 +83,14 @@
     el.innerHTML = `<details ${open ? 'open' : ''} class="card" style="padding:12px 14px;margin-bottom:14px" ontoggle="try{localStorage.setItem('cgHomeOpen',this.open?'1':'0')}catch(e){}"><summary style="cursor:pointer;font-weight:800;font-size:15px">What would you like to do?</summary><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px">${tiles.map(([m, hint]) => `<button type="button" class="home-tile" onclick="navTile('${E(m.id)}')" style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:12px;text-align:left;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);border-radius:10px;color:#e5e7eb"><span aria-hidden="true" style="font-size:22px">${E(m.icon)}</span><b style="font-size:13px">${E(hint)}</b></button>`).join('')}</div><div style="font-size:11px;color:#8b95a5;margin-top:8px">Looking for something else? Press <b>/</b> or tap the <b>🔎</b> button and type a page name.</div></details>`;
   }
 
+  // Loading polish: the four Home numbers pulse softly while they still show "—", and stop as soon as a real value arrives.
+  (function () {
+    try {
+      const st = document.createElement('style'); st.textContent = '@keyframes cgpulse{0%,100%{opacity:.25}50%{opacity:.7}}.sk{animation:cgpulse 1.3s ease-in-out infinite}@media(prefers-reduced-motion:reduce){.sk{animation:none;opacity:.5}}'; document.head.appendChild(st);
+      document.querySelectorAll('.sk').forEach(el => { new MutationObserver(() => { if (el.textContent.trim() !== '—') el.classList.remove('sk'); }).observe(el, { childList: true, characterData: true, subtree: true }); });
+    } catch (e) { /* cosmetic only */ }
+  })();
+
   // ── Tooltips, header button, wiring ──
   function decorate() { /* menu tooltips are set elsewhere */ }
   function refresh() { try { decorate(); launcher(); const cur = (document.querySelector('.page.active') || {}).id || ''; here(cur.replace(/^page-/, '')); } catch (e) { /* navigation helpers must never stop the app */ } }
