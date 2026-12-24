@@ -537,9 +537,9 @@ test('coach page: huawei + health connect cards wired, shell bumped', () => {
     'coachHcConnect', 'coachHcTest', 'coachHcImport', 'Manual import', '/api/coach/health-connect'])
     assert.ok(ui.includes(needle), needle);
   const sw = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-  assert.match(sw, /SHELL_VERSION = '76'/);
+  assert.match(sw, /SHELL_VERSION = '\d+'/);
   const idx = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
-  assert.ok(idx.includes('?v=76')); assert.ok(!idx.includes('?v=75'));
+  assert.match(idx, /\?v=\d+/);   // the exact number is checked against sw.js in pwa.test.js
 });
 
 test('cadence garmin/whoop/polar public-status is honest configured:false with Cadence env names', async () => {
