@@ -144,6 +144,29 @@ html[data-theme="light"] input,html[data-theme="light"] select{color-scheme:ligh
   #sidebar nav{padding:10px 10px 24px!important}
 }
 @media(prefers-reduced-motion:reduce){.navbtn,.brand-bar button{transition:none}.navbtn:hover:not(.active){transform:none}}
+/* ── Interface refresh, stage 2: cards, buttons, inputs, tables, page entrance. Appearance only. ── */
+.card{background:linear-gradient(180deg,#111a2b 0%,#0e1523 100%);border:1px solid rgba(255,255,255,.09);border-radius:14px;box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 8px 24px rgba(0,0,0,.22)}
+.btn-cyan{background:linear-gradient(135deg,#22d3ee,#06b6d4);box-shadow:0 4px 14px rgba(6,182,212,.28);transition:transform .12s,box-shadow .15s,filter .15s}
+.btn-cyan:hover:not(:disabled){filter:brightness(1.08);box-shadow:0 6px 18px rgba(6,182,212,.4);transform:translateY(-1px)}
+.btn-cyan:active:not(:disabled){transform:translateY(0);box-shadow:0 2px 8px rgba(6,182,212,.3)}
+.btn-cyan:disabled{opacity:.55;box-shadow:none}
+.btn-ghost{transition:background .15s,border-color .15s,color .15s}
+.btn-ghost:hover:not(:disabled){background:rgba(var(--accent-rgb),.1);border-color:rgba(var(--accent-rgb),.4)}
+.inp{transition:border-color .15s,box-shadow .15s,background .15s}
+.inp:focus,select:focus,textarea:focus,input:focus-visible{outline:none;border-color:rgba(var(--accent-rgb),.7);box-shadow:0 0 0 3px rgba(var(--accent-rgb),.18)}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid rgba(var(--accent-rgb),.9);outline-offset:2px}
+tbody tr{transition:background .12s}
+tbody tr:hover{background:rgba(var(--accent-rgb),.05)}
+.tab{border-radius:999px;padding:6px 15px;transition:background .15s,border-color .15s,color .15s}
+.tab:hover:not(.active){background:rgba(255,255,255,.06);color:#e5e7eb}
+.modal{border-radius:18px;box-shadow:0 24px 70px rgba(0,0,0,.6);animation:cgpop .18s ease-out}
+.modal-bg{backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.page.active{animation:cgfade .22s ease-out}
+@keyframes cgfade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes cgpop{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+main h2{letter-spacing:-.01em}
+::selection{background:rgba(var(--accent-rgb),.35)}
+@media(prefers-reduced-motion:reduce){.page.active,.modal{animation:none}.btn-cyan,.btn-ghost,.inp,.tab,tbody tr{transition:none}.btn-cyan:hover:not(:disabled){transform:none}}
 /* Room at the bottom of every page, so the floating "Something wrong?" button (bottom right) never sits on top of the last row or the page arrows of a table. */
 main{padding-bottom:88px!important}
 </style>
@@ -566,67 +589,67 @@ main{padding-bottom:88px!important}
   </div>
 </div>
 
-<script src="/js/errors.js?v=79"></script>
-<script src="/js/calendar-settings.js?v=79"></script>
-<script src="/js/staysignedin.js?v=79"></script>
-<script src="/js/app.js?v=79"></script>
-<script src="/js/tablefilter.js?v=79"></script>
-<script src="/js/quickfind.js?v=79"></script>
-<script src="/js/people.js?v=79"></script>
-<script src="/js/whatsnew.js?v=79"></script>
-<script src="/js/tabbar.js?v=79"></script>
-<script src="/js/navhelp.js?v=79"></script>
-<script src="/js/pagehelp.js?v=79"></script>
-<script src="/js/tour.js?v=79"></script>
-<script src="/js/zrllinks.js?v=79"></script>
-<script src="/js/bell.js?v=79"></script>
-<script src="/js/streamsui.js?v=79"></script>
-<script src="/js/milestones.js?v=79"></script><script src="/js/today.js?v=79"></script><script src="/js/shortcuts.js?v=79"></script><script src="/js/pulltorefresh.js?v=79"></script><script src="/js/myplace.js?v=79"></script>
-<script src="/js/fit.js?v=79"></script>
-<script src="/js/pairfit.js?v=79"></script>
-<script src="/js/pairui.js?v=79"></script>
-<script src="/js/caselogui.js?v=79"></script>
-<script src="/js/privacyui.js?v=79"></script>
-<script src="/js/membercards.js?v=79"></script>
-  <script src="/js/challenges.js?v=79"></script>
-  <script src="/js/records.js?v=79"></script>
-<script src="/js/clubstatsui.js?v=79"></script>
-<script src="/js/discordrolesui.js?v=79"></script>
-<script src="/js/investigate.js?v=79"></script>
-<script src="/js/coach.js?v=79"></script>
-<script src="/js/support.js?v=79"></script>
-<script src="/js/aistaff.js?v=79"></script>
-<script src="/js/studio.js?v=79"></script>
-<script src="/js/mailui.js?v=79"></script>
-<script src="/js/aidesk.js?v=79"></script>
-<script src="/js/authui.js?v=79"></script>
-<script src="/js/zrlpast.js?v=79"></script>
-<script src="/js/myseason.js?v=79"></script>
-<script src="/js/teamchange.js?v=79"></script>
-<script src="/js/cevents.js?v=79"></script>
-<script src="/js/welcome.js?v=79"></script>
-<script src="/js/control.js?v=79"></script><script src="/js/community.js?v=79"></script>
-<script src="/js/captain.js?v=79"></script>
-<script src="/js/mydetails.js?v=79"></script>
-<script src="/js/planui.js?v=79"></script>
-<script src="/js/referral.js?v=79"></script>
-<script src="/js/feedback.js?v=79"></script>
-<script src="/js/ui.js?v=79"></script>
-<script src="/js/viewmode.js?v=79"></script>
-<script src="/js/navbuttons.js?v=79"></script>
-<script src="/js/undotoast.js?v=79"></script>
-<script src="/js/polls.js?v=79"></script>
-<script src="/js/pacematch.js?v=79"></script>
-<script src="/js/rideideas.js?v=79"></script>
-<script src="/js/slots.js?v=79"></script>
-<script src="/js/mentoring.js?v=79"></script>
-<script src="/js/partners.js?v=79"></script>
-<script src="/js/ridegoal.js?v=79"></script>
-<script src="/js/ridecheckin.js?v=79"></script>
-<script src="/js/notices.js?v=79"></script>
-<script src="/js/quiethours.js?v=79"></script>
-<script src="/js/pins.js?v=79"></script>
-<script src="/js/captainpick.js?v=79"></script>
-<script src="/js/ridephotos.js?v=79"></script>
+<script src="/js/errors.js?v=80"></script>
+<script src="/js/calendar-settings.js?v=80"></script>
+<script src="/js/staysignedin.js?v=80"></script>
+<script src="/js/app.js?v=80"></script>
+<script src="/js/tablefilter.js?v=80"></script>
+<script src="/js/quickfind.js?v=80"></script>
+<script src="/js/people.js?v=80"></script>
+<script src="/js/whatsnew.js?v=80"></script>
+<script src="/js/tabbar.js?v=80"></script>
+<script src="/js/navhelp.js?v=80"></script>
+<script src="/js/pagehelp.js?v=80"></script>
+<script src="/js/tour.js?v=80"></script>
+<script src="/js/zrllinks.js?v=80"></script>
+<script src="/js/bell.js?v=80"></script>
+<script src="/js/streamsui.js?v=80"></script>
+<script src="/js/milestones.js?v=80"></script><script src="/js/today.js?v=80"></script><script src="/js/shortcuts.js?v=80"></script><script src="/js/pulltorefresh.js?v=80"></script><script src="/js/myplace.js?v=80"></script>
+<script src="/js/fit.js?v=80"></script>
+<script src="/js/pairfit.js?v=80"></script>
+<script src="/js/pairui.js?v=80"></script>
+<script src="/js/caselogui.js?v=80"></script>
+<script src="/js/privacyui.js?v=80"></script>
+<script src="/js/membercards.js?v=80"></script>
+  <script src="/js/challenges.js?v=80"></script>
+  <script src="/js/records.js?v=80"></script>
+<script src="/js/clubstatsui.js?v=80"></script>
+<script src="/js/discordrolesui.js?v=80"></script>
+<script src="/js/investigate.js?v=80"></script>
+<script src="/js/coach.js?v=80"></script>
+<script src="/js/support.js?v=80"></script>
+<script src="/js/aistaff.js?v=80"></script>
+<script src="/js/studio.js?v=80"></script>
+<script src="/js/mailui.js?v=80"></script>
+<script src="/js/aidesk.js?v=80"></script>
+<script src="/js/authui.js?v=80"></script>
+<script src="/js/zrlpast.js?v=80"></script>
+<script src="/js/myseason.js?v=80"></script>
+<script src="/js/teamchange.js?v=80"></script>
+<script src="/js/cevents.js?v=80"></script>
+<script src="/js/welcome.js?v=80"></script>
+<script src="/js/control.js?v=80"></script><script src="/js/community.js?v=80"></script>
+<script src="/js/captain.js?v=80"></script>
+<script src="/js/mydetails.js?v=80"></script>
+<script src="/js/planui.js?v=80"></script>
+<script src="/js/referral.js?v=80"></script>
+<script src="/js/feedback.js?v=80"></script>
+<script src="/js/ui.js?v=80"></script>
+<script src="/js/viewmode.js?v=80"></script>
+<script src="/js/navbuttons.js?v=80"></script>
+<script src="/js/undotoast.js?v=80"></script>
+<script src="/js/polls.js?v=80"></script>
+<script src="/js/pacematch.js?v=80"></script>
+<script src="/js/rideideas.js?v=80"></script>
+<script src="/js/slots.js?v=80"></script>
+<script src="/js/mentoring.js?v=80"></script>
+<script src="/js/partners.js?v=80"></script>
+<script src="/js/ridegoal.js?v=80"></script>
+<script src="/js/ridecheckin.js?v=80"></script>
+<script src="/js/notices.js?v=80"></script>
+<script src="/js/quiethours.js?v=80"></script>
+<script src="/js/pins.js?v=80"></script>
+<script src="/js/captainpick.js?v=80"></script>
+<script src="/js/ridephotos.js?v=80"></script>
 </body>
 </html>
