@@ -1973,6 +1973,14 @@ async function handleWpMembersChanged(req, res){
   sendJSON(res, 200, { ok: true, roles });
 }
 
+// A sign-up is waiting for approval (pushed by the website, signed like the members-changed ping): post it in the admin channel with Full / Associate / Decline buttons.
+async function handleWpSignupPending(req, res){
+  const raw = await readRawBody(req, 5000);
+  const v = signupApprovals.verify(raw, req.headers['x-cryogen-signature'], process.env.WP_SYNC_SECRET);
+  if (v.status !== 200) return sendJSON(res, v.status, { error: v.error });
+  sendJSON(res, 200, await signupApprovals.announce(v.body));
+}
+
 // App -> WordPress pull for the CRYO-GEN Members admin page: club health and ZRL availability (counts only, no names or contact details).
 // WordPress signs "<method> <path> <unix seconds>" with WP_SYNC_SECRET in X-Cryogen-Signature and sends the seconds in X-Cryogen-Ts.
 function wpSignedRequest(req, pathname){
@@ -3095,10 +3103,12 @@ const answerAvailability = async (zwid, series, id, status) => {
 };
 // Who a Discord slash command is from, as the rider the rest of the app knows (their name matters: TTT sign-ups are matched by name).
 const memberByZwid = async zwid => { const { riders } = await fetchRoster(); const r = riders.find(x => String(x.riderId) === String(zwid)); return { zwid: String(zwid), name: (r && r.name) || String(zwid) }; };
+const signupApprovals = require('../lib/signup-approvals')({ redis, wpBase: () => WP_API, wpAuth: () => wpAuth(), esc: t => discordEscape(t) });
 const discordInteractions = require('../lib/discord-interactions')({
   zwidOfDiscord: id => comms.zwidOfDiscord(id),
   answer: answerAvailability,
   // "I'll lead" / "I'll sweep": saved by the same route a rider's own tap in the dashboard uses (so approval and back-up rules still apply).
+  signupAction: (uid, choice, by) => signupApprovals.decide(uid, choice, by),   // Full / Associate / Decline under a new sign-up
   lineupAction: (zwid, week, team, action) => raceWeek.lineupAction(zwid, week, team, action),   // the captain's tap on a proposed line-up
   coverClaim: async (zwid, seriesId, date, kind) => {
     const m = await memberByZwid(zwid), role = kind === 'lead' ? 'leader' : 'sweeper';
@@ -3479,6 +3489,7 @@ async function route(req, res){
 
   if (pathname === '/api/login' && req.method === 'POST') return handleLogin(req, res);
   if (pathname === '/api/wp/members-changed' && req.method === 'POST') return handleWpMembersChanged(req, res);
+  if (pathname === '/api/wp/signup-pending' && req.method === 'POST') return handleWpSignupPending(req, res);
   if (pathname === '/api/wp/admin-summary' && req.method === 'GET') return handleWpAdminSummary(req, res);
   if (pathname === '/api/wp/zwift-profiles' && req.method === 'GET') return handleWpZwiftProfiles(req, res);
   if (pathname === '/api/wp/streaks' && req.method === 'GET') return handleWpStreaks(req, res);
