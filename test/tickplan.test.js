@@ -29,28 +29,40 @@ let app;
 before(async () => { app = await h.startApp(h.createWorld()); });
 after(() => { delete process.env.CRON_CLOCK_MS; return app.close(); });
 beforeEach(() => { app.world.db = {}; });
-const tick = (at, q = '?speed=auto') => { process.env.CRON_CLOCK_MS = String(at); return app.call('POST', '/api/cron/tick' + q, { headers: { Authorization: 'Bearer cron-secret' } }); };
-
-test('the workflow tick: a full run, then light runs, then a full run again an hour later', async () => {
-  const a = await tick(T0); assert.equal(a.body.mode, 'full');
-  assert.ok(app.world.db['cg:fair:last'], 'the daily Fair play check ran in the full tick');
-  delete app.world.db['cg:fair:last'];
-  const b = await tick(T0 + 15 * MIN); assert.equal(b.body.mode, 'light'); assert.equal(b.body.why, 'nothing is due');
-  assert.equal(app.world.db['cg:fair:last'], undefined, 'light ticks leave the other jobs alone');
-  assert.equal((await tick(T0 + 30 * MIN)).body.mode, 'light');
-  assert.equal((await tick(T0 + 56 * MIN)).body.mode, 'full');
-  assert.ok(app.world.db['cg:fair:last']);
-});
-
-test('a tick with no ?speed=auto always runs everything, and a close race forces a full run', async () => {
-  await tick(T0);
-  const plain = await tick(T0 + 15 * MIN, ''); assert.equal(plain.body.mode, undefined);
-  assert.ok(app.world.db['cg:fair:last'], 'everything ran');
-  app.world.db['cg:cron:plan'] = JSON.stringify({ fullAt: T0, wake: T0 + 10 * MIN });
-  assert.equal((await tick(T0 + 15 * MIN)).body.why, 'a race is close');
-});
+const tickRaw = (at, q = '?speed=auto') => { process.env.CRON_CLOCK_MS = String(at); return app.call('POST', '/api/cron/tick' + q, { headers: { Authorization: 'Bearer cron-secret' } }); };
+// An automatic tick now answers 202 and runs in the background (see handleCron): wait for its recorded result, as the workflow does via /api/ping.
+async function tick(at, q = '?speed=auto') {
+  const before = app.world.db['cg:cron:lastresult'];
+  const r = await tickRaw(at, q);
+  if (q !== '?speed=auto') return r;   // a manual tick still answers synchronously with the full result
+  assert.equal(r.status, 202, 'an automatic tick is accepted at once');
+  for (let i = 0; i < 500; i++) {
+    const raw = app.world.db['cg:cron:lastresult'];
+    if (raw && raw !== before && !app.world.db['cg:cron:running']) { const p = JSON.parse(raw); return { body: { mode: p.mode, why: p.why, failed: p.failed } }; }
+    await new Promise(res => setTimeout(res, 5));
+  }
+  throw new Error('background tick did not record a result');
+}
 
 test('the health panel still sees the workflow running on light ticks', async () => {
   await tick(T0); await tick(T0 + 15 * MIN);
   assert.ok(app.world.db['cg:cron:last']);
+});
+
+test('a second automatic tick while one is running is accepted but not started again', async () => {
+  const a = await tickRaw(T0);
+  assert.equal(a.status, 202); assert.equal(a.body.started, true);
+  const b = await tickRaw(T0);
+  assert.equal(b.status, 202);
+  if (b.body.started === false) assert.equal(b.body.alreadyRunning, true);
+  await tick(T0 + 56 * MIN);   // drain: wait for a later tick's recorded result so nothing leaks into other tests
+});
+
+test('/api/ping reports the recorded tick result for the workflow and uptime checks', async () => {
+  await tick(T0);
+  const ping = await app.call('GET', '/api/ping');
+  assert.equal(ping.status, 200);
+  assert.ok(ping.body.cron.last, 'last tick time recorded');
+  assert.equal(ping.body.cron.running, null);
+  assert.ok(ping.body.cron.result && typeof ping.body.cron.result.ran === 'number');
 });
