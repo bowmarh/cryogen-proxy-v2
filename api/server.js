@@ -1715,11 +1715,40 @@ const CRON_LAST_KEY = 'cg:cron:last';
 const CRON_PLAN_KEY = 'cg:cron:plan', tickPlan = require('../lib/tickplan');
 const CRON_FAILING_KEY = 'cg:cron:failing', CRON_FAILED_KEY = 'cg:cron:failed', CRON_ALERT_KEY = 'cg:cron:alerts';
 
+const CRON_RUNNING_KEY = 'cg:cron:running';
+let cronInFlight = null;   // { startedAt } while a background tick runs in this process
+
 async function handleCron(req, res){
   const secret = process.env.CRON_SECRET;
   if (!secret) return sendJSON(res, 503, { error: 'CRON_SECRET is not set' });
   const given = (/^Bearer (.+)$/.exec(req.headers.authorization || '') || [])[1] || '';
   if (!passwordMatches(given, secret)) return sendJSON(res, 401, { error: 'unauthorized' });
+  const speed = parseRequestUrl(req).query.speed;
+  // A manual tick (no ?speed=auto: the daily run, a person testing) still runs in the request and answers with the full result.
+  if (speed !== 'auto'){
+    return sendJSON(res, 200, await runCronJobs(req));
+  }
+  // An automatic tick runs in the background and answers 202 at once. A full run takes over a minute, and the hosting edge cuts any
+  // response at about 60 seconds, so callers watching the HTTP response always saw a "failure" while the jobs completed server-side
+  // (diagnosed 25 Dec 2026). Callers now poll /api/ping, which reports the recorded result (cg:cron:last / cg:cron:failed).
+  // One tick at a time: a second trigger while one is running is told so at once instead of piling a concurrent full run onto the same jobs.
+  if (cronInFlight) return sendJSON(res, 202, { started: false, alreadyRunning: true, startedAt: cronInFlight.startedAt });
+  const startedAt = new Date().toISOString();
+  try {
+    const [claimed] = await redis([['SET', CRON_RUNNING_KEY, startedAt, 'NX', 'PX', String(20 * 60000)]]);
+    if (!claimed){
+      const [current] = await redis([['GET', CRON_RUNNING_KEY]]).catch(() => [null]);
+      return sendJSON(res, 202, { started: false, alreadyRunning: true, ...(current ? { startedAt: current } : {}) });
+    }
+  } catch (e) { /* storage hiccup: the in-process guard above still keeps this process to one tick */ }
+  cronInFlight = { startedAt };
+  sendJSON(res, 202, { started: true, startedAt });
+  runCronJobs(req)
+    .catch(e => console.error('Background tick:', e && e.message || e))
+    .finally(async () => { cronInFlight = null; await redis([['DEL', CRON_RUNNING_KEY]]).catch(() => {}); });
+}
+
+async function runCronJobs(req){
   // Each job runs on its own, so one broken job cannot stop the others. A failure is told to the admin channel (once per job every six hours)
   // and shown in the health panel; the backup is otherwise quiet: not an event anyone needs to be told about.
   const ran = [], failed = [], timings = {};
@@ -1764,7 +1793,10 @@ async function handleCron(req, res){
   if (speed === 'auto' && tp.full) await redis([['SET', CRON_PLAN_KEY, JSON.stringify({ fullAt: nowMs, wake: live.wake(nowMs) })]]).catch(() => {});
   // The health panel reads these to show whether the scheduled workflow is really running, and whether a job is failing.
   await redis([['SET', CRON_LAST_KEY, new Date().toISOString()], failed.length ? ['SET', CRON_FAILED_KEY, JSON.stringify({ at: new Date().toISOString(), failed })] : ['DEL', CRON_FAILED_KEY]]).catch(() => {});
-  sendJSON(res, 200, { ran, timings, ms: Date.now() - tickStarted, ...(failed.length ? { failed } : {}), ...(speed === 'auto' ? { mode: tp.full ? 'full' : 'light', why: tp.reason } : {}) });
+  const result = { ran, timings, ms: Date.now() - tickStarted, ...(failed.length ? { failed } : {}), ...(speed === 'auto' ? { mode: tp.full ? 'full' : 'light', why: tp.reason } : {}) };
+  // A one-line summary of the recorded result, so background (202) callers polling /api/ping can see how the tick went.
+  await redis([['SET', 'cg:cron:lastresult', JSON.stringify({ at: new Date().toISOString(), ran: ran.length, failed: failed.map(f => f.job), ...(result.mode ? { mode: result.mode, why: result.why } : {}) })]]).catch(() => {});
+  return result;
 }
 
 // Earlier versions keyed sign-ups by name alone, so one rider could end up with two (a guest and a signed-in sign-up, or two
@@ -3733,8 +3765,15 @@ async function route(req, res){
     res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' }); return res.end(png);
   }
   if (pathname === '/api/ping' && req.method === 'GET'){   // for an uptime check: is the app up and is its database answering
-    try { await redis([['GET', 'cg:ping']]); } catch (e) { return sendJSON(res, 503, { ok: false, redis: false }); }
-    return sendJSON(res, 200, { ok: true, redis: true, at: new Date().toISOString() });
+    let last = null, failedRaw = null, running = null, resultRaw = null;
+    try { [last, failedRaw, running, resultRaw] = await redis([['GET', CRON_LAST_KEY], ['GET', CRON_FAILED_KEY], ['GET', CRON_RUNNING_KEY], ['GET', 'cg:cron:lastresult']]); } catch (e) { return sendJSON(res, 503, { ok: false, redis: false }); }
+    // The recorded result of the last scheduled tick, so the workflow and the uptime check can judge the tick by what it recorded
+    // rather than by an HTTP response the hosting edge may have cut off (see handleCron).
+    let failed = null;
+    if (failedRaw){ try { const p = JSON.parse(failedRaw); failed = Array.isArray(p.failed) ? p.failed : null; } catch (e) { failed = null; } }
+    let result = null;
+    if (resultRaw){ try { result = JSON.parse(resultRaw); } catch (e) { result = null; } }
+    return sendJSON(res, 200, { ok: true, redis: true, at: new Date().toISOString(), cron: { last, failed, running: running || null, result } });
   }
   // Unsubscribe links in emails: a page with two buttons (nothing happens on opening it, so a mail scanner cannot unsubscribe anyone), then the choice.
   if (pathname === '/api/mail/inbound' && req.method === 'POST'){

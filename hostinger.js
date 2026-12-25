@@ -20,7 +20,7 @@ server.listen(PORT, () => {
   // Call the public address first and fall back to the local port.
   const site = new URL(process.env.SITE_URL || 'https://club.cryogen.team');
   const post = (mod, o) => new Promise((resolve, reject) => {
-    const r = mod.request({ ...o, path: '/api/cron/tick?speed=auto', method: 'POST', headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` }, timeout: 600000 }, res => { res.resume(); res.on('end', () => (res.statusCode === 200 ? resolve() : reject(new Error(`tick answered HTTP ${res.statusCode}`)))); });
+    const r = mod.request({ ...o, path: '/api/cron/tick?speed=auto', method: 'POST', headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` }, timeout: 120000 }, res => { res.resume(); res.on('end', () => (res.statusCode === 202 || res.statusCode === 200 ? resolve() : reject(new Error(`tick answered HTTP ${res.statusCode}`)))); });
     r.on('timeout', () => r.destroy(new Error('tick timed out'))); r.on('error', reject); r.end();
   });
   const tick = require('./lib/selftick')({ run: () => post(site.protocol === 'http:' ? http : require('https'), { host: site.hostname, port: site.port || (site.protocol === 'http:' ? 80 : 443) })
