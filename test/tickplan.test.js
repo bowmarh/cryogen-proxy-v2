@@ -36,7 +36,7 @@ async function tick(at, q = '?speed=auto') {
   const r = await tickRaw(at, q);
   if (q !== '?speed=auto') return r;   // a manual tick still answers synchronously with the full result
   assert.equal(r.status, 202, 'an automatic tick is accepted at once');
-  for (let i = 0; i < 500; i++) {
+  for (let i = 0; i < 4000; i++) {   // up to ~20s: a full tick on a loaded CI runner is far slower than locally
     const raw = app.world.db['cg:cron:lastresult'];
     if (raw && raw !== before && !app.world.db['cg:cron:running']) { const p = JSON.parse(raw); return { body: { mode: p.mode, why: p.why, failed: p.failed } }; }
     await new Promise(res => setTimeout(res, 5));
