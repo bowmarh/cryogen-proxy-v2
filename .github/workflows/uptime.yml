@@ -42,28 +42,29 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
 
-  # Independent of the app and its database: has the "TTT schedule" workflow succeeded lately? When storage is down the dashboard cannot record
-  # its own scheduled runs, so GitHub's own record is the one to trust. GitHub itself starts a scheduled run only every few hours (it delays and drops frequent schedules), so
-  # this fails only after 18 hours without a success: a gap longer than GitHub's own, meaning the workflow or its secret is really broken.
+  # Have the scheduled runs happened? Judged by the tick time the app itself recorded (cg:cron:last, reported by /api/ping),
+  # not by GitHub's record of the TTT schedule workflow: since the tick moved to a background 202 response (Dec 2026), the
+  # recorded result is what measures whether the jobs ran. If the app or its database is down, /api/ping cannot answer and
+  # this check fails too — the ping job above is the one that reports that outage. GitHub itself starts a scheduled run
+  # only every few hours (it delays and drops frequent schedules), so this fails only after 18 hours without a recorded
+  # tick: a gap longer than GitHub's own, meaning the scheduler or its secret is really broken.
   ticks:
     name: Have the scheduled runs happened?
     runs-on: ubuntu-latest
     timeout-minutes: 2
-    permissions:
-      actions: read
     steps:
-      - name: Last successful scheduled run
+      - name: Last recorded scheduled tick
         env:
-          GH_TOKEN: ${{ github.token }}
+          SITE: ${{ vars.CRON_SITE_URL || 'https://club.cryogen.team' }}
         run: |
-          last=$(gh api "repos/${{ github.repository }}/actions/workflows/ttt-schedule.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].created_at // empty')
+          last=$(curl -sS --max-time 30 "${SITE%/}/api/ping" | jq -r '.cron.last // empty' 2>/dev/null || echo "")
           if [ -z "$last" ]; then
-            echo "::error::The TTT schedule workflow has no successful run on record."
+            echo "::error::The dashboard recorded no scheduled tick (or /api/ping did not answer)."
             exit 1
           fi
           age=$(( ( $(date +%s) - $(date -d "$last" +%s) ) / 60 ))
-          echo "Last successful scheduled run: $last ($age minutes ago)"
+          echo "Last recorded scheduled tick: $last ($age minutes ago)"
           if [ "$age" -gt 1080 ]; then
-            echo "::error::No successful scheduled run for $age minutes (over 18 hours). Check the TTT schedule workflow and the CRON_SECRET secret."
+            echo "::error::No recorded scheduled tick for $age minutes (over 18 hours). Check the TTT schedule workflow, the app's own scheduler and the CRON_SECRET secret."
             exit 1
           fi
