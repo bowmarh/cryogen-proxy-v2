@@ -2,7 +2,13 @@
 # next-week rollover happen on time. Needs the CRON_SECRET repository secret
 # (same value as the CRON_SECRET environment variable in Vercel).
 #
-# The run FAILS (so GitHub emails you) when the secret is missing, the app does not answer with 200, or three or more of its scheduled jobs failed.
+# The tick now runs in the background on the app: the call answers 202 at once, and this run then polls /api/ping
+# for the result the tick recorded (cg:cron:last / cg:cron:failed). A full tick takes over a minute and the hosting
+# edge cuts any response at about 60 seconds, so judging the tick by its own HTTP response always reported a
+# failure while the jobs completed server-side (diagnosed 25 Dec 2026).
+#
+# The run FAILS (so GitHub emails you) when the secret is missing, the app does not accept the tick, the recorded
+# result does not appear within the polling window, or three or more of its scheduled jobs failed.
 # Earlier versions had two Gemini CLI steps in front of the call; they could not work (no `gemini` command was installed) and stopped the call from
 # ever running, so they were removed. They are in the git history if you want them back, after the call, with continue-on-error.
 name: TTT schedule
@@ -15,7 +21,7 @@ on:
 jobs:
   tick:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Run due scheduled jobs
         env:
@@ -28,23 +34,39 @@ jobs:
             echo "::error::The CRON_SECRET repository secret is not set, so no scheduled job can run."
             exit 1
           fi
-          # Hostinger puts an idle app to sleep and answers 307/502/503 while it wakes, so wake it first and try the tick up to 3 times.
+          # Hostinger puts an idle app to sleep and answers 307/502/503 while it wakes, so wake it first.
           curl -sS -L --max-time 90 -o /dev/null "${SITE%/}/" || true
+          before=$(curl -sS --max-time 30 "${SITE%/}/api/ping" | jq -r '.cron.last // ""' 2>/dev/null || echo "")
+          echo "Recorded tick before this run: ${before:-none}"
           code=000
           for try in 1 2 3; do
-            code=$(curl -sS --max-time 150 -o resp.json -w '%{http_code}' -X POST \
+            code=$(curl -sS --max-time 60 -o resp.json -w '%{http_code}' -X POST \
               -H "Authorization: Bearer $CRON_SECRET" \
               "${SITE%/}/api/cron/tick?speed=auto") || code=000
             echo "$SITE: try $try, HTTP $code"
-            case "$code" in 200) break ;; 307|000|502|503|504) sleep 20 ;; *) break ;; esac
+            case "$code" in 202) break ;; 307|000|502|503|504) sleep 20 ;; *) break ;; esac
           done
           cat resp.json 2>/dev/null; echo
-          if [ "$code" != "200" ]; then
-            echo "::error::The dashboard answered HTTP $code."
+          if [ "$code" != "202" ]; then
+            echo "::error::The dashboard answered HTTP $code when asked to start the tick."
             exit 1
           fi
-          failed=$(jq -r '(.failed // []) | length' resp.json 2>/dev/null || echo 0)
+          # The tick is running in the background: poll the recorded result until cg:cron:last advances past the value seen above.
+          last=""
+          for i in $(seq 1 24); do
+            sleep 20
+            last=$(curl -sS --max-time 30 "${SITE%/}/api/ping" | jq -r '.cron.last // ""' 2>/dev/null || echo "")
+            echo "poll $i: recorded tick = ${last:-none}"
+            if [ -n "$last" ] && [ "$last" != "$before" ]; then break; fi
+            last=""
+          done
+          if [ -z "$last" ]; then
+            echo "::error::The tick was accepted but no result was recorded within 8 minutes."
+            exit 1
+          fi
+          failed=$(curl -sS --max-time 30 "${SITE%/}/api/ping" | jq -r '(.cron.failed // []) | length' 2>/dev/null || echo 0)
           if [ "${failed:-0}" -ge 3 ]; then
             echo "::error::$failed scheduled jobs failed (is the database reachable?)."
             exit 1
           fi
+          echo "Tick recorded at $last with ${failed:-0} failed jobs."
