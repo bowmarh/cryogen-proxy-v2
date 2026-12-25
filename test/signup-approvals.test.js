@@ -85,3 +85,11 @@ test('when the website refuses, the buttons stay and only the tapper is told why
   world.decisionStatus = 401; world.followups = [];
   await tap('su|77|full'); assert.match(world.followups[0].body.content, /refused the app/);
 });
+
+test('a rider who joined through the short form (already an Associate) gets Full member / Keep Associate / Remove', async () => {
+  const r = await push({ status: 'joined', uid: 88, name: 'Bo Ray' });
+  assert.deepEqual(r.body, { ok: true, posted: true });
+  const post = world.channelPosts[0];
+  assert.match(post.body.content, /just joined as an Associate/); assert.doesNotMatch(post.body.content, /waiting for approval/);
+  assert.deepEqual(post.body.components[0].components.map(c => [c.label, c.custom_id]), [['Full member', 'su|88|full'], ['Keep Associate', 'su|88|assoc'], ['Remove', 'su|88|no']]);
+});
