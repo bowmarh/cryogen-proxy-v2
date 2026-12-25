@@ -66,6 +66,7 @@
   const mark = id => { try { localStorage.setItem(KEY, id); } catch (e) { /* not kept: it shows again next time */ } };
   function show() {
     const n = NOTES[0]; if (!n || seen() === n.id || document.getElementById('whatsnew')) return;
+    const sb = document.getElementById('stay-banner'); if (sb && sb.style.display !== 'none') { if ((show.waited = (show.waited || 0) + 1) < 40) setTimeout(show, 6000); return; }   // one pop-up at a time: wait until the "stay signed in" question is answered
     const first = seen() === '';   // a brand-new device: no change list; a rider gets a few first-visit tips instead, once
     if (first) { mark(n.id); if (staff()) return; }
     const items = first ? TIPS : [...n.all, ...(staff() ? n.staff : [])], title = first ? 'Quick tips' : n.title;
