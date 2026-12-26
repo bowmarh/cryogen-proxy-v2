@@ -2891,7 +2891,7 @@ const ASSOCIATE_ALLOWED = new Set(['GET /api/cevents', 'POST /api/cevents/signup
   'GET /api/ttt', 'GET /api/ttt/mine', 'GET /api/ttt/season', 'GET /api/ttt/archive', 'POST /api/ttt/signup', 'POST /api/ttt/withdraw', 'POST /api/ttt/repeat',
   'GET /api/zrl', 'GET /api/zrl/mine', 'GET /api/zrl/standings', 'GET /api/zrl/links', 'GET /api/feed', 'GET /api/streams', 'POST /api/zrl/signup', 'POST /api/zrl/withdraw', 'POST /api/zrl/availability',
   'POST /api/signups', 'POST /api/rsvps', 'POST /api/rsvps/cancel', 'POST /api/rsvps/guest', 'POST /api/rsvps/guest/remove', 'GET /api/polls', 'POST /api/polls/vote', 'GET /api/people/card', 'GET /api/me/pace', 'GET /api/me/checkin', 'POST /api/me/checkin', 'GET /api/me/ridegoal', 'POST /api/me/ridegoal', 'GET /api/rideideas', 'POST /api/rideideas', 'POST /api/rideideas/vote', 'POST /api/rideideas/remove', 'GET /api/notices', 'POST /api/notices/ack', 'GET /api/rides/rideon', 'POST /api/rides/rideon', 'GET /api/rides/photos', 'POST /api/rides/photos', 'POST /api/rides/photos/remove',
-  'GET /api/me/week', 'GET /api/me/tz', 'POST /api/me/tz', 'GET /api/me/calendar', 'POST /api/me/calendar', 'POST /api/me/calendar/remove', 'GET /api/me/quiet', 'POST /api/me/quiet', 'GET /api/me/away', 'POST /api/me/away', 'GET /api/me/discord', 'GET /api/me/discord/start', 'POST /api/me/discord', 'POST /api/me/discord/verify', 'POST /api/me/discord/prefs', 'POST /api/me/discord/remove', 'POST /api/me/discord/test', 'GET /api/assoc/status', 'POST /api/assoc/discord', 'POST /api/assoc/request', 'GET /api/me/signups', 'POST /api/me/signups', 'POST /api/me/zrl-details']);
+  'GET /api/me/week', 'GET /api/club-calendar', 'GET /api/me/tz', 'POST /api/me/tz', 'GET /api/me/calendar', 'POST /api/me/calendar', 'POST /api/me/calendar/remove', 'GET /api/me/quiet', 'POST /api/me/quiet', 'GET /api/me/away', 'POST /api/me/away', 'GET /api/me/discord', 'GET /api/me/discord/start', 'POST /api/me/discord', 'POST /api/me/discord/verify', 'POST /api/me/discord/prefs', 'POST /api/me/discord/remove', 'POST /api/me/discord/test', 'GET /api/assoc/status', 'POST /api/assoc/discord', 'POST /api/assoc/request', 'GET /api/me/signups', 'POST /api/me/signups', 'POST /api/me/zrl-details']);
 async function handleAssoc(assocRoute, req, res){
   const body = req.method === 'POST' ? await readJSONBody(req) : {};
   const result = await assocRoute(req, body, parseRequestUrl(req).query);
@@ -3453,6 +3453,9 @@ const myweek = require('../lib/myweek')({
 });
 const weekPush = require('../lib/weekpush')({ redis, HttpError, requireRole, myweek, comms, siteUrl: SITE_URL, recentResults: z => clubResults.mine(z), rosterNames: async () => { const r = await fetchRoster(); return new Map(uniqueMembers(r.members || []).filter(m => m.status === 'active').map(m => [String(m.zwift_id), m.name])); } });   // "your week" by Discord, weekly
 
+// The club calendar (lib/clubcal.js): the next four weeks of TTT, ZRL, weekly rides and RSVP rides for everyone signed in.
+const clubCal = require('../lib/clubcal')({ memberFromRequest, isStaff: req => ['admin', 'mod'].includes(roleFromRequest(req)), HttpError, loadTtt, loadState, zrl, cover });
+
 // The rider's private calendar feed (lib/calendar.js): their next four weeks as a subscribable .ics.
 const calendar = require('../lib/calendar')({
   redis, HttpError, memberFromRequest, myweek, siteUrl: SITE_URL,
@@ -3611,6 +3614,9 @@ async function route(req, res){
 
   const myWeekRoute = myweek.routes[`${req.method} ${pathname}`];
   if (myWeekRoute) return sendJSON(res, 200, await myWeekRoute(req, undefined, parseRequestUrl(req).query));
+
+  const clubCalRoute = clubCal.routes[`${req.method} ${pathname}`];
+  if (clubCalRoute) return sendJSON(res, 200, await clubCalRoute(req));
 
   if (pathname === '/api/discord/callback' && req.method === 'GET') return handleDiscordCallback(req, res);
   if (pathname === '/api/zwiftlink/callback' && req.method === 'GET'){

@@ -5,11 +5,11 @@
 // in public/index.html and public/cadence-coach.html to the same number (test/pwa.test.js enforces that they match). The Hostinger CDN serves
 // .js files with Cache-Control: public, max-age=604800 whatever the app sends, so an unversioned script URL can stay stale on a device for
 // seven days; a new ?v= is a new URL, which no cache has seen. Forgetting the bump is how a wearable card once stayed stale after its deploy.
-const SHELL_VERSION = '92';
+const SHELL_VERSION = '93';
 const CACHE = 'cryogen-shell-v' + SHELL_VERSION;
 const SHELL = ['/', '/manifest.json', '/icon-192.png', '/icon-512.png', '/logo.png', '/js/app.js', '/js/staff.js', '/js/errors.js', '/js/ui.js', '/js/viewmode.js',
   '/js/navbuttons.js', '/js/undotoast.js', '/js/polls.js', '/js/pacematch.js', '/js/rideideas.js', '/js/slots.js', '/js/mentoring.js', '/js/partners.js', '/js/ridegoal.js', '/js/ridecheckin.js',
-  '/js/notices.js', '/js/quiethours.js', '/js/pins.js', '/js/interest.js', '/js/captainpick.js', '/js/ridephotos.js', '/js/fit.js', '/js/coach.js', '/js/support.js', '/js/aistaff.js',
+  '/js/notices.js', '/js/quiethours.js', '/js/pins.js', '/js/interest.js', '/js/clubcal.js', '/js/captainpick.js', '/js/ridephotos.js', '/js/fit.js', '/js/coach.js', '/js/support.js', '/js/aistaff.js',
   '/js/studio.js', '/js/mailui.js', '/js/aidesk.js', '/js/control.js', '/js/captain.js', '/js/mydetails.js', '/js/planui.js', '/js/referral.js', '/js/feedback.js',
   '/js/investigate.js', '/js/whatsnew.js', '/js/tabbar.js', '/js/pagehelp.js', '/js/tour.js', '/js/zrllinks.js', '/js/bell.js', '/js/streamsui.js', '/js/myplace.js',
   '/js/milestones.js', '/js/today.js', '/js/shortcuts.js', '/js/pulltorefresh.js', '/js/pairfit.js', '/js/pairui.js', '/js/caselogui.js', '/js/privacyui.js', '/js/membercards.js',
