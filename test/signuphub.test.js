@@ -57,8 +57,16 @@ test('Ladder and DIRT: a rider puts their name forward and the series staff see 
   assert.equal((await app.post('/api/me/signups', { series: 'nonsense' }, { token: rider })).status, 400);
 });
 
-test('an associate cannot use the race sign-ups (they are for full members)', async () => {
-  const assoc = await app.memberSession('99999', { associate: true });
-  assert.equal((await app.get('/api/me/signups', { token: assoc })).status, 403);
-  assert.equal((await app.post('/api/me/signups', { series: 'ttt' }, { token: assoc })).status, 403);
+test('a new Associate can join every series from the same page, and staff can see they are an Associate', async () => {
+  const assoc = await app.memberSession('99999', { associate: true, name: 'New Nia' });
+  const b = (await app.get('/api/me/signups', { token: assoc })).body;
+  assert.equal(b.profile.associate, true); assert.deepEqual(b.series.map(s => s.id), ['zrl', 'ttt', 'ladder', 'dirt']);
+  assert.equal(b.series.every(s => s.open), true, 'none of the four is blocked for an Associate');
+  for (const body of [{ series: 'ttt' }, { series: 'zrl', regions: ['eu'] }, { series: 'dirt' }, { series: 'ladder', zmap: 3.9 }]) {
+    const r = await app.post('/api/me/signups', body, { token: assoc }); assert.equal(r.status, 200, body.series + ' ' + JSON.stringify(r.body));
+    assert.equal(ser(r.body, body.series).signedUp, true, body.series);
+  }
+  const dirt = (await app.get('/api/drs/interest', { token: admin })).body.riders.find(r => r.zwid === '99999');
+  assert.equal(dirt.associate, true, 'the DIRT list marks Associates');
+  assert.equal((await app.get('/api/ladder/interest', { token: admin })).body.riders.find(r => r.zwid === '99999').associate, true);
 });

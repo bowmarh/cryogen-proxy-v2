@@ -23,6 +23,7 @@ function teamListGrid(tags) {   // a TEAM LIST with a block per [tag, riders[]] 
 }
 beforeEach(async () => {
   app.world.db = {};
+  if (!globalThis.__appWinsDefault) app.world.db['cg:sync:settings'] = JSON.stringify({ appWins: false });   // these tests cover the sheet-wins mode; the default (app wins) has its own test below
   process.env.GOOGLE_SERVICE_ACCOUNT_JSON = KEY_JSON;
   world.gs = { sheets: { [TTT_SHEET]: { tabs: { 'TEAM LIST': [] } }, [ZRL_SHEET]: { tabs: { 'TEAM LIST': [] } }, '1HYsatRxKkPtV78uIpiZsl1bwboiRMtWtViFeqDPgOUY': { tabs: {} }, '1AjxdWtxzwAhnksxHZCiZf9Fjkk-TFKJtKaAJgaOCOxA': { tabs: {} } }, calls: [], tokenCalls: 0 };
   world.sheet = { first: 'Form Responses 1', html: false, tabs: { 'Form Responses 1': { cols: FORM, rows: [['x', 'Rider 0', '1000', 'I am available this week'], ['x', 'Rider 1', '1001', 'I am available this week']] }, 'TEAM LIST': teamListGrid([['Hawks', ['Rider 0', 'Rider 1']]]) } };
@@ -225,4 +226,19 @@ test('a manual sync run does not post to the admin channel: the person running i
   const r = await run({ series: 'ttt', direction: 'pull' });
   assert.equal(r.status, 200);
   assert.equal(syncNotes().length, 0);
+});
+
+test('by default the app wins: every series publishes to the sheet and nothing is read back, until an admin turns that off', async () => {
+  globalThis.__appWinsDefault = true; app.world.db = {};
+  try {
+    let v = (await get()).body;
+    assert.equal(v.appWins, true);
+    for (const id of ['ttt', 'zrl', 'ladder', 'drs']) assert.deepEqual([id, v.series[id].settings.push, v.series[id].settings.pull], [id, true, false]);
+    await settings({ series: 'zrl', pull: true });
+    assert.equal((await get()).body.series.zrl.settings.pull, false, 'asking to pull is ignored while the app wins');
+    await settings({ appWins: false });
+    v = (await get()).body; assert.equal(v.appWins, false);
+    await settings({ series: 'zrl', pull: true });
+    assert.equal((await get()).body.series.zrl.settings.pull, true, 'sheet wins again only when an admin switches the app-wins rule off');
+  } finally { globalThis.__appWinsDefault = false; }
 });
