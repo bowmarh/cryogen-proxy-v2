@@ -471,6 +471,16 @@ function renderUpgrade(){
 async function assocDiscord(joined){ assocMsg=''; try{ assocData=await assocCall('POST','/api/assoc/discord',{joined}); }catch(e){ assocMsg=e.message; } renderUpgrade(); }
 async function assocRequest(){ assocMsg=''; try{ assocData=await assocCall('POST','/api/assoc/request',{}); }catch(e){ assocMsg=e.message; } renderUpgrade(); }
 
+// Staff: active members who have not yet signed in to the app (tracked from the day this was added).
+async function loadNeverOpened(){
+  const el=document.getElementById('never-opened-panel'); if(!el) return;
+  if(role!=='admin'&&role!=='mod'){ el.innerHTML=''; return; }
+  let d; try{ d=await assocCall('GET','/api/staff/never-opened'); }catch(e){ el.innerHTML=''; return; }
+  if(!d.count){ el.innerHTML=''; return; }
+  const since=d.since?new Date(d.since).toLocaleDateString():'today';
+  const row=r=>`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid rgba(255,255,255,0.08)"><b style="flex:1;min-width:140px;font-size:13px">${esc(r.name)}</b><span style="font-size:12px;color:#8b95a5">${esc(r.tier)}${r.joined?' · joined '+esc(String(r.joined).slice(0,10)):''}</span>${r.beforeTracking?'<span style="font-size:11px;color:#9ca3af">may have opened it before tracking</span>':''}</div>`;
+  el.innerHTML=`<div class="card" style="padding:14px 16px;margin-bottom:16px"><div style="font-weight:800">👋 Not opened the app yet (${d.count})</div><div style="font-size:12px;color:#8b95a5;margin-bottom:8px">Active members with no app sign-in since ${esc(since)}. Nudge them in Discord or at the next ride.</div>${d.rows.slice(0,50).map(row).join('')}${d.count>50?`<div style="font-size:12px;color:#8b95a5;margin-top:6px">+ ${d.count-50} more</div>`:''}</div>`;
+}
 let assocList=null, assocErr='';
 async function loadAssocPanel(){
   const el=document.getElementById('assoc-panel'); if(!el) return;
@@ -1197,7 +1207,7 @@ function showTab(id,btn){
   if(id==='zrl'){ loadZrl(); syncAuto('zrl'); }
   if(id==='ladder')loadLadder();
   if(id==='drs')loadDrs();
-  if(id==='members'){ renderMembers(); loadAssocPanel(); }
+  if(id==='members'){ renderMembers(); loadAssocPanel(); loadNeverOpened(); }
   if(id==='upgrade')loadUpgrade();
   if(id==='week')loadWeek();
   if(id==='comms'){loadComms();if(window.DiscordRolesUI)DiscordRolesUI.load();}

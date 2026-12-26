@@ -2317,6 +2317,7 @@ async function handleWpSso(req, res, token){
     const name = (rider && rider.name) || t.name;
     if (!name) throw new HttpError(403, 'Your Zwift ID is not in the club roster yet. Ask a moderator.');
     if (associate) await assoc.noteFirstSeen(t.zwid, name);
+    await appOpen.note(t.zwid);
     ssoRedirect(res, `sso=${signToken('member', { zwid: t.zwid, name, ...(associate ? { assoc: true } : {}) })}`);
   } catch (e) {
     if (!(e instanceof HttpError)) throw e;
@@ -2860,6 +2861,10 @@ async function wpSaveMember(zwiftId, changes){
   await markMembersChanged();
   return true;
 }
+const appOpen = require('../lib/appopen')({ redis, requireRole, members: async () => {
+  const { members } = await fetchRoster(); const db = members && uniqueMembers(members);
+  return (db || []).map(m => ({ zwid: m.zwift_id, name: m.name, status: m.status, tier: normTier(m.tier), joined: m.created_at ? String(m.created_at).replace(' ', 'T') : '' }));
+} });
 const assoc = require('../lib/assoc')({
   redis, HttpError, text, requireRole, memberFromRequest, discord, discordEscape, siteUrl: SITE_URL,
   // What an associate has done: social rides joined (RSVPs under their name) and team events (a TTT or ZRL sign-up).
@@ -3920,6 +3925,9 @@ async function route(req, res){
 
   const weekRoute = week.routes[`${req.method} ${pathname}`];
   if (weekRoute) return sendJSON(res, 200, await weekRoute(req));
+
+  const appOpenRoute = appOpen.routes[`${req.method} ${pathname}`];
+  if (appOpenRoute) return sendJSON(res, 200, await appOpenRoute(req));
 
   const assocRoute = assoc.routes[`${req.method} ${pathname}`];
   if (assocRoute) return handleAssoc(assocRoute, req, res);
