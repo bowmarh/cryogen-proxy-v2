@@ -2963,6 +2963,7 @@ const profile = require('../lib/profile')({ redis, HttpError, requireRole, membe
 // One sign-up page for every race series: what the app already knows about the rider fills the form in, and what is missing is flagged.
 const regionsOf = zone => /^(Europe|Africa|Atlantic)\//.test(zone || '') ? ['eu'] : /^America\//.test(zone || '') ? ['am'] : /^(Asia|Australia|Pacific|Indian)\//.test(zone || '') ? ['ap'] : [];
 const signupHub = require('../lib/signuphub')({ redis, HttpError, requireRole, memberFromRequest, sessionFromRequest, regionsOf,
+  inTeam: async (id, zwid) => { const key = id === 'ladder' ? 'cg:ladder:roster' : 'cg:drs:squad'; const [keys] = await redis([['HKEYS', key]]); return (keys || []).some(k => k === String(zwid) || String(k).endsWith('|' + zwid)); },
   asMember: (z, n) => asMember(z, n),
   details: async m => {
     const [links, [tz], zd] = await Promise.all([comms.loadLinks().catch(() => ({})), redis([['HGET', profile.KEYS.tz, m.zwid]]), zrl.load().catch(() => ({ signups: [] }))]);

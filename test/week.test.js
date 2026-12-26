@@ -84,3 +84,11 @@ test('This week asks staff to nudge riders who signed up but never opened the ap
   assert.ok(item, JSON.stringify(w.attention.map(a => a.id)));
   assert.equal(item.level, 'warn'); assert.match(item.title, /not opened the app after three days/); assert.match(item.detail, /Quiet Quinn/); assert.equal(item.go, 'members');
 });
+
+test('This week tells staff when Ladder or DIRT names are waiting to be seen', async () => {
+  app.world.db['cg:interest:drs'] = { 7001: JSON.stringify({ name: 'Wanda Wait', at: new Date().toISOString() }), 7002: JSON.stringify({ name: 'Sam Seen', at: new Date().toISOString(), seen: new Date().toISOString() }) };
+  const item = (await week()).body.attention.find(a => a.id === 'interest:waiting');
+  assert.ok(item, 'one waiting name is flagged'); assert.match(item.title, /^1 rider has put their name forward/); assert.equal(item.go, 'members');
+  app.world.db['cg:interest:drs'] = {};
+  assert.equal((await week()).body.attention.some(a => a.id === 'interest:waiting'), false);
+});

@@ -126,6 +126,7 @@
   }
   window.communityHideStart = () => { try { localStorage.setItem('cg:started:hide', '1'); } catch (e) { /* hidden for this visit */ } loadSignups(); };
   const deviceZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } };
+  window.pickRaces = () => { const b = [...document.querySelectorAll('#main-nav .navbtn')].find(x => /Home/.test(x.textContent)); if (typeof showTab === 'function') showTab('dashboard', b); setTimeout(() => { const c = document.getElementById('signup-card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 350); };
   window.communityTz = async () => { const z = deviceZone(); if (!z) { alert('Your device did not tell us its time zone. Set it in My Profile.'); return; } try { await api('/api/me/tz', { zone: z }); } catch (e) { alert(e.message); } loadSignups(); };
   window.communitySignup = async (series, out) => {
     let zmap;
