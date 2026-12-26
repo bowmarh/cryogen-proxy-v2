@@ -70,3 +70,19 @@ test('a new Associate can join every series from the same page, and staff can se
   assert.equal(dirt.associate, true, 'the DIRT list marks Associates');
   assert.equal((await app.get('/api/ladder/interest', { token: admin })).body.riders.find(r => r.zwid === '99999').associate, true);
 });
+
+test('Ladder and DIRT show the rider where their name has got to: waiting, seen by a captain, then in a team', async () => {
+  const r = await app.memberSession('1004', { name: 'Rider Four' });
+  const st = async id => ser((await app.get('/api/me/signups', { token: r })).body, id);
+  await app.post('/api/me/signups', { series: 'dirt' }, { token: r });
+  assert.equal((await st('dirt')).status, 'waiting'); assert.match((await st('dirt')).note, /not looked yet/);
+  assert.ok([401, 403].includes((await app.post('/api/drs/interest/seen', { zwid: '1004' }, { token: r })).status), 'riders cannot mark themselves seen');
+  assert.equal((await app.post('/api/drs/interest/seen', { zwid: '404' }, { token: admin })).status, 404);
+  const list = (await app.post('/api/drs/interest/seen', { zwid: '1004' }, { token: admin })).body.riders.find(x => x.zwid === '1004');
+  assert.equal(list.status, 'seen'); assert.ok(list.seen);
+  assert.equal((await st('dirt')).status, 'seen'); assert.match((await st('dirt')).note, /captain has seen/);
+  app.world.db['cg:drs:squad'] = { ...(app.world.db['cg:drs:squad'] || {}), 'main|1004': JSON.stringify({ zwid: '1004', name: 'Rider Four' }) };
+  assert.equal((await st('dirt')).status, 'team'); assert.match((await st('dirt')).note, /in a team/);
+  assert.equal((await app.get('/api/drs/interest', { token: admin })).body.riders.find(x => x.zwid === '1004').status, 'team');
+  await app.post('/api/me/signups', { series: 'dirt', out: true }, { token: r });
+});

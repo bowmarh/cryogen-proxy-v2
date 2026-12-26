@@ -458,6 +458,7 @@ function renderUpgrade(){
   else if(d.complete) action=`${rq&&rq.status==='declined'?`<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.1);color:#f87171;font-size:13px;margin-bottom:10px">Last time: ${esc(rq.note||'not this time')}</div>`:''}<button class="btn-cyan" style="width:auto;padding:10px 18px" onclick="assocRequest()">Request full membership</button>`;
   else action=`<div style="font-size:13px;color:#9ca3af">Finish the checklist and you can ask to become a full member.${rq&&rq.status==='declined'?` Last time: ${esc(rq.note||'not this time')}.`:''}</div>`;
   el.innerHTML=`<div style="margin-bottom:16px"><h2 style="font-size:20px;font-weight:900;margin-bottom:4px">Become a full member</h2><p style="font-size:13px;color:#8b95a5">Welcome, ${esc(d.name||'rider')}. You can already sign up for the weekly TTT and ZRL, races and social rides. Tick off the steps below to unlock the rest.</p></div>
+  <div class="card" style="padding:14px 16px;margin-bottom:14px;border-color:rgba(var(--accent-rgb),0.45)"><div style="font-weight:800">🏁 Pick your races</div><div style="font-size:13px;color:#9ca3af;margin:2px 0 10px">You can sign up for ZRL, TTT, the Ladder and DIRT right now. One tap each.</div><button type="button" class="btn-cyan" style="width:auto;padding:9px 18px" onclick="pickRaces()">Choose my race series</button></div>
   <div class="card" style="padding:18px"><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px"><b>${d.done} of ${d.total} done</b><span style="color:#9ca3af">${pct}%</span></div><div style="height:8px;border-radius:99px;background:rgba(255,255,255,0.08);overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--accent)"></div></div>
   <div style="margin-top:10px">${d.items.map(row).join('')}</div>
   <div style="margin-top:14px">${action}</div>${assocMsg?`<div style="margin-top:10px;font-size:13px;color:#f87171">${esc(assocMsg)}</div>`:''}</div>
@@ -476,6 +477,7 @@ async function loadAssocPanel(){
   if(role!=='admin'&&role!=='mod'){ el.innerHTML=''; return; }
   try{ assocList=await assocCall('GET','/api/assoc/list'); assocErr=''; }catch(e){ assocErr=e.message; }
   renderAssocPanel();
+  if(window.loadInterestPanel) window.loadInterestPanel();
 }
 function renderAssocPanel(){
   const el=document.getElementById('assoc-panel'); if(!el) return;
