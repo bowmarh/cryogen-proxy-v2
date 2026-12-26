@@ -2884,7 +2884,7 @@ const ASSOCIATE_ALLOWED = new Set(['GET /api/cevents', 'POST /api/cevents/signup
   'GET /api/ttt', 'GET /api/ttt/mine', 'GET /api/ttt/season', 'GET /api/ttt/archive', 'POST /api/ttt/signup', 'POST /api/ttt/withdraw', 'POST /api/ttt/repeat',
   'GET /api/zrl', 'GET /api/zrl/mine', 'GET /api/zrl/standings', 'GET /api/zrl/links', 'GET /api/feed', 'GET /api/streams', 'POST /api/zrl/signup', 'POST /api/zrl/withdraw', 'POST /api/zrl/availability',
   'POST /api/signups', 'POST /api/rsvps', 'POST /api/rsvps/cancel', 'POST /api/rsvps/guest', 'POST /api/rsvps/guest/remove', 'GET /api/polls', 'POST /api/polls/vote', 'GET /api/people/card', 'GET /api/me/pace', 'GET /api/me/checkin', 'POST /api/me/checkin', 'GET /api/me/ridegoal', 'POST /api/me/ridegoal', 'GET /api/rideideas', 'POST /api/rideideas', 'POST /api/rideideas/vote', 'POST /api/rideideas/remove', 'GET /api/notices', 'POST /api/notices/ack', 'GET /api/rides/rideon', 'POST /api/rides/rideon', 'GET /api/rides/photos', 'POST /api/rides/photos', 'POST /api/rides/photos/remove',
-  'GET /api/me/week', 'GET /api/me/tz', 'POST /api/me/tz', 'GET /api/me/calendar', 'POST /api/me/calendar', 'POST /api/me/calendar/remove', 'GET /api/me/quiet', 'POST /api/me/quiet', 'GET /api/me/away', 'POST /api/me/away', 'GET /api/me/discord', 'GET /api/me/discord/start', 'POST /api/me/discord', 'POST /api/me/discord/verify', 'POST /api/me/discord/prefs', 'POST /api/me/discord/remove', 'POST /api/me/discord/test', 'GET /api/assoc/status', 'POST /api/assoc/discord', 'POST /api/assoc/request', 'GET /api/me/signups', 'POST /api/me/signups']);
+  'GET /api/me/week', 'GET /api/me/tz', 'POST /api/me/tz', 'GET /api/me/calendar', 'POST /api/me/calendar', 'POST /api/me/calendar/remove', 'GET /api/me/quiet', 'POST /api/me/quiet', 'GET /api/me/away', 'POST /api/me/away', 'GET /api/me/discord', 'GET /api/me/discord/start', 'POST /api/me/discord', 'POST /api/me/discord/verify', 'POST /api/me/discord/prefs', 'POST /api/me/discord/remove', 'POST /api/me/discord/test', 'GET /api/assoc/status', 'POST /api/assoc/discord', 'POST /api/assoc/request', 'GET /api/me/signups', 'POST /api/me/signups', 'POST /api/me/zrl-details']);
 async function handleAssoc(assocRoute, req, res){
   const body = req.method === 'POST' ? await readJSONBody(req) : {};
   const result = await assocRoute(req, body, parseRequestUrl(req).query);
@@ -2978,12 +2978,18 @@ const signupHub = require('../lib/signuphub')({ redis, HttpError, requireRole, m
       async state(m) {
         const d = await zrl.load(); if (!d.round) return { open: false, signedUp: false, note: 'No ZRL round is open yet.' };
         const own = d.signups.find(x => x.zwid === m.zwid);
-        return { open: !!d.round.open, signedUp: !!(own && own.in), declined: !!(own && !own.in), note: d.round.open ? (own && own.in ? `You are in (${own.regions.map(zrl.regionName).join(', ') || 'no time zone'}).` : 'Sign-ups are open.') : 'ZRL sign-ups are closed.', regions: zrl.REGIONS };
+        return { open: !!d.round.open, signedUp: !!(own && own.in), declined: !!(own && !own.in), ...(own && own.in && d.round.open ? { mine: { captain: !!own.captain, comments: own.comments || '', preferred: own.preferred || '' }, teams: (d.round.teams || []).map(t => ({ id: t.id, name: t.name })) } : {}), note: d.round.open ? (own && own.in ? `You are in (${own.regions.map(zrl.regionName).join(', ') || 'no time zone'}).` : 'Sign-ups are open.') : 'ZRL sign-ups are closed.', regions: zrl.REGIONS };
       },
       async signUp(req, m, d, body) {
         const zd = await zrl.load(), own = zd.signups.find(x => x.zwid === m.zwid), regions = (Array.isArray(body.regions) && body.regions.length ? body.regions : own && own.regions && own.regions.length ? own.regions : regionsOf(d.zone));
         if (!regions.length) throw new HttpError(400, 'Pick the time zone(s) you can race in (or set your time zone in My Profile).');
         await zrl.routes['POST /api/zrl/signup'](req, { in: true, regions, cat: own && own.cat || d.cat, preferred: own && own.preferred, also: own && own.also, captain: own && own.captain, comments: own && own.comments });
+      },
+      // The optional extras after the tap: preferred team, happy to captain, a comment. Everything else stays as it was.
+      async details(req, m, d, body) {
+        const zd = await zrl.load(), own = zd.signups.find(x => x.zwid === m.zwid);
+        if (!own || !own.in) throw new HttpError(409, 'Sign up for ZRL first.');
+        await zrl.routes['POST /api/zrl/signup'](req, { in: true, regions: own.regions, cat: own.cat || d.cat, preferred: body.preferred !== undefined ? String(body.preferred || '') : own.preferred, also: own.also, captain: body.captain !== undefined ? body.captain === true : own.captain, comments: body.comments !== undefined ? String(body.comments || '').slice(0, 300) : own.comments, zftp: own.zftp, zmap: own.zmap });
       },
       withdraw: (req) => zrl.routes['POST /api/zrl/withdraw'](req, {}),
     },

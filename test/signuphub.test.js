@@ -86,3 +86,20 @@ test('Ladder and DIRT show the rider where their name has got to: waiting, seen 
   assert.equal((await app.get('/api/drs/interest', { token: admin })).body.riders.find(x => x.zwid === '1004').status, 'team');
   await app.post('/api/me/signups', { series: 'dirt', out: true }, { token: r });
 });
+
+test('races ticked at joining come up pre-marked, confirming one clears the mark; ZRL extras can be saved after signing up', async () => {
+  const r = await app.memberSession('1005', { name: 'Rider Five' });
+  await app.post('/api/me/tz', { zone: 'Europe/London' }, { token: r });
+  app.world.db['cg:interest:hoped'] = { 1005: JSON.stringify(['zrl', 'dirt']) };
+  let b = (await app.get('/api/me/signups', { token: r })).body;
+  assert.deepEqual(b.series.filter(s => s.hoped).map(s => s.id), ['zrl', 'dirt']);
+  assert.equal(ser((await app.post('/api/me/signups', { series: 'zrl' }, { token: r })).body, 'zrl').hoped, false, 'confirmed, so no longer pre-marked');
+  b = (await app.get('/api/me/signups', { token: r })).body; assert.deepEqual(b.series.filter(s => s.hoped).map(s => s.id), ['dirt']);
+  const z = ser(b, 'zrl'); assert.equal(z.signedUp, true); assert.deepEqual(z.mine, { captain: false, comments: '', preferred: '' }); assert.deepEqual(z.teams, [{ id: 't1', name: 'Alpha' }]);
+  const saved = await app.post('/api/me/zrl-details', { preferred: 't1', captain: true, comments: 'Mornings only' }, { token: r });
+  assert.equal(saved.status, 200); assert.deepEqual(ser(saved.body, 'zrl').mine, { captain: true, comments: 'Mornings only', preferred: 't1' });
+  assert.equal(ser(saved.body, 'zrl').signedUp, true, 'still signed up, same time zone');
+  const rider6 = await app.memberSession('1006', { name: 'Rider Six' });
+  assert.equal((await app.post('/api/me/zrl-details', { captain: true }, { token: rider6 })).status, 409, 'extras need a sign-up first');
+  await app.post('/api/me/signups', { series: 'zrl', out: true }, { token: r });
+});

@@ -93,3 +93,12 @@ test('a rider who joined through the short form (already an Associate) gets Full
   assert.match(post.body.content, /just joined as an Associate/); assert.doesNotMatch(post.body.content, /waiting for approval/);
   assert.deepEqual(post.body.components[0].components.map(c => [c.label, c.custom_id]), [['Full member', 'su|88|full'], ['Keep Associate', 'su|88|assoc'], ['Remove', 'su|88|no']]);
 });
+
+test('the races ticked on the join form are kept for the rider (interest only) and named in the Discord message', async () => {
+  const r = await push({ status: 'joined', uid: 91, name: 'Cy Fox', zwift_id: '555123', series: ['TTT', 'zrl', 'nonsense'] });
+  assert.equal(r.status, 200);
+  assert.match(world.channelPosts.at(-1).body.content, /Interested in: ZRL, TTT/);
+  assert.deepEqual(JSON.parse(app.world.db['cg:interest:hoped']['555123']), ['zrl', 'ttt']);
+  await push({ status: 'joined', uid: 92, name: 'No Ticks', zwift_id: '555124' });
+  assert.equal((app.world.db['cg:interest:hoped'] || {})['555124'], undefined, 'nothing ticked, nothing kept');
+});
