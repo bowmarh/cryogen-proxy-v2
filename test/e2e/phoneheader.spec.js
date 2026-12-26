@@ -25,10 +25,13 @@ test('phone header: one-line title, tools behind the menu, menu opens and closes
   expect(errors).toEqual([]);
 });
 
-test('on a wide screen nothing changes: the buttons are in the header and there is no menu button', async ({ page, baseURL }) => {
+test('on a wide screen the display controls are in the same menu as on a phone, and the header stays short', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const tok = (await (await page.request.post('/api/login', { data: { role: 'admin', password: h.BASE_ENV.ADMIN_PASSWORD } })).json()).token;
   await page.addInitScript(t => { if (location.origin.startsWith('http://127.0.0.1')) { sessionStorage.setItem('token', t); sessionStorage.setItem('role', 'admin'); } }, tok);
   await page.goto(baseURL); await page.evaluate(() => launchApp('admin'));
-  await expect(page.locator('#theme-btn')).toBeVisible(); await expect(page.locator('#more-btn')).toBeHidden();
+  await expect(page.locator('#theme-btn')).toBeHidden(); await expect(page.locator('#more-btn')).toBeVisible(); await expect(page.locator('#more-btn')).toContainText('Display');
+  await page.locator('#more-btn').click();
+  await expect(page.locator('#theme-btn')).toBeVisible(); await expect(page.locator('#tz-btn')).toBeVisible(); await expect(page.locator('#ui-btn')).toBeVisible();
+  await page.keyboard.press('Escape'); await expect(page.locator('#theme-btn')).toBeHidden();
 });

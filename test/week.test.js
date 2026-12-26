@@ -73,3 +73,14 @@ test('every series has one status line, and the next thing to do is named', asyn
   assert.deepEqual(r.series.map(s => s.id), ['zrl', 'ttt', 'ladder', 'drs']);
   for (const s of r.series) { assert.ok(['ok', 'warn', 'todo', 'idle'].includes(s.state)); assert.ok(s.text.length > 5); assert.ok(s.go); }
 });
+
+test('This week asks staff to nudge riders who signed up but never opened the app (a warning after three days)', async () => {
+  const world2 = app.world;
+  world2.members.push({ id: 9301, name: 'Quiet Quinn', email: 'q@x.test', zwift_id: '9301', tier: 'half', status: 'active' });
+  world2.db['cg:assoc:seen'] = { 9301: new Date(Date.now() - 4 * 86400000).toISOString() };
+  process.env.WP_SYNC_SECRET = 'sync-secret'; const pb = { event: 'member_updated', ts: Math.floor(Date.now() / 1000) };
+  await app.call('POST', '/api/wp/members-changed', { body: pb, headers: { 'Content-Type': 'application/json', 'X-Cryogen-Signature': require('crypto').createHmac('sha256', 'sync-secret').update(JSON.stringify(pb)).digest('hex') } });
+  const w = (await week()).body, item = w.attention.find(a => a.id === 'assoc:unseen');
+  assert.ok(item, JSON.stringify(w.attention.map(a => a.id)));
+  assert.equal(item.level, 'warn'); assert.match(item.title, /not opened the app after three days/); assert.match(item.detail, /Quiet Quinn/); assert.equal(item.go, 'members');
+});

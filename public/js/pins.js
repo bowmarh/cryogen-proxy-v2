@@ -23,7 +23,7 @@
   function mount() {
     const tools = document.getElementById('hdr-tools'); if (!tools || document.getElementById('pin-btn')) return;
     const b = document.createElement('button'); b.id = 'pin-btn'; b.type = 'button'; b.onclick = toggle; b.setAttribute('style', 'padding:5px 10px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:6px;color:#fbbf24;font-size:14px;display:none');
-    tools.insertBefore(b, tools.firstChild); paint();
+    tools.parentNode.insertBefore(b, tools); paint();   // the star stays in the top bar (not in the Display menu): pinning is an everyday tap
   }
   const watch = () => { const m = document.getElementById('main'); if (m) new MutationObserver(paint).observe(m, { attributes: true, attributeFilter: ['class'], subtree: true }); };
   function start() { mount(); watch(); setTimeout(() => { mount(); paint(); }, 1200); setTimeout(paint, 3500); }
