@@ -141,6 +141,12 @@
   window.pickRaces = () => { const b = [...document.querySelectorAll('#main-nav .navbtn')].find(x => /Home/.test(x.textContent)); if (typeof showTab === 'function') showTab('dashboard', b); setTimeout(() => { const c = document.getElementById('signup-card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 350); };
   window.communityTz = async () => { const z = deviceZone(); if (!z) { alert('Your device did not tell us its time zone. Set it in My Profile.'); return; } try { await api('/api/me/tz', { zone: z }); } catch (e) { alert(e.message); } loadSignups(); };
   window.communitySignup = async (series, out) => {
+    // Instant feedback: lock the tapped button straight away so a second tap cannot double-submit.
+    const tapped = window.event && window.event.target && window.event.target.closest ? window.event.target.closest('button') : null;
+    if (tapped) { if (tapped.dataset.busy) return; tapped.dataset.busy = '1'; tapped.dataset.was = tapped.textContent; tapped.disabled = true; tapped.textContent = out ? 'Updating…' : 'Signing you up…'; }
+    try { await signupInner(series, out); } finally { if (tapped && tapped.isConnected) { tapped.disabled = false; tapped.textContent = tapped.dataset.was; delete tapped.dataset.busy; } }
+  };
+  const signupInner = async (series, out) => {
     let zmap;
     if (series === 'ladder' && !out) {
       const box = document.getElementById('cg-zmap'); zmap = Number(box && box.value);
