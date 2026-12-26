@@ -4249,7 +4249,7 @@ function zrlMyCard(){
   } else if(m.placed&&!m.captainOf.length){
     out.push(`<div class="card" style="padding:14px 16px;margin-bottom:12px;font-size:13px;color:#9ca3af">${lbl('Your team')}You have a place on a team. It will show here when the club publishes the rosters.</div>`);
   } else if(m.signup&&m.signup.in){
-    out.push(`<div class="card" style="padding:14px 16px;margin-bottom:12px;font-size:13px;color:#9ca3af">${lbl('Your team')}You're signed up. Your team will show here once the captains and staff have formed the teams.</div>`);
+    out.push(`<div class="card" style="padding:14px 16px;margin-bottom:12px;font-size:13px;color:#9ca3af">${lbl('Your team')}✅ You're signed up. Nothing more to do right now. The captains form the teams, then your team appears right here (check back after the sign-up deadline). Questions? Ask in Discord.</div>`);
   }
   return out.join('');
 }
