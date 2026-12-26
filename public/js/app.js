@@ -4682,7 +4682,7 @@ function renderRidesTabs(){
   if(isAssoc()&&ridesTab==='cover') ridesTab='rsvp';   // ride cover is for full members
   el.innerHTML=(isAssoc()?'':t('cover','🧭 Ride cover',urgent||'')+t('cal','🗓️ Calendar',''))+t('rsvp','📋 RSVP rides','');
   for(const [id,sec] of [['cover','rides-sec-cover'],['cal','rides-sec-cal'],['rsvp','rides-sec-rsvp']]){ const d=document.getElementById(sec); if(d) d.style.display=ridesTab===id?'block':'none'; }
-  const f=document.getElementById('zh-frame'); if(f&&ridesTab==='cal'&&!f.src) f.src=f.dataset.src;   // the calendar loads only when someone opens it
+  if(ridesTab==='cal'&&window.loadClubCal&&!window.__ccBusy){ window.__ccBusy=true; Promise.resolve(window.loadClubCal()).finally(()=>{ window.__ccBusy=false; }); }   // the club calendar loads when someone opens it
   const nb=document.getElementById('new-ride-btn'); if(nb) nb.style.display=(ridesTab==='rsvp'&&role!=='member')?'inline-block':'none';
 }
 // ── Ride cover: leaders and sweepers for the weekly rides ───────────────────────────────
