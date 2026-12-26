@@ -109,7 +109,7 @@ async function loadStaff(){
   const el=document.getElementById('staff-card'); if(!el) return;
   if(role!=='admin'){ el.innerHTML=''; return; }
   try{ const r=await fetch('/api/staff',{headers:tttHeaders()}); const d=await r.json(); staffList=r.ok?d.users:[]; }catch(e){ staffList=[]; }
-  renderStaff(); loadCover();
+  renderStaff(); loadStaffCover();
 }
 
 function renderStaff(){
@@ -123,7 +123,7 @@ function renderStaff(){
 }
 
 let staffCover=null;
-async function loadCover(){ try{ const r=await fetch('/api/staff/coverage',{headers:tttHeaders()}); const d=await r.json(); staffCover=r.ok?d.areas:null; }catch(e){ staffCover=null; } const el=document.getElementById('staff-cover'); if(el) el.innerHTML=coverHtml(); }
+async function loadStaffCover(){ try{ const r=await fetch('/api/staff/coverage',{headers:tttHeaders()}); const d=await r.json(); staffCover=r.ok?d.areas:null; }catch(e){ staffCover=null; } const el=document.getElementById('staff-cover'); if(el) el.innerHTML=coverHtml(); }
 function coverHtml(){
   if(!staffCover) return '';
   return `<div style="font-size:11px;font-weight:700;color:var(--accent);margin:12px 0 4px">🧭 Who covers what</div>`+staffCover.map(a=>`<div style="font-size:12px;padding:3px 0;border-top:1px solid rgba(255,255,255,0.05)"><b>${esc(a.label)}</b> · ${a.uncovered?'<span style="color:#fca5a5">nobody yet</span>':[...a.limited.map(esc),...(a.full.length?[`<span style="color:#8b95a5">${a.full.map(esc).join(', ')} (all areas)</span>`]:[])].join(', ')}</div>`).join('');
