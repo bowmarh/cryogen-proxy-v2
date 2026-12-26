@@ -1579,7 +1579,7 @@ function renderAll(){
   const active=data.filter(m=>m.active);
   const avg=active.length?Math.round(active.reduce((s,m)=>s+m.velo,0)/active.length):0;
   document.getElementById('s-riders').textContent=active.length;
-  document.getElementById('s-riders-s').textContent=riders.length?`${riders.length} in roster${rosterMeta?.stale?' · stale':''}`:'Live roster unavailable';
+  document.getElementById('s-riders-s').textContent=riders.length?`${riders.length} in roster${rosterMeta?.stale?' · stale':''}`:(rosterError?'Live roster unavailable':'Loading roster…');
   document.getElementById('s-velo').textContent=avg||'—';
   document.getElementById('s-velo-s').textContent=riders.length?(rosterMeta?.stale?'Cached':'Live'):'No live data';
   if(tttData&&tttData.week){
@@ -1632,7 +1632,7 @@ function renderRacing(){
     (!ph||m.ph===ph)
   );
   const sorted=sortData(filtered,rSort);
-  document.getElementById('r-badge').textContent=riders.length?`${filtered.length} of ${riders.length}${rosterMeta?.stale?' · cached':' · live ✓'}`:'Live roster unavailable';
+  document.getElementById('r-badge').textContent=riders.length?`${filtered.length} of ${riders.length}${rosterMeta?.stale?' · cached':' · live ✓'}`:(rosterError?'Live roster unavailable':'Loading roster…');
   document.getElementById('r-badge').style.color=riders.length?(rosterMeta?.stale?'#FBBF24':'#10B981'):'#F87171';
   updateSortArrows('r',rSort);
   // The # is the rider's place in the club by vELO (equal ratings share a place), so it stays put when the table is sorted or filtered.
@@ -2108,7 +2108,17 @@ function tttSubmit(){
     comments:document.getElementById('ttt-comments').value,
   });
 }
-function tttWithdraw(name){ if(confirm(`Withdraw ${name} from this week's TTT?`)) tttWrite('/api/ttt/withdraw',{name}); }
+// In-page "Are you sure?" (the browser's confirm() is blocked in some browsers and cannot be tested). Resolves true/false.
+function cgConfirm(msg, yes){ return new Promise(res=>{
+  const o=document.createElement('div'); o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px';
+  const b=document.createElement('div'); b.style.cssText='background:#0f1724;border:1px solid rgba(255,255,255,.15);border-radius:14px;padding:20px;max-width:360px;width:100%;color:#e5e7eb;font-size:14px;line-height:1.5';
+  const p=document.createElement('p'); p.style.margin='0 0 16px'; p.textContent=msg; b.appendChild(p);
+  const row=document.createElement('div'); row.style.cssText='display:flex;gap:10px;justify-content:flex-end';
+  const done=v=>{ o.remove(); res(v); };
+  const no=document.createElement('button'); no.textContent='Cancel'; no.style.cssText='padding:9px 16px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#e5e7eb;cursor:pointer'; no.onclick=()=>done(false);
+  const ok=document.createElement('button'); ok.textContent=yes||'Yes, do it'; ok.style.cssText='padding:9px 16px;border-radius:8px;border:0;background:#ef4444;color:#fff;font-weight:700;cursor:pointer'; ok.onclick=()=>done(true);
+  row.append(no,ok); b.appendChild(row); o.appendChild(b); o.onclick=e=>{ if(e.target===o) done(false); }; document.body.appendChild(o); ok.focus(); }); }
+async function tttWithdraw(name){ if(await cgConfirm(`Withdraw ${name} from this week's TTT?`,'Withdraw')) tttWrite('/api/ttt/withdraw',{name}); }
 let tttImport=null, tttPlan=null, tttMineData=null;
 const tttTeamName=d=>Object.fromEntries(d.week.teams.map(t=>[t.id,t.name]));
 // One rider as a chip: drag it to a team (or back to the unplaced pool), or use the small menu, which works on a phone. ⭐ sets the captain.
