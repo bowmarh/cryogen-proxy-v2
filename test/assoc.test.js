@@ -164,3 +164,30 @@ test('half and associate are one membership: a record still saying half is an as
   assert.equal(r.status, 200);
   assert.deepEqual(app.world.patches.map(p => p.body), [{ tier: 'associate' }]);
 });
+
+test('waiting list: riders who signed up on the website but have not signed in to the app (new ones flagged, earlier ones not)', async () => {
+  const day = 86400000, now = Date.parse('2026-12-26T12:00:00Z');
+  const w = (recs, first = {}, full = {}, seen = {}) => require('../lib/assoc')({ redis: async () => [], HttpError: Error, text: () => '', requireRole: () => 'admin', siteUrl: '', discordEscape: s => s, discord: async () => {} }).waitingPure(recs, first, full, seen, now);
+  const recs = [
+    { zwift_id: '1', name: 'New Nia', tier: 'half', status: 'active' }, { zwift_id: '2', name: 'Old Ollie', tier: 'associate', status: 'active' },
+    { zwift_id: '3', name: 'Signed In Sid', tier: 'half', status: 'active' }, { zwift_id: '4', name: 'Full Fay', tier: 'full', status: 'active' },
+    { zwift_id: '5', name: 'Left Lee', tier: 'half', status: 'left' }, { zwift_id: '6', name: 'Upgraded Una', tier: 'half', status: 'active' }, { name: 'No Zwift Ned', tier: 'half', status: 'active' },
+  ];
+  const out = w(recs, { 3: { at: 'x' } }, { 6: { at: 'x' } }, { 1: new Date(now - 2 * day).toISOString(), 2: '' });
+  assert.deepEqual(out.map(r => r.zwid), ['1', '2'], 'only Associates who have not signed in, not left, not already upgraded');
+  assert.equal(out[0].isNew, true); assert.equal(out[0].days, 2); assert.equal(out[1].isNew, false); assert.equal(out[1].since, null);
+});
+
+test('GET /api/assoc/list includes the waiting riders, and only riders who sign up after the first look count as new', async () => {
+  world.members.push({ id: 9101, name: 'Waiting Wendy', email: 'w@x.test', zwift_id: '9101', tier: 'half', status: 'active' });
+  const first = (await app.get('/api/assoc/list', A())).body;
+  const wendy = first.waiting.find(r => r.zwid === '9101');
+  assert.ok(wendy, 'she is listed'); assert.equal(wendy.isNew, false, 'records already there on the first look are "earlier"');
+  world.members.push({ id: 9102, name: 'Brand New Bea', email: 'b@x.test', zwift_id: '9102', tier: 'half', status: 'active' });
+  process.env.WP_SYNC_SECRET = 'sync-secret';
+  const pb = { event: 'member_updated', ts: Math.floor(Date.now() / 1000) };
+  assert.equal((await app.call('POST', '/api/wp/members-changed', { body: pb, headers: { 'Content-Type': 'application/json', 'X-Cryogen-Signature': require('crypto').createHmac('sha256', 'sync-secret').update(JSON.stringify(pb)).digest('hex') } })).status, 200);
+  const second = (await app.get('/api/assoc/list', A())).body;
+  const bea = second.waiting.find(r => r.zwid === '9102');
+  assert.ok(bea && bea.isNew === true, 'a rider who appears later is new');
+});
