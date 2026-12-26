@@ -1131,6 +1131,8 @@ const TTT_ROUTES = {
     await weekWith(changes);
     if (changes.published && !before.week.published){
       await postLineups({ ...before.week, ...changes }, before.signups, before.assign);
+      // Personal "You're in <team>" push, only for riders who turned push on. Never blocks or fails the publish.
+      Promise.allSettled(require('../lib/lineuppush').lineupPushes({ ...before.week, ...changes }, before.signups, before.assign).map(m => push.send(m.zwid, { title: m.title, body: m.body, url: SITE_URL }))).catch(() => {});
     }
   },
 
