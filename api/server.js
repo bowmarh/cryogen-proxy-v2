@@ -2876,6 +2876,7 @@ const assoc = require('../lib/assoc')({
   inClub: async zwid => { try { return (await fetchRoster()).riders.some(r => String(r.riderId) === String(zwid)); } catch (e) { return false; } },
   setWpTier: zwid => wpSaveMember(zwid, { tier: 'full' }),
   discordLinked: zwid => comms.linkedVerified(zwid),
+  rosterMembers: async () => (await fetchRoster()).members,
 });
 // What a signed-in associate may call: the weekly TTT and ZRL sign-up, the other race sign-ups and the social-ride RSVPs, plus what the pages
 // read and their own upgrade journey. Everything else answers "for full members".
