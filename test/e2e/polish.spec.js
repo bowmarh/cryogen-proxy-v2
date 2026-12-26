@@ -5,6 +5,9 @@ const h = require('../helpers');
 
 h.setEnv();
 
+// The display buttons live in the header's Display menu: open it if it is closed, then tap the button.
+async function tapTool(page, sel) { if (!(await page.locator(sel).isVisible())) await page.locator('#more-btn').click(); await page.locator(sel).click(); }
+
 async function signInAsRider(page, baseURL) {
   const ticket = h.ssoToken({ zwid: '1002', name: 'Rider Two' });
   await page.goto(`${baseURL}/api/auth/wp?t=${encodeURIComponent(ticket)}`);
@@ -14,11 +17,12 @@ async function signInAsRider(page, baseURL) {
 test('the theme button cycles Auto, Light, Dark and the choice is kept', async ({ page, baseURL }) => {
   await signInAsRider(page, baseURL);
   const btn = page.locator('#theme-btn');
+  await page.locator('#more-btn').click();
   await expect(btn).toContainText('Auto');
   await btn.click(); await expect(btn).toContainText('Light');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.reload(); await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.locator('#theme-btn').click(); await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await tapTool(page, '#theme-btn'); await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
 test('the rider pages pass the basic accessibility checks', async ({ page, baseURL }) => {
@@ -73,7 +77,7 @@ test('customise: accent, spacing, text size and which dashboard cards show are k
   await signInAsRider(page, baseURL);
   const accent = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim().toLowerCase());
   expect(await accent()).toBe('#00d4ff');
-  await page.locator('#ui-btn').click();
+  await tapTool(page, '#ui-btn');
   await expect(page.getByRole('dialog', { name: 'Customise' })).toBeVisible();
   await page.getByRole('button', { name: 'orange accent' }).click();
   expect(await accent()).toBe('#ff8a1f');
@@ -92,7 +96,7 @@ test('customise: accent, spacing, text size and which dashboard cards show are k
   expect(await accent()).toBe('#ff8a1f');
   await expect(page.locator('[data-card="results"]')).toBeHidden();
   // Back to the defaults.
-  await page.locator('#ui-btn').click(); await page.getByRole('button', { name: 'Back to the defaults' }).click();
+  await tapTool(page, '#ui-btn'); await page.getByRole('button', { name: 'Back to the defaults' }).click();
   expect(await accent()).toBe('#00d4ff');
   await expect(page.locator('[data-card="results"]')).toBeVisible();
 });
@@ -114,7 +118,7 @@ test('a club logo address that is not a picture falls back to the CRYO-GEN logo 
 
 test('one-tap looks set theme, accent, text size, colour-blind-safe categories and reduced motion together', async ({ page, baseURL }) => {
   await signInAsRider(page, baseURL);
-  await page.locator('#ui-btn').click();
+  await tapTool(page, '#ui-btn');
   await page.getByRole('button', { name: /High contrast/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduce');
@@ -129,7 +133,7 @@ test('one-tap looks set theme, accent, text size, colour-blind-safe categories a
 
 test('pinned pages appear at the top of the menu and open their page; each series can have its own colour', async ({ page, baseURL }) => {
   await signInAsRider(page, baseURL);
-  await page.locator('#ui-btn').click();
+  await tapTool(page, '#ui-btn');
   await page.getByRole('checkbox', { name: /^ ?🏁? ?TTT Week/ }).check();
   await page.keyboard.press('Escape');
   const pinned = page.locator('#pinned-nav .navbtn');
@@ -137,7 +141,7 @@ test('pinned pages appear at the top of the menu and open their page; each serie
   await expect(pinned).toContainText('TTT Week');
   await pinned.click();
   await expect(page.locator('#page-ttt')).toHaveClass(/active/);
-  await page.locator('#ui-btn').click();
+  await tapTool(page, '#ui-btn');
   await page.getByRole('checkbox', { name: /A colour for each series/ }).check();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /ZRL/ }).first().click();
@@ -146,7 +150,7 @@ test('pinned pages appear at the top of the menu and open their page; each serie
 
 test('a rider picks an emoji avatar and it shows next to their name', async ({ page, baseURL }) => {
   await signInAsRider(page, baseURL);
-  await page.locator('#ui-btn').click();
+  await tapTool(page, '#ui-btn');
   await page.getByRole('button', { name: 'Use 🦊' }).click();
   await expect(page.locator('#top10 .av', { hasText: '🦊' })).toHaveCount(1);   // the window is redrawn after the save, so wait for that
   await page.getByRole('button', { name: 'None' }).click();

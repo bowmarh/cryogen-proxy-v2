@@ -35,6 +35,13 @@ select option{background:#0f1623}::-webkit-scrollbar{width:6px}::-webkit-scrollb
 }
 /* Wide screens: the side menu stays put while the page scrolls (the narrow-screen drawer below is separate). */
 @media(min-width:901px){#sidebar{position:sticky;top:0;align-self:flex-start;height:100vh;max-height:100vh;overflow-y:auto}}
+  /* Every screen size: the look, theme, time-zone and view buttons live in one small menu so the top bar shows only what you use all the time. */
+  .brand-bar{position:relative}
+  #more-btn{display:block!important}
+  #hdr-tools{display:none!important;position:absolute;right:10px;top:100%;margin-top:6px;z-index:60;flex-direction:column;align-items:stretch!important;gap:6px!important;padding:8px;background:#0d1f3c;border:1px solid rgba(0,180,255,0.35);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.45);min-width:180px}
+  #role-display.open #hdr-tools{display:flex!important}
+  #hdr-tools button{margin:0!important;text-align:left;padding:9px 12px!important;font-size:13px!important}
+  @media (max-width:800px){.more-lbl{display:none}}
 @media(max-width:900px){
   #app-inner{flex-direction:column!important}
   main{padding:12px!important;overflow:auto!important}
@@ -272,7 +279,7 @@ main{padding-bottom:88px!important}
       <button id="tz-btn" onclick="toggleMoreMenu(false);openTz()" title="Choose the time zone times are shown in" style="padding:5px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:6px;color:#9ca3af;font-size:11px;margin-right:6px">🕒</button>
       <button id="install-btn" onclick="installOpen()" style="display:none;padding:5px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:6px;color:#9ca3af;font-size:11px">📲 Install app</button>
       </div>
-      <button id="more-btn" onclick="toggleMoreMenu()" aria-label="More: look, theme and time zone" aria-haspopup="true" aria-expanded="false" style="display:none;padding:5px 11px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:6px;color:#cbd5e1;font-size:16px;line-height:1">⋯</button>
+      <button id="more-btn" onclick="toggleMoreMenu()" aria-label="More: look, theme and time zone" aria-haspopup="true" aria-expanded="false" style="display:none;padding:5px 11px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:6px;color:#cbd5e1;font-size:13px;line-height:1.2"><span aria-hidden="true" style="font-size:16px">⋯</span><span class="more-lbl"> Display</span></button>
       <button onclick="doLogout()" style="padding:5px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:6px;color:#8b95a5;font-size:11px">Logout</button>
     </div>
   </div>
@@ -590,67 +597,67 @@ main{padding-bottom:88px!important}
   </div>
 </div>
 
-<script src="/js/errors.js?v=83"></script>
-<script src="/js/calendar-settings.js?v=83"></script>
-<script src="/js/staysignedin.js?v=83"></script>
-<script src="/js/app.js?v=83"></script>
-<script src="/js/tablefilter.js?v=83"></script>
-<script src="/js/quickfind.js?v=83"></script>
-<script src="/js/people.js?v=83"></script>
-<script src="/js/whatsnew.js?v=83"></script>
-<script src="/js/tabbar.js?v=83"></script>
-<script src="/js/navhelp.js?v=83"></script>
-<script src="/js/pagehelp.js?v=83"></script>
-<script src="/js/tour.js?v=83"></script>
-<script src="/js/zrllinks.js?v=83"></script>
-<script src="/js/bell.js?v=83"></script>
-<script src="/js/streamsui.js?v=83"></script>
-<script src="/js/milestones.js?v=83"></script><script src="/js/today.js?v=83"></script><script src="/js/shortcuts.js?v=83"></script><script src="/js/pulltorefresh.js?v=83"></script><script src="/js/myplace.js?v=83"></script>
-<script src="/js/fit.js?v=83"></script>
-<script src="/js/pairfit.js?v=83"></script>
-<script src="/js/pairui.js?v=83"></script>
-<script src="/js/caselogui.js?v=83"></script>
-<script src="/js/privacyui.js?v=83"></script>
-<script src="/js/membercards.js?v=83"></script>
-  <script src="/js/challenges.js?v=83"></script>
-  <script src="/js/records.js?v=83"></script>
-<script src="/js/clubstatsui.js?v=83"></script>
-<script src="/js/discordrolesui.js?v=83"></script>
-<script src="/js/investigate.js?v=83"></script>
-<script src="/js/coach.js?v=83"></script>
-<script src="/js/support.js?v=83"></script>
-<script src="/js/aistaff.js?v=83"></script>
-<script src="/js/studio.js?v=83"></script>
-<script src="/js/mailui.js?v=83"></script>
-<script src="/js/aidesk.js?v=83"></script>
-<script src="/js/authui.js?v=83"></script>
-<script src="/js/zrlpast.js?v=83"></script>
-<script src="/js/myseason.js?v=83"></script>
-<script src="/js/teamchange.js?v=83"></script>
-<script src="/js/cevents.js?v=83"></script>
-<script src="/js/welcome.js?v=83"></script>
-<script src="/js/control.js?v=83"></script><script src="/js/community.js?v=83"></script>
-<script src="/js/captain.js?v=83"></script>
-<script src="/js/mydetails.js?v=83"></script>
-<script src="/js/planui.js?v=83"></script>
-<script src="/js/referral.js?v=83"></script>
-<script src="/js/feedback.js?v=83"></script>
-<script src="/js/ui.js?v=83"></script>
-<script src="/js/viewmode.js?v=83"></script>
-<script src="/js/navbuttons.js?v=83"></script>
-<script src="/js/undotoast.js?v=83"></script>
-<script src="/js/polls.js?v=83"></script>
-<script src="/js/pacematch.js?v=83"></script>
-<script src="/js/rideideas.js?v=83"></script>
-<script src="/js/slots.js?v=83"></script>
-<script src="/js/mentoring.js?v=83"></script>
-<script src="/js/partners.js?v=83"></script>
-<script src="/js/ridegoal.js?v=83"></script>
-<script src="/js/ridecheckin.js?v=83"></script>
-<script src="/js/notices.js?v=83"></script>
-<script src="/js/quiethours.js?v=83"></script>
-<script src="/js/pins.js?v=83"></script>
-<script src="/js/captainpick.js?v=83"></script>
-<script src="/js/ridephotos.js?v=83"></script>
+<script src="/js/errors.js?v=85"></script>
+<script src="/js/calendar-settings.js?v=85"></script>
+<script src="/js/staysignedin.js?v=85"></script>
+<script src="/js/app.js?v=85"></script>
+<script src="/js/tablefilter.js?v=85"></script>
+<script src="/js/quickfind.js?v=85"></script>
+<script src="/js/people.js?v=85"></script>
+<script src="/js/whatsnew.js?v=85"></script>
+<script src="/js/tabbar.js?v=85"></script>
+<script src="/js/navhelp.js?v=85"></script>
+<script src="/js/pagehelp.js?v=85"></script>
+<script src="/js/tour.js?v=85"></script>
+<script src="/js/zrllinks.js?v=85"></script>
+<script src="/js/bell.js?v=85"></script>
+<script src="/js/streamsui.js?v=85"></script>
+<script src="/js/milestones.js?v=85"></script><script src="/js/today.js?v=85"></script><script src="/js/shortcuts.js?v=85"></script><script src="/js/pulltorefresh.js?v=85"></script><script src="/js/myplace.js?v=85"></script>
+<script src="/js/fit.js?v=85"></script>
+<script src="/js/pairfit.js?v=85"></script>
+<script src="/js/pairui.js?v=85"></script>
+<script src="/js/caselogui.js?v=85"></script>
+<script src="/js/privacyui.js?v=85"></script>
+<script src="/js/membercards.js?v=85"></script>
+  <script src="/js/challenges.js?v=85"></script>
+  <script src="/js/records.js?v=85"></script>
+<script src="/js/clubstatsui.js?v=85"></script>
+<script src="/js/discordrolesui.js?v=85"></script>
+<script src="/js/investigate.js?v=85"></script>
+<script src="/js/coach.js?v=85"></script>
+<script src="/js/support.js?v=85"></script>
+<script src="/js/aistaff.js?v=85"></script>
+<script src="/js/studio.js?v=85"></script>
+<script src="/js/mailui.js?v=85"></script>
+<script src="/js/aidesk.js?v=85"></script>
+<script src="/js/authui.js?v=85"></script>
+<script src="/js/zrlpast.js?v=85"></script>
+<script src="/js/myseason.js?v=85"></script>
+<script src="/js/teamchange.js?v=85"></script>
+<script src="/js/cevents.js?v=85"></script>
+<script src="/js/welcome.js?v=85"></script>
+<script src="/js/control.js?v=85"></script><script src="/js/community.js?v=85"></script>
+<script src="/js/captain.js?v=85"></script>
+<script src="/js/mydetails.js?v=85"></script>
+<script src="/js/planui.js?v=85"></script>
+<script src="/js/referral.js?v=85"></script>
+<script src="/js/feedback.js?v=85"></script>
+<script src="/js/ui.js?v=85"></script>
+<script src="/js/viewmode.js?v=85"></script>
+<script src="/js/navbuttons.js?v=85"></script>
+<script src="/js/undotoast.js?v=85"></script>
+<script src="/js/polls.js?v=85"></script>
+<script src="/js/pacematch.js?v=85"></script>
+<script src="/js/rideideas.js?v=85"></script>
+<script src="/js/slots.js?v=85"></script>
+<script src="/js/mentoring.js?v=85"></script>
+<script src="/js/partners.js?v=85"></script>
+<script src="/js/ridegoal.js?v=85"></script>
+<script src="/js/ridecheckin.js?v=85"></script>
+<script src="/js/notices.js?v=85"></script>
+<script src="/js/quiethours.js?v=85"></script>
+<script src="/js/pins.js?v=85"></script>
+<script src="/js/captainpick.js?v=85"></script>
+<script src="/js/ridephotos.js?v=85"></script>
 </body>
 </html>

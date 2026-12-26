@@ -6,6 +6,9 @@ const fs = require('fs');
 const h = require('../helpers');
 
 h.setEnv();
+
+// The display buttons live in the header's Display menu: open it if it is closed, then tap the button.
+async function tapTool(page, sel) { if (!(await page.locator(sel).isVisible())) await page.locator('#more-btn').click(); await page.locator(sel).click(); }
 const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const TABS = ['dashboard', 'racing', 'zrl', 'ttt', 'ladder', 'drs', 'events', 'rides', 'members', 'profile', 'standard'];
 const RULES = { runOnly: ['wcag2a', 'wcag2aa'], resultTypes: ['violations'] };
@@ -21,7 +24,7 @@ for (const theme of ['dark', 'light']) {
   test(`rider pages have no serious accessibility problems (${theme} theme)`, async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/api/auth/wp?t=${encodeURIComponent(h.ssoToken({ zwid: '1002', name: 'Rider Two' }))}`);
     await expect(page.locator('#app')).toBeVisible({ timeout: 15000 });
-    for (let i = 0; i < 4 && (await page.evaluate(() => document.documentElement.getAttribute('data-theme'))) !== theme; i++) await page.locator('#theme-btn').click();
+    for (let i = 0; i < 4 && (await page.evaluate(() => document.documentElement.getAttribute('data-theme'))) !== theme; i++) await tapTool(page, '#theme-btn');
     const problems = [];
     for (const tab of TABS) {
       await page.evaluate(id => { const b = [...document.querySelectorAll('.navbtn')].find(x => (x.getAttribute('onclick') || '').includes(`'${id}'`)); if (b) b.click(); }, tab);
