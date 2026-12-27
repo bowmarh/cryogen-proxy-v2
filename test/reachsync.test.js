@@ -63,3 +63,27 @@ test('the signed website ping is refused when unsigned and accepted when signed'
     assert.equal(ok.status, 200); assert.equal(ok.body.ok, false);   // no Reach token set in tests: it does nothing, and says so
   } finally { app.close(); }
 });
+
+const capHarness = (total, e = env) => {
+  const alerts = [], seenKeys = new Set(), calls = [];
+  const f = async (url, o) => { calls.push({ url, method: o.method }); const body = url.includes('per_page=1') ? { meta: { total } } : url.endsWith('/tags') ? { data: [{ name: 'Full member', uuid: 't1' }] } : {}; return { ok: true, status: 200, text: async () => JSON.stringify(body) }; };
+  return { alerts, calls, reach: createReach({ fetchImpl: f, env: () => e, alert: async t => { alerts.push(t); }, once: async k => !seenKeys.has(k) && !!seenKeys.add(k) }) };
+};
+test('at the cap, new members are held back and the admin is told once', async () => {
+  const h = capHarness(950);
+  const r = await h.reach.syncMember({ email: 'a@b.co', tier: 'full', zwift_id: '1' });
+  assert.equal(r.capped, true);
+  await h.reach.syncMember({ email: 'c@d.co', tier: 'full', zwift_id: '2' });
+  assert.equal(h.alerts.length, 1); assert.match(h.alerts[0], /full/i);
+  assert.ok(!h.calls.some(c => c.method === 'POST' && c.url.endsWith('/contacts')));
+});
+test('near the cap it still adds, and warns once', async () => {
+  const h = capHarness(870);
+  assert.equal((await h.reach.syncMember({ email: 'a@b.co', tier: 'full', zwift_id: '1' })).ok, true);
+  assert.equal(h.alerts.length, 1); assert.match(h.alerts[0], /nearly full/);
+});
+test('plenty of room: no alert; REACH_CONTACT_CAP is respected', async () => {
+  assert.equal(capHarness(100).alerts.length, 0);
+  const h = capHarness(60, { ...env, REACH_CONTACT_CAP: '60' });
+  assert.equal((await h.reach.syncMember({ email: 'a@b.co' })).capped, true);
+});

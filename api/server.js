@@ -3159,7 +3159,13 @@ const answerAvailability = async (zwid, series, id, status) => {
 };
 // Who a Discord slash command is from, as the rider the rest of the app knows (their name matters: TTT sign-ups are matched by name).
 const memberByZwid = async zwid => { const { riders } = await fetchRoster(); const r = riders.find(x => String(x.riderId) === String(zwid)); return { zwid: String(zwid), name: (r && r.name) || String(zwid) }; };
-const reachSync = require('../lib/reachsync')();
+const reachSync = require('../lib/reachsync')({
+  once: async k => { const [r] = await redis([['SET', `cg:reach:alert:${k}`, '1', 'NX', 'EX', 86400]]).catch(() => [null]); return !!r; },   // at most one alert a day for each kind
+  alert: async text => {
+    const bot = (process.env.DISCORD_BOT_TOKEN || '').trim(), ch = (process.env.DISCORD_ADMIN_CHANNEL_ID || '').trim();
+    if (!bot || !ch) return;
+    await fetch(`https://discord.com/api/v10/channels/${ch}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bot ${bot}`, 'User-Agent': 'cryogen-proxy/2.0' }, body: JSON.stringify({ content: text, allowed_mentions: { parse: [] } }), signal: AbortSignal.timeout(5000) });
+  } });
 const signupApprovals = require('../lib/signup-approvals')({ redis, wpBase: () => WP_API, wpAuth: () => wpAuth(), esc: t => discordEscape(t) });
 const discordInteractions = require('../lib/discord-interactions')({
   zwidOfDiscord: id => comms.zwidOfDiscord(id),
