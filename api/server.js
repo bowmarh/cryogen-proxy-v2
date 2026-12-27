@@ -2015,6 +2015,15 @@ async function handleWpSignupPending(req, res){
   sendJSON(res, 200, await signupApprovals.announce(v.body));
 }
 
+// A member was added or changed on cryogen.team: copy them to Hostinger Reach (signed like the other pings; does nothing until REACH_API_TOKEN is set).
+async function handleWpReachSync(req, res){
+  const raw = await readRawBody(req, 5000);
+  const v = signupApprovals.verify(raw, req.headers['x-cryogen-signature'], process.env.WP_SYNC_SECRET);
+  if (v.status !== 200) return sendJSON(res, v.status, { error: v.error });
+  const r = await reachSync.syncMember({ email: v.body.email, name: v.body.name, tier: v.body.tier, zwift_id: v.body.zwift_id }).catch(() => ({ ok: false, reason: 'Reach sync failed.' }));
+  sendJSON(res, 200, { ok: !!r.ok, ...(r.reason ? { reason: r.reason } : {}), ...(r.action ? { action: r.action } : {}) });
+}
+
 // App -> WordPress pull for the CRYO-GEN Members admin page: club health and ZRL availability (counts only, no names or contact details).
 // WordPress signs "<method> <path> <unix seconds>" with WP_SYNC_SECRET in X-Cryogen-Signature and sends the seconds in X-Cryogen-Ts.
 function wpSignedRequest(req, pathname){
@@ -3150,6 +3159,7 @@ const answerAvailability = async (zwid, series, id, status) => {
 };
 // Who a Discord slash command is from, as the rider the rest of the app knows (their name matters: TTT sign-ups are matched by name).
 const memberByZwid = async zwid => { const { riders } = await fetchRoster(); const r = riders.find(x => String(x.riderId) === String(zwid)); return { zwid: String(zwid), name: (r && r.name) || String(zwid) }; };
+const reachSync = require('../lib/reachsync')();
 const signupApprovals = require('../lib/signup-approvals')({ redis, wpBase: () => WP_API, wpAuth: () => wpAuth(), esc: t => discordEscape(t) });
 const discordInteractions = require('../lib/discord-interactions')({
   zwidOfDiscord: id => comms.zwidOfDiscord(id),
@@ -3517,7 +3527,7 @@ async function route(req, res){
   }
 
   // Writes by anyone who is not staff are capped per connection per minute (stops a script flooding sign-ups, RSVPs or storage).
-  if (req.method === 'POST' && pathname !== '/api/login' && pathname !== '/api/cron/tick' && pathname !== '/api/wp/members-changed' && pathname !== '/api/client-error' && pathname !== '/api/mail/unsubscribe' && pathname !== '/api/mail/inbound' && pathname !== '/api/rsvp' && !/^\/api\/auth\/(2fa|forgot|reset|totp\/setup|totp\/enable)$/.test(pathname) && pathname !== '/api/stripe/webhook' && pathname !== '/api/join' && pathname !== '/api/public/event/answer' && !roleFromRequest(req)){
+  if (req.method === 'POST' && pathname !== '/api/login' && pathname !== '/api/cron/tick' && pathname !== '/api/wp/members-changed' && pathname !== '/api/wp/reach-sync' && pathname !== '/api/client-error' && pathname !== '/api/mail/unsubscribe' && pathname !== '/api/mail/inbound' && pathname !== '/api/rsvp' && !/^\/api\/auth\/(2fa|forgot|reset|totp\/setup|totp\/enable)$/.test(pathname) && pathname !== '/api/stripe/webhook' && pathname !== '/api/join' && pathname !== '/api/public/event/answer' && !roleFromRequest(req)){
     if (await counter(`cg:rl:w:${clientIp(req)}:${Math.floor(Date.now() / 60000)}`, 120) > writesPerMinute()) throw new HttpError(429, 'Too many requests. Please slow down and try again in a minute.');
   }
 
@@ -3540,6 +3550,7 @@ async function route(req, res){
   if (pathname === '/api/login' && req.method === 'POST') return handleLogin(req, res);
   if (pathname === '/api/wp/members-changed' && req.method === 'POST') return handleWpMembersChanged(req, res);
   if (pathname === '/api/wp/signup-pending' && req.method === 'POST') return handleWpSignupPending(req, res);
+  if (pathname === '/api/wp/reach-sync' && req.method === 'POST') return handleWpReachSync(req, res);
   if (pathname === '/api/wp/admin-summary' && req.method === 'GET') return handleWpAdminSummary(req, res);
   if (pathname === '/api/wp/zwift-profiles' && req.method === 'GET') return handleWpZwiftProfiles(req, res);
   if (pathname === '/api/wp/streaks' && req.method === 'GET') return handleWpStreaks(req, res);
