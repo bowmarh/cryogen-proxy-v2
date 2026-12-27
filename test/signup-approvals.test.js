@@ -32,7 +32,7 @@ test('a signed push posts the sign-up in the admin channel with Full, Associate 
   assert.deepEqual(r.body, { ok: true, posted: true });
   const post = world.channelPosts[0];
   assert.equal(post.channel, '555');
-  assert.match(post.body.content, /Ann Lee/); assert.match(post.body.content, /Zwift ID 24650/); assert.match(post.body.content, /waiting for approval/);
+  assert.match(post.body.content, /Ann Lee/); assert.ok(post.body.content.includes('[Zwift ID 24650](<https://zwiftpower.com/profile.php?z=24650>)')); assert.match(post.body.content, /waiting for approval/);
   assert.deepEqual(post.body.components[0].components.map(c => [c.label, c.custom_id]), [['Full member', 'su|77|full'], ['Associate', 'su|77|assoc'], ['Decline', 'su|77|no']]);
   assert.deepEqual(post.body.allowed_mentions, { parse: [] }, 'a name can never ping anyone');
 });
