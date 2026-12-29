@@ -40,7 +40,7 @@ test('who may see it and change it; nothing is on to begin with', async () => {
   assert.deepEqual([v.google.configured, v.google.email, v.canChange], [true, 'sync@cryogen-test.iam.gserviceaccount.com', false]);
   assert.deepEqual(Object.keys(v.series), ['ttt', 'zrl', 'ladder', 'drs']);
   assert.equal(v.series.ttt.sheetId, TTT_SHEET); assert.equal(v.series.zrl.sheetId, ZRL_SHEET);
-  assert.deepEqual([v.series.ttt.settings, v.series.zrl.settings], [{ pull: false, push: false }, { pull: false, push: false }]);
+  assert.deepEqual([v.series.ttt.settings, v.series.zrl.settings], [{ pull: false, push: false, register: false }, { pull: false, push: false, register: false }]);
   assert.equal((await settings({ series: 'ttt', push: true }, mod)).status, 403, 'administrators only');
   assert.equal(JSON.stringify(v).includes('PRIVATE KEY'), false, 'the key is never shown');
   assert.equal((await settings({ series: 'nope', push: true })).status, 404);
