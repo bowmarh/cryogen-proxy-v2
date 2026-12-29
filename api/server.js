@@ -3061,15 +3061,40 @@ const boardSync = require('../lib/boardsync')({
   redis, HttpError, fetchGrid, parseBoard: zrl.parseBoard, ladder, drs,
   riderNames: async () => { try { return (await fetchRoster()).riders.map(r => [String(r.riderId), r.name]); } catch (e) { return []; } },
 });
+// The register tab for each series (lib/signupregister.js): who is signed up, read from and written to the app through the same sign-up page code
+// the riders use, so the sheet follows exactly the same rules (closed rounds, Ladder zMAP, time zones).
+const REG_REGIONS = ['eu', 'am', 'ap'];
+const regNames = async () => { try { return new Map((await fetchRoster()).riders.map(r => [String(r.riderId), r.name])); } catch (e) { return new Map(); } };
+const regApply = id => async (zwid, name, wantIn, detail) => {
+  const nm = name || (await regNames()).get(String(zwid)) || `Rider ${zwid}`;
+  const body = wantIn ? (id === 'zrl' ? { regions: String(detail || '').split(',').filter(Boolean) } : id === 'ladder' ? { zmap: Number(detail) } : {}) : { out: true };
+  if (wantIn && id === 'zrl' && !body.regions.length) delete body.regions;
+  await signupHub.actAs({ zwid: String(zwid), name: nm }, id, body);
+};
+const REGISTER = {
+  ttt: { tab: 'CRYO-GEN Sign-ups TTT', scope: async () => { const d = await loadTtt(); return d.week ? String(d.week.id || d.week.date || '') : ''; },
+    read: async () => { const d = await loadTtt(); return new Map((d.week ? d.signups : []).filter(x => x.available !== false && /^\d{4,9}$/.test(String(x.zwid || ''))).map(x => [String(x.zwid), { name: x.name, detail: '' }])); },
+    apply: regApply('ttt') },
+  zrl: { tab: 'CRYO-GEN Sign-ups ZRL', scope: async () => { const d = await zrl.load(); return d.round ? String(d.round.id || d.round.name || '') : ''; },
+    norm: v => [...new Set(String(v || '').toLowerCase().split(/[\s,;/]+/).filter(x => REG_REGIONS.includes(x)))].sort().join(','),
+    read: async () => { const d = await zrl.load(); return new Map((d.signups || []).filter(x => x.in && /^\d{4,9}$/.test(String(x.zwid || ''))).map(x => [String(x.zwid), { name: x.name, detail: [...(x.regions || [])].sort().join(',') }])); },
+    apply: regApply('zrl') },
+  ladder: { tab: 'CRYO-GEN Sign-ups Ladder', norm: v => (Number(v) > 0 ? String(Math.round(Number(v) * 100) / 100) : ''),
+    read: async () => { const [h] = await redis([['HGETALL', 'cg:interest:ladder']]); const m = new Map(); for (let i = 0; i + 1 < (h || []).length; i += 2) { let e = {}; try { e = JSON.parse(h[i + 1]); } catch (x) { /* skip */ } if (/^\d{4,9}$/.test(h[i])) m.set(h[i], { name: e.name || '', detail: e.zmap ? String(e.zmap) : '' }); } return m; },
+    apply: regApply('ladder') },
+  drs: { tab: 'CRYO-GEN Sign-ups DIRT',
+    read: async () => { const [h] = await redis([['HGETALL', 'cg:interest:drs']]); const m = new Map(); for (let i = 0; i + 1 < (h || []).length; i += 2) { let e = {}; try { e = JSON.parse(h[i + 1]); } catch (x) { /* skip */ } if (/^\d{4,9}$/.test(h[i])) m.set(h[i], { name: e.name || '', detail: '' }); } return m; },
+    apply: async (zwid, name, wantIn) => regApply('dirt')(zwid, name, wantIn, '') },
+};
 const sheetSync = require('../lib/sheetsync')({
   redis, HttpError, requireRole, roleFromRequest, gsheets, discord,
   series: {
-    ttt: { label: 'TTT', mirrorTab: 'CRYO-GEN App TTT', pullTab: SHEET_TABS['ttt-sheet'], sheetId: () => SHEET_ID, rows: tttMirrorRows, pull: tttPull },
-    zrl: { label: 'ZRL', mirrorTab: 'CRYO-GEN App ZRL', pullTab: 'TEAM LIST', sheetId: () => process.env.ZRL_SHEET_ID || ZRL_SHEET_DEFAULT, rows: () => zrl.mirrorRows(),
+    ttt: { label: 'TTT', mirrorTab: 'CRYO-GEN App TTT', pullTab: SHEET_TABS['ttt-sheet'], sheetId: () => SHEET_ID, rows: tttMirrorRows, pull: tttPull, register: REGISTER.ttt },
+    zrl: { label: 'ZRL', mirrorTab: 'CRYO-GEN App ZRL', pullTab: 'TEAM LIST', sheetId: () => process.env.ZRL_SHEET_ID || ZRL_SHEET_DEFAULT, rows: () => zrl.mirrorRows(), register: REGISTER.zrl,
       pull: async sheetId => (await zrl.routes['POST /api/zrl/sync-board'](syncReq(), { tab: 'TEAM LIST', sheet: sheetId })).sync },
     // The Ladder and the DIRT Series each have their own workbook (LADDER_SHEET_ID, DRS_SHEET_ID).
-    ladder: { label: 'Ladder', mirrorTab: 'CRYO-GEN App Ladder', pullTab: 'TEAM LIST', sheetId: () => process.env.LADDER_SHEET_ID || LADDER_SHEET_DEFAULT, rows: () => ladder.mirrorRows(), pull: sheetId => boardSync.ladderPull(sheetId) },
-    drs: { label: 'DIRT Series', mirrorTab: 'CRYO-GEN App DIRT', pullTab: 'Team List', sheetId: () => process.env.DRS_SHEET_ID || DRS_SHEET_DEFAULT, rows: () => drs.mirrorRows(), pull: sheetId => boardSync.drsPull(sheetId) },
+    ladder: { label: 'Ladder', mirrorTab: 'CRYO-GEN App Ladder', pullTab: 'TEAM LIST', sheetId: () => process.env.LADDER_SHEET_ID || LADDER_SHEET_DEFAULT, rows: () => ladder.mirrorRows(), register: REGISTER.ladder, pull: sheetId => boardSync.ladderPull(sheetId) },
+    drs: { label: 'DIRT Series', mirrorTab: 'CRYO-GEN App DIRT', pullTab: 'Team List', sheetId: () => process.env.DRS_SHEET_ID || DRS_SHEET_DEFAULT, rows: () => drs.mirrorRows(), register: REGISTER.drs, pull: sheetId => boardSync.drsPull(sheetId) },
   },
 });
 async function handleSync(route, req, res){

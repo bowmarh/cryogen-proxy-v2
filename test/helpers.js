@@ -279,6 +279,7 @@ function installFetch(world) {
         const title = t[1].replace(/''/g, "'");
         if (!(title in sheet.tabs)) return json({ error: { message: 'Unable to parse range' } }, 400);
         if (t[3]) { sheet.tabs[title] = []; return json({}); }
+        if ((opts.method || 'GET') === 'GET') return json({ values: (sheet.tabs[title] || []).map(r => r.map(String)) });   // reading a tab back
         const body = JSON.parse(opts.body); sheet.tabs[title] = body.values;
         return json({ updatedCells: body.values.reduce((n, r) => n + r.length, 0) });
       }
