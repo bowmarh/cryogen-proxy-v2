@@ -159,8 +159,23 @@ async function staffRemove(username){
   loadStaff();
 }
 
+let waData=null, waMsg='';
+async function loadWa(){
+  if(role!=='admin'&&role!=='mod') return;
+  try{ waData=await syncCall('GET','/api/whatsapp'); }catch(e){ waMsg=e.message; }
+  renderWa();
+}
+function renderWa(){
+  const el=document.getElementById('wa-card'); if(!el||!waData) return;
+  const d=waData, btn='padding:6px 12px;font-size:12px;font-weight:700;border-radius:8px;cursor:pointer;background:rgba(var(--accent-rgb),0.1);color:var(--accent);border:1px solid rgba(var(--accent-rgb),0.3)';
+  el.innerHTML=`<div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:14px;margin-top:12px"><div style="font-size:11px;font-weight:700;color:var(--accent);margin-bottom:6px">💬 WhatsApp (through Beeper)</div>${d.relay?'':'<div style="font-size:12px;color:#FBBF24;margin-bottom:6px">Waiting for the relay address (WHATSAPP_RELAY_URL). Switches are saved, but nothing is sent yet.</div>'}${d.topics.map(t=>`<label style="display:flex;gap:6px;align-items:center;font-size:12px;margin:4px 0;${d.canChange?'cursor:pointer':'opacity:.6'}"><input type="checkbox" ${t.on?'checked':''} ${d.canChange?'':'disabled'} onchange="waToggle('${t.id}',this.checked)"/> ${esc(t.label)}</label>`).join('')}${d.last?`<div style="font-size:11px;color:${d.last.ok?'#9ca3af':'#f87171'};margin-top:6px">Last send: ${d.last.ok?'worked':'failed, '+esc(d.last.error||'')} · ${esc(new Date(d.last.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</div>`:''}${d.canChange&&d.relay?`<button onclick="waTest()" style="${btn};margin-top:8px">Send a test message</button>`:''}${waMsg?`<div style="font-size:12px;margin-top:6px;color:${waMsg.startsWith('✓')?'#10B981':'#f87171'}">${esc(waMsg)}</div>`:''}</div>`;
+}
+async function waToggle(topic,on){ waMsg=''; try{ waData=await syncCall('POST','/api/whatsapp/settings',{ topic, on }); }catch(e){ waMsg=e.message; try{ waData=await syncCall('GET','/api/whatsapp'); }catch(x){} } renderWa(); }
+async function waTest(){ waMsg=''; try{ await syncCall('POST','/api/whatsapp/test',{}); waMsg='✓ Test sent. Check the WhatsApp group.'; }catch(e){ waMsg=e.message; } renderWa(); }
+
 async function loadSync(){
   if(role!=='admin'&&role!=='mod') return;
+  loadWa();
   try{ syncData=await syncCall('GET','/api/sync'); syncErr=''; }catch(e){ syncErr=e.message; }
   renderSync();
 }
