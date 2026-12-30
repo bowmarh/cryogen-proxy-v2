@@ -1,0 +1,136 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const createStrava = require('../lib/strava');
+
+function mini() {
+  const db = {};
+  const hash = k => (db[k] = db[k] || {});
+  const redis = async cmds => cmds.map(([c, k, ...a]) => {
+    switch (c) {
+      case 'GET': return db[k] === undefined ? null : db[k];
+      case 'SET': {
+        if (a.includes('NX') && db[k] !== undefined) return null;
+        db[k] = a[0]; return 'OK';
+      }
+      case 'DEL': { const had = k in db; delete db[k]; return had ? 1 : 0; }
+      case 'HGET': return hash(k)[a[0]] === undefined ? null : hash(k)[a[0]];
+      case 'HSET': hash(k)[a[0]] = a[1]; return 1;
+      case 'HDEL': delete hash(k)[a[0]]; return 1;
+      default: throw new Error('mini redis: ' + c);
+    }
+  });
+  return { db, redis };
+}
+const HttpError = class extends Error { constructor(s, m) { super(m); this.status = s; } };
+const signState = payload => Buffer.from(JSON.stringify(payload)).toString('base64url') + '.sig';
+const readState = token => {
+  try {
+    const [payload, sig] = String(token).split('.');
+    if (sig !== 'sig') return null;
+    return JSON.parse(Buffer.from(payload, 'base64url').toString());
+  } catch (e) { return null; }
+};
+const activities = [{
+  name: 'Dawn spin', sport_type: 'VirtualRide', distance: 25400, moving_time: 2880,
+  start_date: '2026-12-29T07:00:00Z', average_heartrate: 151, start_latlng: [51.5, -0.1],
+  map: { summary_polyline: 'secret' }, athlete: { firstname: 'Hidden' },
+}, { name: '', distance: 10, start_date: 'nope' }];
+const clubs = [{ id: 1, name: 'Other', member_count: 40 }, { id: 472078, name: 'Team CRYO-GEN', member_count: 900, private: true }];
+
+function kit(env = { AUTH_ENC_KEY: 'test-enc-key', STRAVA_CLIENT_ID: 'cid', STRAVA_CLIENT_SECRET: 'csecret' }) {
+  const { db, redis } = mini(), calls = [];
+  const fetchImpl = async (url, opts = {}) => {
+    calls.push({ url: String(url), body: opts.body || '', method: opts.method || 'GET' });
+    const u = String(url);
+    if (u.startsWith('https://www.strava.com/oauth/token')) {
+      const params = new URLSearchParams(opts.body);
+      if (params.get('code') === 'narrow') return { ok: true, status: 200, json: async () => ({ access_token: 'nope', refresh_token: 'nope', scope: 'read', expires_in: 21600 }) };
+      return { ok: true, status: 200, json: async () => ({ access_token: 'access-1', refresh_token: 'refresh-1', expires_at: 1893456000, scope: 'read,activity:read', athlete: { id: 99, firstname: 'Secret' } }) };
+    }
+    if (u.startsWith('https://www.strava.com/oauth/deauthorize')) return { ok: true, status: 200, json: async () => ({}) };
+    if (u.includes('/athlete/activities')) return { ok: true, status: 200, json: async () => activities };
+    if (u.includes('/athlete/clubs')) return { ok: true, status: 200, json: async () => clubs };
+    return { ok: false, status: 404, json: async () => ({ error: 'no' }) };
+  };
+  const strava = createStrava({ redis, HttpError, memberFromRequest: req => req.member || null, signState, readState, fetchImpl, env, now: () => Date.parse('2026-12-30T12:00:00Z') });
+  return { db, redis, calls, strava };
+}
+const req = zwid => ({ member: { zwid, name: 'Secret Rider' } });
+
+test('honest not-configured state; connect does not start', async () => {
+  const k = kit({ AUTH_ENC_KEY: 'test-enc-key' });
+  assert.equal(k.strava.configured(), false);
+  const pub = await k.strava.routes['GET /api/strava/status']({});
+  assert.equal(pub.configured, false);
+  assert.equal(pub.redirectUri, 'https://club.cryogen.team/api/strava/callback');
+  assert.equal(pub.clubId, 472078);
+  assert.equal(pub.rides, undefined);
+  await assert.rejects(() => k.strava.routes['POST /api/me/strava/connect'](req('1'), { consent: true }), e => e.status === 503);
+});
+
+test('connect asks only for read and activity:read, and never puts the secret in the url', async () => {
+  const k = kit();
+  await assert.rejects(() => k.strava.routes['GET /api/me/strava']({}), e => e.status === 401);
+  await assert.rejects(() => k.strava.routes['POST /api/me/strava/connect'](req('1'), {}), /Tick the Strava consent/);
+  const { authorizeUrl } = await k.strava.routes['POST /api/me/strava/connect'](req('1'), { consent: true, version: k.strava.CONSENT_VERSION });
+  const u = new URL(authorizeUrl);
+  assert.equal(u.searchParams.get('client_id'), 'cid');
+  assert.equal(u.searchParams.get('redirect_uri'), k.strava.REDIRECT_URI);
+  assert.equal(u.searchParams.get('scope'), 'read,activity:read');
+  assert.equal(u.searchParams.get('response_type'), 'code');
+  assert.equal(u.searchParams.has('client_secret'), false);
+  assert.equal(authorizeUrl.includes('csecret'), false);
+});
+
+test('callback keeps tokens sealed and returns only that member’s own rides', async () => {
+  const k = kit();
+  const { authorizeUrl } = await k.strava.routes['POST /api/me/strava/connect'](req('1'), { consent: true });
+  const state = new URL(authorizeUrl).searchParams.get('state');
+  assert.equal(await k.strava.callback({ code: 'auth-code', state }), 'ok');
+  const stored = k.db[k.strava.STORE]['1'];
+  assert.equal(String(stored).includes('access-1'), false);
+  assert.equal(String(stored).includes('csecret'), false);
+  const mine = await k.strava.routes['GET /api/me/strava'](req('1'));
+  assert.equal(mine.connected, true);
+  assert.equal(mine.inClub, true);
+  assert.equal(mine.clubName, 'Team CRYO-GEN');
+  assert.equal(mine.shared, false);
+  assert.deepEqual(mine.rides, [{ name: 'Dawn spin', sport: 'VirtualRide', km: 25.4, minutes: 48, when: '2026-12-29' }]);
+  assert.equal(JSON.stringify(mine).includes('151'), false);
+  assert.equal(JSON.stringify(mine).includes('secret'), false);
+  assert.equal(JSON.stringify(mine).includes('Hidden'), false);
+  assert.equal(JSON.stringify(mine).includes('member_count'), false);
+  const other = await k.strava.routes['GET /api/me/strava'](req('2'));
+  assert.equal(other.connected, false);
+  assert.deepEqual(other.rides, []);
+  assert.equal(await k.strava.callback({ code: 'auth-code', state }), 'expired');
+});
+
+test('a refused activity scope stores nothing', async () => {
+  const k = kit();
+  const { authorizeUrl } = await k.strava.routes['POST /api/me/strava/connect'](req('1'), { consent: true });
+  const state = new URL(authorizeUrl).searchParams.get('state');
+  assert.equal(await k.strava.callback({ code: 'narrow', state }), 'failed');
+  assert.equal(k.db[k.strava.STORE], undefined);
+});
+
+test('disconnect deletes the token and deauthorizes at Strava', async () => {
+  const k = kit();
+  const { authorizeUrl } = await k.strava.routes['POST /api/me/strava/connect'](req('1'), { consent: true });
+  await k.strava.callback({ code: 'auth-code', state: new URL(authorizeUrl).searchParams.get('state') });
+  const out = await k.strava.routes['POST /api/me/strava/disconnect'](req('1'), {});
+  assert.equal(out.disconnected, true);
+  assert.equal(out.revoked, true);
+  assert.equal(out.connected, false);
+  assert.equal(k.db[k.strava.STORE]['1'], undefined);
+  assert.equal(k.calls.some(c => c.url.startsWith('https://www.strava.com/oauth/deauthorize') && c.body.includes('access_token=access-1')), true);
+});
+
+test('another club does not count as CRYO-GEN', () => {
+  const k = kit();
+  const view = k.strava.summarise([{ name: 'X', distance: 1000, moving_time: 60, start_date: '2026-12-01T00:00:00Z', sport_type: 'Ride' }], [{ id: 5, name: 'Elsewhere' }]);
+  assert.equal(view.inClub, false);
+  assert.equal(view.clubName, null);
+  assert.equal(view.rides[0].km, 1);
+});
