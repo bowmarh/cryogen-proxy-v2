@@ -29,7 +29,7 @@
   function recapHtml(r) {
     return `<div class="card" style="padding:14px 16px;margin-bottom:16px"><div style="font-weight:800;margin-bottom:4px">⭐ ${E(r.headline)}</div>
       ${r.lines.map(l => `<div style="font-size:13px;color:#d1d5db;padding:2px 0">${E(l)}</div>`).join('')}
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button type="button" style="${btn}" onclick="recapImage()">Save as picture</button><button type="button" style="${btn}" onclick="recapShare()">Share to the club channel</button><span id="recap-msg" role="status" style="font-size:12px;color:#8b95a5;align-self:center"></span></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button type="button" style="${btn}" onclick="recapImage()">Share / save as picture</button><button type="button" style="${btn}" onclick="recapShare()">Share to the club channel</button><span id="recap-msg" role="status" style="font-size:12px;color:#8b95a5;align-self:center"></span></div>
       <div style="font-size:11px;color:#8b95a5;margin-top:6px">Only you see this unless you press share.</div></div>`;
   }
   async function loadRecap() {
@@ -81,6 +81,19 @@
       if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status)); m.textContent = d.note;
     } catch (e) { m.textContent = e.message; b.disabled = false; }
   };
+  // ── The club streak and a gentle welcome back (on the rider's own screen only; nothing is sent to anyone) ──
+  async function loadClubStreak() {
+    const el = document.getElementById('clubstreak-card'); if (!el) return;
+    try {
+      const [cs, me] = await Promise.all([api('/api/rides/club-streak'), api('/api/rides/rideon').catch(() => null)]);
+      const t = cs.thisWeek, lines = [];
+      if (cs.current >= 2) lines.push(`<b>${cs.current}-week club streak</b> 🔥 The club has had ${cs.goal}+ social-ride places every week. ${t.met ? 'This week is already safe.' : `This week: ${t.places} of ${cs.goal}. Join a ride to keep it alive.`}`);
+      else if (t.places) lines.push(`This week the club has ${t.places} of ${cs.goal} social-ride places. Hit ${cs.goal} to start a club streak${cs.best >= 2 ? ` (our best is ${cs.best} weeks)` : ''}.`);
+      if (me && me.weeksAway >= 3 && !(me.upcoming || []).length) lines.push(`👋 It has been ${me.weeksAway} weeks since your last social ride. Your club mates would love to see you back.`);
+      el.innerHTML = lines.length ? `<div class="card" style="padding:12px 16px;margin-bottom:16px;font-size:13px;line-height:1.6">${lines.join('<br>')}</div>` : '';
+    } catch (e) { el.innerHTML = ''; }
+  }
+
   // ── Wrapped: your season in a few numbers ──
   let wrapped = null;
   async function loadWrapped() {
@@ -99,6 +112,10 @@
     const m = document.getElementById('wrapped-msg');
     try {
       const b64 = await uiPostCardPng(wrapped.title, wrapped.stats.slice(0, 6).map(x => `${x.icon} ${x.label}: ${x.value}`)), a = document.createElement('a');
+      try {   // phones and tablets: the share sheet (Facebook, WhatsApp, Strava...) with the picture attached
+        const bin = atob(b64), bytes = Uint8Array.from(bin, c => c.charCodeAt(0)), file = new File([bytes], 'cryogen-season.png', { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: wrapped.title, text: wrapped.title + ' with CRYO-GEN' }); return; }
+      } catch (e) { if (e && e.name === 'AbortError') return; }
       a.href = 'data:image/png;base64,' + b64; a.download = 'cryogen-season.png'; document.body.appendChild(a); a.click(); a.remove();
     } catch (e) { m.textContent = e.message; }
   };
@@ -157,5 +174,5 @@
   };
   window.addEventListener('offline', offlineNote); window.addEventListener('online', offlineNote);
   if (document.readyState !== 'loading') offlineNote(); else document.addEventListener('DOMContentLoaded', offlineNote);
-  window.MemberCards = { loadMyData, load: () => { loadReach(); showInstall(); loadOnboard(); loadRecap(); loadBadges(); loadWrapped(); loadCockpit(); } };
+  window.MemberCards = { loadMyData, load: () => { loadClubStreak(); loadReach(); showInstall(); loadOnboard(); loadRecap(); loadBadges(); loadWrapped(); loadCockpit(); } };
 })();
