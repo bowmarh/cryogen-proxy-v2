@@ -80,6 +80,21 @@
       }
     } catch (e) { /* Zwift Link is optional */ }
     try {
+      const zl2 = await api('/api/me/zwiftlink');
+      if (zl2.configured && zl2.connected) {
+        const [rd, tr, bd] = await Promise.all([api('/api/me/rides'), api('/api/me/rides/trends').catch(() => null), api('/api/rides/board?by=km').catch(() => null)]);
+        const st = rd.streaks || {}, t = x => `${x.rides} rides · ${x.km} km · ${x.hours} h · ${x.climb} m up`;
+        const chg = tr && tr.change || {}, ch = (k, n) => chg[k] == null ? '' : `<span style="margin-right:10px">${n} <b>${chg[k] > 0 ? '+' : ''}${chg[k]}</b></span>`;
+        parts.push(`<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#8b95a5;margin:8px 0 4px">🚴 Your rides</div>
+          ${rd.hasData ? `<div style="font-size:13px;margin-bottom:4px">This week: <b>${E(t(rd.week))}</b></div><div style="font-size:13px;margin-bottom:4px">This month: <b>${E(t(rd.month))}</b></div>
+          <div style="font-size:13px;margin-bottom:6px">🔥 Weekly streak <b>${st.weeks ? st.weeks.current : 0}</b> (best ${st.weeks ? st.weeks.best : 0}) · Daily streak <b>${st.days ? st.days.current : 0}</b> (best ${st.days ? st.days.best : 0})</div>
+          ${rd.recent.slice(0, 5).map(r => `<div style="font-size:12px;padding:2px 0">${E(r.start.slice(0, 10))} · <b>${E(r.name)}</b> · ${r.km} km · ${r.minutes} min${r.watts ? ` · ${r.watts} W` : ''}${r.race ? ' · 🏁 race' : ''}</div>`).join('')}` : '<div style="font-size:13px">Your rides will appear here after your next Zwift ride.</div>'}
+          ${tr && tr.points && tr.points.length > 1 ? `<div style="font-size:12px;margin-top:6px;color:#8b95a5">Since ${E(String(tr.points[0].at).slice(0, 10))}: ${ch('zftp', 'zFTP')}${ch('zmap', 'zMAP')}${ch('vo2max', 'VO2max')}${ch('racingScore', 'Racing score')}</div>` : ''}
+          <div style="margin-top:8px"><label style="font-size:12px"><input type="checkbox" ${rd.board ? 'checked' : ''} onchange="communityBoard(this.checked)"/> Show me on the club monthly leaderboard (name and totals only)</label></div>
+          ${bd && bd.rows.length ? `<div style="font-size:12px;margin-top:6px"><b>Club leaderboard, ${E(bd.month)} (km)</b>${bd.rows.map(r => `<div>${r.rank}. ${E(r.name)} · ${r.km} km · ${r.rides} rides</div>`).join('')}</div>` : ''}`);
+      }
+    } catch (e) { /* ride data is optional */ }
+    try {
       const so = await api('/api/me/shoutouts');
       if (so.mine.length) parts.push(`<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#8b95a5;margin-bottom:4px">💛 Thanks for you</div>${so.mine.map(x => `<div style="font-size:13px;padding:2px 0"><b>${E(x.fromName)}</b>: ${E(x.msg)}</div>`).join('')}`);
       parts.push(`<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#8b95a5;margin:8px 0 4px">🙌 Thank a clubmate${so.leftToday < 5 ? ` · ${so.leftToday} left today` : ''}</div>
@@ -89,6 +104,7 @@
     } catch (e) { /* the thank-you box is optional */ }
     el.innerHTML = parts.length ? `<div class="card" style="padding:14px 16px;margin-bottom:16px">${parts.join('')}</div>` : '';
   }
+  window.communityBoard = async on => { try { await api('/api/me/rides/board', { on }); } catch (e) { alert(e.message); } loadCard(); };
   window.communityZwiftOn = async () => { try { location.href = (await api('/api/me/zwiftlink/start')).url; } catch (e) { alert(e.message); } };
   window.communityZwiftOff = async () => { if (!confirm('Disconnect Zwift from the club app?')) return; try { await api('/api/me/zwiftlink/disconnect', {}); } catch (e) { alert(e.message); } loadCard(); };
   let soTo = '', sot = null;
