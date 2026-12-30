@@ -45,3 +45,14 @@ test('club streak: weeks where the club took enough places in a row, live throug
   assert.equal(clubStreakFrom(mk(['2026-12-26'], 9), today, 10).current, 0, 'below the goal');
   assert.equal(JSON.stringify(clubStreakFrom(s, today, 10)).includes('Rider'), false);
 });
+
+test('an Associate can read the club streak (counts only), a signed-out visitor cannot', async () => {
+  const h = require('./helpers'); h.setEnv();
+  const app = await h.startApp(h.createWorld());
+  try {
+    assert.equal((await app.get('/api/rides/club-streak', { token: null })).status, 401);
+    const t = await app.memberSession('3999', { name: 'New Rider', associate: true });
+    const r = await app.get('/api/rides/club-streak', { token: t });
+    assert.equal(r.status, 200); assert.deepEqual(Object.keys(r.body).sort(), ['best', 'current', 'goal', 'thisWeek']);
+  } finally { await app.close(); }
+});
