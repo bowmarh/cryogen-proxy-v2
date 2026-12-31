@@ -125,7 +125,7 @@ function applyShared(d){
 }
 async function loadShared(){
   try{
-    const res=await fetch('/api/state');
+    const res=await fetch('/api/state',{headers:tttHeaders()});
     const d=await res.json();
     if(!res.ok) throw new Error(d.error||('HTTP '+res.status));
     applyShared(d);
@@ -1238,6 +1238,7 @@ async function loadLive() {
     if (!res.ok) throw new Error(d.error || ('HTTP ' + res.status));
     // Member records (tier/status) come from WordPress when the server has credentials for it.
     // Without them, everyone on the live Zwift club roster counts as an active member.
+    if(d.locked){ riders=[]; wpOnly=[]; setRosterLoginStatus(''); setZRA('#8b95a5','Sign in to load the club roster'); return; }   // signed out: nothing is shared
     const haveDb = Array.isArray(d.members);
     rosterMeta=d.roster||null;
     const dbLookup = {};
