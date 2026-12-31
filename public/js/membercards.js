@@ -64,15 +64,22 @@
       <button type="button" style="${btn};margin-top:8px" onclick="stravaConnect()">Connect Strava</button>
       <div id="strava-msg" role="status" style="font-size:12px;color:#8b95a5;margin-top:6px"></div></div>`;
     const club = strava.inClub === true ? 'You are in the CRYO-GEN Strava club.' : strava.inClub === false ? 'Connected, but this Strava account is not in the CRYO-GEN club yet.' : 'Connected. The club check did not answer just now.';
-    const rides = (strava.rides || []).map(r => `<div style="font-size:13px;padding:3px 0">${E(r.when)} · ${E(r.name)} · ${E(r.km)} km${r.minutes != null ? ` · ${E(r.minutes)} min` : ''}</div>`).join('') || '<div style="font-size:13px;color:#8b95a5">No recent activities on this account.</div>';
+    const latest = (strava.rides || [])[0];
+    const head = latest
+      ? `<div style="font-size:18px;font-weight:800;line-height:1.25;margin-top:4px">${E(latest.name)}</div><div style="font-size:13px;color:#9ca3af">${E(latest.when)} · ${E(latest.km)} km${latest.minutes != null ? ' · ' + E(latest.minutes) + ' min' : ''}</div>`
+      : '<div style="font-size:13px;color:#8b95a5;margin-top:6px">No recent activities on this account.</div>';
+    const older = (strava.rides || []).slice(1).map(r => `<div style="font-size:13px;padding:3px 0;color:#9ca3af">${E(r.when)} · ${E(r.name)} · ${E(r.km)} km${r.minutes != null ? ` · ${E(r.minutes)} min` : ''}</div>`).join('');
     const clock = s => { const m = Math.floor(s / 60), sec = s % 60; return m + ':' + String(sec).padStart(2, '0'); };
     const segs = (strava.segments || []).map(s => `<div style="font-size:13px;padding:3px 0">${E(s.name)} · ${E(s.km)} km · ${s.prSeconds != null ? E(clock(s.prSeconds)) + (s.prDate ? ' on ' + E(s.prDate) : '') : 'no PR yet'}</div>`).join('');
+    const scopeNote = strava.segmentAccess === false ? '<div style="font-size:13px;color:#FBBF24;margin-top:8px">Segment records need the extra Strava permission. Disconnect, connect again, and approve every box Strava shows.</div>' : '';
     return `<div class="card" style="padding:14px 16px;margin-bottom:16px"><div style="font-weight:800">Your Strava</div>${note}
       <div style="font-size:13px;margin:6px 0">${E(club)} ${strava.inClub === false && strava.clubUrl ? `<a href="${E(strava.clubUrl)}" target="_blank" rel="noopener">Open the club</a>` : ''}</div>
-      ${rides}
+      ${head}
+      ${older}
       <div style="font-size:12px;font-weight:700;margin:10px 0 2px">Your starred climbs</div>
       ${segs || '<div style="font-size:13px;color:#8b95a5">Star a cycling segment on Strava and your own PR will show here.</div>'}
-      <div style="font-size:11px;color:#8b95a5;margin-top:6px">Only you see this. Other riders, maps and the public leaderboard are not loaded.</div>
+      ${scopeNote}
+      <div style="font-size:11px;color:#8b95a5;margin-top:6px">Only you see this. A new ride shows the next time you open the app. Other riders, maps and the public leaderboard are not loaded.</div>
       <button type="button" style="${btn};margin-top:8px" onclick="stravaDisconnect()">Disconnect Strava</button></div>`;
   }
   async function loadStrava() {
@@ -81,7 +88,7 @@
       const n = sessionStorage.getItem('cg:strava:note');
       if (n) { sessionStorage.removeItem('cg:strava:note'); stravaNote = { ok: 'Strava connected. Your rides and your own segment records stay on your page.', denied: 'No problem, nothing was connected.', expired: 'That Strava link timed out. Please try again.', not_configured: 'Strava is not configured yet, so nothing was connected.', failed: 'Strava did not confirm that connection. Please try again.' }[n] || ''; }
     } catch (e) { /* no note */ }
-    try { strava = await api('/api/me/strava'); el.innerHTML = stravaHtml(); } catch (e) { el.innerHTML = ''; }
+    try { strava = await api('/api/me/strava'); el.innerHTML = stravaHtml(); } catch (e) { el.innerHTML = `<div class="card" style="padding:14px 16px;margin-bottom:16px"><div style="font-weight:800">Your Strava</div><div style="font-size:13px;color:#8b95a5;margin-top:6px">${E(e.message || 'Strava did not load. Your connection is still saved.')}</div></div>`; }
   }
   window.stravaConnect = async () => {
     const msg = document.getElementById('strava-msg');
