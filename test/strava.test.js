@@ -42,8 +42,9 @@ const starred = [
   { name: 'Parkrun', activity_type: 'Run', distance: 5000, athlete_segment_stats: { pr_elapsed_time: 1200, pr_date: '2026-01-01', effort_count: 4 } },
 ];
 
-function kit(env = { AUTH_ENC_KEY: 'test-enc-key', STRAVA_CLIENT_ID: 'cid', STRAVA_CLIENT_SECRET: 'csecret' }) {
+function kit(env = { AUTH_ENC_KEY: 'test-enc-key', STRAVA_CLIENT_ID: 'cid', STRAVA_CLIENT_SECRET: 'csecret' }, hooks = {}) {
   const { db, redis } = mini(), calls = [];
+  let t = Date.parse('2026-12-30T12:00:00Z');
   const fetchImpl = async (url, opts = {}) => {
     calls.push({ url: String(url), body: opts.body || '', method: opts.method || 'GET' });
     const u = String(url);
@@ -53,13 +54,14 @@ function kit(env = { AUTH_ENC_KEY: 'test-enc-key', STRAVA_CLIENT_ID: 'cid', STRA
       return { ok: true, status: 200, json: async () => ({ access_token: 'access-1', refresh_token: 'refresh-1', expires_at: 1893456000, scope: 'read,activity:read', athlete: { id: 99, firstname: 'Secret' } }) };
     }
     if (u.startsWith('https://www.strava.com/oauth/deauthorize')) return { ok: true, status: 200, json: async () => ({}) };
+    if (u.includes('/api/v3') && hooks.api) return hooks.api(u);
     if (u.includes('/athlete/activities')) return { ok: true, status: 200, json: async () => activities };
     if (u.includes('/athlete/clubs')) return { ok: true, status: 200, json: async () => clubs };
     if (u.includes('/segments/starred')) return { ok: true, status: 200, json: async () => starred };
     return { ok: false, status: 404, json: async () => ({ error: 'no' }) };
   };
-  const strava = createStrava({ redis, HttpError, memberFromRequest: req => req.member || null, signState, readState, fetchImpl, env, now: () => Date.parse('2026-12-30T12:00:00Z') });
-  return { db, redis, calls, strava };
+  const strava = createStrava({ redis, HttpError, memberFromRequest: req => req.member || null, signState, readState, fetchImpl, env, now: () => t });
+  return { db, redis, calls, strava, at: ms => { t = Date.parse('2026-12-30T12:00:00Z') + ms; } };
 }
 const req = zwid => ({ member: { zwid, name: 'Secret Rider' } });
 
@@ -144,4 +146,76 @@ test('another club does not count as CRYO-GEN', () => {
   assert.equal(view.inClub, false);
   assert.equal(view.clubName, null);
   assert.equal(view.rides[0].km, 1);
+});
+
+const limited = (retryAfter) => ({
+  ok: false, status: 429,
+  headers: { get: name => (name === 'retry-after' ? retryAfter : null) },
+  json: async () => ({ message: 'Rate Limit Exceeded' }),
+});
+
+async function connectRider(k, zwid = '1') {
+  const { authorizeUrl } = await k.strava.routes['POST /api/me/strava/connect'](req(zwid), { consent: true });
+  await k.strava.callback({ code: 'auth-code', state: new URL(authorizeUrl).searchParams.get('state') });
+}
+
+test('a 429 waits, then doubles the wait, and does not call Strava again during it', async () => {
+  let fail = true;
+  const ok = u => ({ ok: true, status: 200, json: async () => (u.includes('activities') ? activities : u.includes('clubs') ? clubs : starred) });
+  const k = kit(undefined, { api: u => (fail ? limited(null) : ok(u)) });
+  await connectRider(k);
+  const reads = () => k.calls.filter(c => c.url.includes('/api/v3')).length;
+  const first = await k.strava.routes['GET /api/me/strava'](req('1'));
+  assert.equal(first.connected, true);
+  assert.match(first.detail, /slow down/);
+  assert.equal(reads(), 2);
+  await k.strava.routes['GET /api/me/strava'](req('1'));
+  assert.equal(reads(), 2);
+  k.at(14_000);
+  await k.strava.routes['GET /api/me/strava'](req('1'));
+  assert.equal(reads(), 2);
+  k.at(15_000);
+  await k.strava.routes['GET /api/me/strava'](req('1'));
+  assert.equal(reads(), 4);
+  k.at(44_000);
+  await k.strava.routes['GET /api/me/strava'](req('1'));
+  assert.equal(reads(), 4);
+  fail = false;
+  k.at(45_000);
+  const back = await k.strava.routes['GET /api/me/strava'](req('1'));
+  assert.equal(back.rides.length, 1);
+  assert.equal(reads(), 7);
+  const cooled = 45_000 + 10 * 60 * 1000;
+  fail = true;
+  k.at(cooled);
+  await k.strava.routes['GET /api/me/strava'](req('1'));
+  assert.equal(reads(), 9);
+  k.at(cooled + 14_000);
+  await k.strava.routes['GET /api/me/strava'](req('1'));
+  assert.equal(reads(), 9);
+  k.at(cooled + 15_000);
+  await k.strava.routes['GET /api/me/strava'](req('1'));
+  assert.equal(reads(), 11);
+});
+
+test('Retry-After is waited out, and never longer than 15 minutes', async () => {
+  const k = kit(undefined, { api: () => limited('120') });
+  await connectRider(k);
+  const reads = () => k.calls.filter(c => c.url.includes('/api/v3')).length;
+  await k.strava.routes['GET /api/me/strava'](req('1'));
+  k.at(119_000);
+  await k.strava.routes['GET /api/me/strava'](req('1'));
+  assert.equal(reads(), 2);
+  k.at(120_000);
+  await k.strava.routes['GET /api/me/strava'](req('1'));
+  assert.equal(reads(), 4);
+  const huge = kit(undefined, { api: () => limited('86400') });
+  await connectRider(huge);
+  await huge.strava.routes['GET /api/me/strava'](req('1'));
+  huge.at(15 * 60 * 1000 - 1000);
+  await huge.strava.routes['GET /api/me/strava'](req('1'));
+  assert.equal(huge.calls.filter(c => c.url.includes('/api/v3')).length, 2);
+  huge.at(15 * 60 * 1000);
+  await huge.strava.routes['GET /api/me/strava'](req('1'));
+  assert.equal(huge.calls.filter(c => c.url.includes('/api/v3')).length, 4);
 });
