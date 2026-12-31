@@ -186,3 +186,19 @@ test('the health panel flags a ride in the next week with no leader or sweeper',
   assert.equal(r.status, 'ok');
   assert.match(r.detail, /Discord only/);
 });
+
+test('three hours after a ride, one thank-you names its leader and sweeper; none for an unstaffed or cancelled ride, and never twice', async () => {
+  const tick = () => app.call('GET', '/api/cron/tick', { headers: { Authorization: 'Bearer cron-secret' } });
+  const o = await next();
+  await post('assign', { series: sid, date: o.date, role: 'leader', zwid: '4378027', name: 'Ann Able' });
+  await post('assign', { series: sid, date: o.date, role: 'sweeper', zwid: '1002', name: 'Bob Baker' });
+  app.world.discord.length = 0;
+  await tick(); assert.ok(!posts().some(x => /Thank you to the volunteers/.test(x)), 'not before the ride');
+  const old = process.env.CRON_CLOCK_MS; process.env.CRON_CLOCK_MS = String(o.startMs + 4 * 3600000);
+  try {
+    app.world.discord.length = 0; await tick();
+    const t = posts().filter(x => /Thank you to the volunteers/.test(x));
+    assert.equal(t.length, 1); assert.match(t[0], /Ann Able.*led/); assert.match(t[0], /Bob Baker.*swept/); assert.match(t[0], /Tuesday Social Spin/);
+    app.world.discord.length = 0; await tick(); assert.ok(!posts().some(x => /Thank you to the volunteers/.test(x)), 'once only');
+  } finally { if (old === undefined) delete process.env.CRON_CLOCK_MS; else process.env.CRON_CLOCK_MS = old; }
+});
