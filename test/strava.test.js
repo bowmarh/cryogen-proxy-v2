@@ -234,7 +234,9 @@ test('connecting registers the Strava webhook once, and a revoke on Strava delet
   const token = new URLSearchParams(posts[0].body).get('verify_token');
   assert.equal(k.strava.webhookHandshake({ 'hub.mode': 'subscribe', 'hub.challenge': 'abc', 'hub.verify_token': 'nope' }), null);
   assert.deepEqual(k.strava.webhookHandshake({ 'hub.mode': 'subscribe', 'hub.challenge': 'abc', 'hub.verify_token': token }), { 'hub.challenge': 'abc' });
+  delete k.db['cg:me:strava:push'];
   const mine = await k.strava.routes['GET /api/me/strava'](req('1'));
+  assert.equal(k.calls.filter(c => c.url.includes('/push_subscriptions') && c.method === 'POST').length, 2);
   assert.equal(mine.rides.length, 1);
   assert.equal(mine.segmentAccess, false);
   const before = k.calls.filter(c => c.url.includes('/athlete/activities')).length;
