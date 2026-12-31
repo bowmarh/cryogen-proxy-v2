@@ -161,6 +161,8 @@ async function staffRemove(username){
 
 let waData=null, waMsg='';
 let chData=null, chMsg='';
+// What Zwift really sends (field names only, never values), so new rider-card features are built on facts. Fills as riders connect and ride.
+async function zfLoad(){ const el=document.getElementById('zfields-card'); if(!el||(role!=='admin'&&role!=='mod')) return; let d; try{ d=await syncCall('GET','/api/zwiftlink/events'); }catch(e){ el.innerHTML=''; return; } const f=d.fields||{}, names=Object.keys(f); el.innerHTML='<div class="card" style="padding:14px 16px;margin-bottom:16px"><details><summary style="cursor:pointer;font-weight:700">🔬 What Zwift sends ('+(d.connected||0)+' rider'+(d.connected===1?'':'s')+' connected)</summary>'+(names.length?names.map(n=>'<div style="margin-top:8px"><b style="font-size:12px">'+esc(n)+'</b> <span style="font-size:11px;color:#8b95a5">'+esc(String(f[n].at||'').slice(0,10))+'</span><div style="font-size:12px;color:#9ca3af;word-break:break-word">'+(f[n].keys||[]).map(esc).join(', ')+'</div></div>').join(''):'<div style="font-size:12px;color:#8b95a5;margin-top:6px">Nothing yet: this fills in after a connected rider finishes a ride or their numbers update.</div>')+'</details></div>'; }
 async function loadChat(){ if(role!=='admin'&&role!=='mod') return; try{ chData=await syncCall('GET','/api/chat-channels'); }catch(e){ chMsg=e.message; } renderChat(); }
 function renderChat(){
   const el=document.getElementById('chat-card'); if(!el||!chData) return;
@@ -189,7 +191,7 @@ async function waTest(){ waMsg=''; try{ await syncCall('POST','/api/whatsapp/tes
 
 async function loadSync(){
   if(role!=='admin'&&role!=='mod') return;
-  loadWa(); loadChat();
+  loadWa(); loadChat(); zfLoad();
   try{ syncData=await syncCall('GET','/api/sync'); syncErr=''; }catch(e){ syncErr=e.message; }
   renderSync();
 }
