@@ -179,7 +179,10 @@ test('cadence: honest not-configured, then separate app connects, aggregates onl
   const agg = await z.aggregatesForCadence('rider@example.com');
   assert.equal(agg.racingScore, 450);
   assert.equal(JSON.stringify(db).includes('cad-r'), false, 'cadence refresh token sealed');
-  assert.equal(JSON.stringify(db['cg:cadence:zwiftlink:profiles']).includes('80'), false, 'no weight stored for Cadence');
+  // Look at the stored fields, not the raw text: a timestamp can contain "80" by chance.
+  const stored = Object.values(db['cg:cadence:zwiftlink:profiles']).map(v => JSON.parse(v));
+  assert.ok(stored.length > 0);
+  for (const rec of stored) { assert.equal('kg' in rec, false, 'no weight field for Cadence'); assert.equal(Object.values(rec).some(v => v === 80 || v === 80000), false, 'no weight value for Cadence'); }
   assert.match(db['cg:zwiftlink:byuser'][UID], /^cadence:/);
   // ActivitySaved for a Cadence subscriber refreshes aggregates, stores no activity.
   await z.webhook({ notificationType: 'ActivitySaved', userId: UID, activityId: '999', notificationId: NID(9) });
