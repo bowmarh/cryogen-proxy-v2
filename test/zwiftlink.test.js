@@ -179,7 +179,9 @@ test('cadence: honest not-configured, then separate app connects, aggregates onl
   const agg = await z.aggregatesForCadence('rider@example.com');
   assert.equal(agg.racingScore, 450);
   assert.equal(JSON.stringify(db).includes('cad-r'), false, 'cadence refresh token sealed');
-  assert.equal(JSON.stringify(db['cg:cadence:zwiftlink:profiles']).includes('80'), false, 'no weight stored for Cadence');
+  const saved = JSON.parse(Object.values(db['cg:cadence:zwiftlink:profiles'])[0]);
+  assert.equal(saved.kg, undefined, 'no weight stored for Cadence');
+  assert.equal(saved.weightInGrams, undefined);
   assert.match(db['cg:zwiftlink:byuser'][UID], /^cadence:/);
   // ActivitySaved for a Cadence subscriber refreshes aggregates, stores no activity.
   await z.webhook({ notificationType: 'ActivitySaved', userId: UID, activityId: '999', notificationId: NID(9) });

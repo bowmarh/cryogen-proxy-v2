@@ -158,6 +158,9 @@ html[data-theme="light"] input,html[data-theme="light"] select{color-scheme:ligh
 @media(prefers-reduced-motion:reduce){.navbtn,.brand-bar button{transition:none}.navbtn:hover:not(.active){transform:none}}
 /* ── Interface refresh, stage 2: cards, buttons, inputs, tables, page entrance. Appearance only. ── */
 .card{background:linear-gradient(180deg,#111a2b 0%,#0e1523 100%);border:1px solid rgba(255,255,255,.09);border-radius:14px;box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 8px 24px rgba(0,0,0,.22)}
+#riding-wrap{display:grid;grid-template-columns:1fr;gap:16px;margin-bottom:16px}
+#riding-wrap:not(:has(.card)){display:none}
+@media(min-width:801px){#riding-wrap:has(#zwift-card:not(:empty)){grid-template-columns:1fr 1fr}}
 .btn-cyan{background:linear-gradient(135deg,#22d3ee,#06b6d4);box-shadow:0 4px 14px rgba(6,182,212,.28);transition:transform .12s,box-shadow .15s,filter .15s}
 .btn-cyan:hover:not(:disabled){filter:brightness(1.08);box-shadow:0 6px 18px rgba(6,182,212,.4);transform:translateY(-1px)}
 .btn-cyan:active:not(:disabled){transform:translateY(0);box-shadow:0 2px 8px rgba(6,182,212,.3)}
@@ -347,7 +350,10 @@ main{padding-bottom:88px!important}
     <div id="cockpit-card"></div>
     <div id="onboard-card"></div>
     <div id="recap-card"></div>
-    <div id="strava-card"></div>
+    <div id="riding-wrap">
+      <div id="strava-card"></div>
+      <div id="zwift-card"></div>
+    </div>
     <div id="myplace-card"></div><div id="milestones-card"></div><div id="signup-card"></div><div id="community-card"></div>
     <div id="badges-card"></div>
     <div id="challenges-card"></div>
@@ -607,68 +613,68 @@ main{padding-bottom:88px!important}
   </div>
 </div>
 
-<script src="/js/errors.js?v=109"></script>
-<script src="/js/calendar-settings.js?v=109"></script>
-<script src="/js/staysignedin.js?v=109"></script>
-<script src="/js/app.js?v=109"></script>
-<script src="/js/tablefilter.js?v=109"></script>
-<script src="/js/quickfind.js?v=109"></script>
-<script src="/js/people.js?v=109"></script>
-<script src="/js/whatsnew.js?v=109"></script>
-<script src="/js/tabbar.js?v=109"></script>
-<script src="/js/navhelp.js?v=109"></script>
-<script src="/js/pagehelp.js?v=109"></script>
-<script src="/js/tour.js?v=109"></script>
-<script src="/js/zrllinks.js?v=109"></script>
-<script src="/js/bell.js?v=109"></script>
-<script src="/js/streamsui.js?v=109"></script>
-<script src="/js/milestones.js?v=109"></script><script src="/js/today.js?v=109"></script><script src="/js/shortcuts.js?v=109"></script><script src="/js/pulltorefresh.js?v=109"></script><script src="/js/myplace.js?v=109"></script>
-<script src="/js/fit.js?v=109"></script>
-<script src="/js/pairfit.js?v=109"></script>
-<script src="/js/pairui.js?v=109"></script>
-<script src="/js/caselogui.js?v=109"></script>
-<script src="/js/privacyui.js?v=109"></script>
-<script src="/js/membercards.js?v=109"></script>
-  <script src="/js/challenges.js?v=109"></script>
-  <script src="/js/records.js?v=109"></script>
-<script src="/js/clubstatsui.js?v=109"></script>
-<script src="/js/discordrolesui.js?v=109"></script>
-<script src="/js/investigate.js?v=109"></script>
-<script src="/js/coach.js?v=109"></script>
-<script src="/js/support.js?v=109"></script>
-<script src="/js/aistaff.js?v=109"></script>
-<script src="/js/studio.js?v=109"></script>
-<script src="/js/mailui.js?v=109"></script>
-<script src="/js/aidesk.js?v=109"></script>
-<script src="/js/authui.js?v=109"></script>
-<script src="/js/zrlpast.js?v=109"></script>
-<script src="/js/myseason.js?v=109"></script>
-<script src="/js/teamchange.js?v=109"></script>
-<script src="/js/cevents.js?v=109"></script>
-<script src="/js/welcome.js?v=109"></script>
-<script src="/js/control.js?v=109"></script><script src="/js/community.js?v=109"></script><script src="/js/simplehome.js?v=109"></script><script src="/js/needsyou.js?v=109"></script><script src="/js/spotlight.js?v=109"></script><script src="/js/ukdates.js?v=109"></script>
-<script src="/js/captain.js?v=109"></script>
-<script src="/js/mydetails.js?v=109"></script>
-<script src="/js/planui.js?v=109"></script>
-<script src="/js/referral.js?v=109"></script>
-<script src="/js/feedback.js?v=109"></script>
-<script src="/js/ui.js?v=109"></script>
-<script src="/js/viewmode.js?v=109"></script>
-<script src="/js/navbuttons.js?v=109"></script>
-<script src="/js/undotoast.js?v=109"></script>
-<script src="/js/polls.js?v=109"></script>
-<script src="/js/pacematch.js?v=109"></script>
-<script src="/js/rideideas.js?v=109"></script>
-<script src="/js/slots.js?v=109"></script>
-<script src="/js/mentoring.js?v=109"></script>
-<script src="/js/partners.js?v=109"></script>
-<script src="/js/ridegoal.js?v=109"></script>
-<script src="/js/ridecheckin.js?v=109"></script>
-<script src="/js/notices.js?v=109"></script>
-<script src="/js/quiethours.js?v=109"></script>
-<script src="/js/pins.js?v=109"></script><script src="/js/clubcal.js?v=109"></script>
-<script src="/js/interest.js?v=109"></script>
-<script src="/js/captainpick.js?v=109"></script>
-<script src="/js/ridephotos.js?v=109"></script>
+<script src="/js/errors.js?v=110"></script>
+<script src="/js/calendar-settings.js?v=110"></script>
+<script src="/js/staysignedin.js?v=110"></script>
+<script src="/js/app.js?v=110"></script>
+<script src="/js/tablefilter.js?v=110"></script>
+<script src="/js/quickfind.js?v=110"></script>
+<script src="/js/people.js?v=110"></script>
+<script src="/js/whatsnew.js?v=110"></script>
+<script src="/js/tabbar.js?v=110"></script>
+<script src="/js/navhelp.js?v=110"></script>
+<script src="/js/pagehelp.js?v=110"></script>
+<script src="/js/tour.js?v=110"></script>
+<script src="/js/zrllinks.js?v=110"></script>
+<script src="/js/bell.js?v=110"></script>
+<script src="/js/streamsui.js?v=110"></script>
+<script src="/js/milestones.js?v=110"></script><script src="/js/today.js?v=110"></script><script src="/js/shortcuts.js?v=110"></script><script src="/js/pulltorefresh.js?v=110"></script><script src="/js/myplace.js?v=110"></script>
+<script src="/js/fit.js?v=110"></script>
+<script src="/js/pairfit.js?v=110"></script>
+<script src="/js/pairui.js?v=110"></script>
+<script src="/js/caselogui.js?v=110"></script>
+<script src="/js/privacyui.js?v=110"></script>
+<script src="/js/membercards.js?v=110"></script>
+  <script src="/js/challenges.js?v=110"></script>
+  <script src="/js/records.js?v=110"></script>
+<script src="/js/clubstatsui.js?v=110"></script>
+<script src="/js/discordrolesui.js?v=110"></script>
+<script src="/js/investigate.js?v=110"></script>
+<script src="/js/coach.js?v=110"></script>
+<script src="/js/support.js?v=110"></script>
+<script src="/js/aistaff.js?v=110"></script>
+<script src="/js/studio.js?v=110"></script>
+<script src="/js/mailui.js?v=110"></script>
+<script src="/js/aidesk.js?v=110"></script>
+<script src="/js/authui.js?v=110"></script>
+<script src="/js/zrlpast.js?v=110"></script>
+<script src="/js/myseason.js?v=110"></script>
+<script src="/js/teamchange.js?v=110"></script>
+<script src="/js/cevents.js?v=110"></script>
+<script src="/js/welcome.js?v=110"></script>
+<script src="/js/control.js?v=110"></script><script src="/js/community.js?v=110"></script><script src="/js/simplehome.js?v=110"></script><script src="/js/needsyou.js?v=110"></script><script src="/js/spotlight.js?v=110"></script><script src="/js/ukdates.js?v=110"></script>
+<script src="/js/captain.js?v=110"></script>
+<script src="/js/mydetails.js?v=110"></script>
+<script src="/js/planui.js?v=110"></script>
+<script src="/js/referral.js?v=110"></script>
+<script src="/js/feedback.js?v=110"></script>
+<script src="/js/ui.js?v=110"></script>
+<script src="/js/viewmode.js?v=110"></script>
+<script src="/js/navbuttons.js?v=110"></script>
+<script src="/js/undotoast.js?v=110"></script>
+<script src="/js/polls.js?v=110"></script>
+<script src="/js/pacematch.js?v=110"></script>
+<script src="/js/rideideas.js?v=110"></script>
+<script src="/js/slots.js?v=110"></script>
+<script src="/js/mentoring.js?v=110"></script>
+<script src="/js/partners.js?v=110"></script>
+<script src="/js/ridegoal.js?v=110"></script>
+<script src="/js/ridecheckin.js?v=110"></script>
+<script src="/js/notices.js?v=110"></script>
+<script src="/js/quiethours.js?v=110"></script>
+<script src="/js/pins.js?v=110"></script><script src="/js/clubcal.js?v=110"></script>
+<script src="/js/interest.js?v=110"></script>
+<script src="/js/captainpick.js?v=110"></script>
+<script src="/js/ridephotos.js?v=110"></script>
 </body>
 </html>
