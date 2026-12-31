@@ -58,6 +58,8 @@
   function stravaHead(pill) {
     return `<div style="display:flex;align-items:center;gap:10px">${STRAVA_MARK}<div style="font-weight:800;font-size:16px;letter-spacing:-.02em;flex:1">Strava</div>${pill || ''}</div>`;
   }
+  // A name that opens the ride or segment on Strava (new tab); plain text when Strava gave no id.
+  const sLink = (kind, id, text) => id ? `<a href="https://www.strava.com/${kind}/${encodeURIComponent(id)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-decoration-color:rgba(252,76,2,.6);text-underline-offset:3px">${E(text)}</a>` : E(text);
   function stravaHtml() {
     const note = stravaNote ? `<div role="status" style="font-size:13px;margin:8px 0 0;color:#d1d5db">${E(stravaNote)}</div>` : '';
     const shell = inner => `<div class="card" style="padding:16px 16px 14px;margin-bottom:0;height:100%;border-left:3px solid #FC4C02">${inner}</div>`;
@@ -88,14 +90,14 @@
     const head = latest
       ? `<div style="margin-top:12px;padding:12px 14px;border-radius:12px;background:rgba(252,76,2,.08);border:1px solid rgba(252,76,2,.22)">
           <div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#FC4C02">Latest ride</div>
-          <div style="font-size:17px;font-weight:800;line-height:1.25;margin-top:2px">${E(latest.name)}</div>
+          <div style="font-size:17px;font-weight:800;line-height:1.25;margin-top:2px">${sLink('activities', latest.id, latest.name)}</div>
           <div style="display:flex;gap:18px;margin-top:8px">${stat('Date', latest.when)}${stat('Distance', latest.km + ' km')}${latest.minutes != null ? stat('Time', latest.minutes + ' min') : ''}</div>
         </div>`
       : (needsPrivate || failed ? '' : '<div style="font-size:13px;color:#8b95a5;margin-top:10px">No recent activities on this account.</div>');
     const failedNote = failed && !latest ? `<div style="font-size:13px;color:#8b95a5;margin-top:10px">${E(strava.detail)}</div>` : '';
-    const older = (strava.rides || []).slice(1).map(r => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:6px 0;border-top:1px solid rgba(255,255,255,.06)"><span style="min-width:0">${E(r.name)}</span><span style="color:#8b95a5;white-space:nowrap">${E(r.when)} · ${E(r.km)} km</span></div>`).join('');
+    const older = (strava.rides || []).slice(1).map(r => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:6px 0;border-top:1px solid rgba(255,255,255,.06)"><span style="min-width:0">${sLink('activities', r.id, r.name)}</span><span style="color:#8b95a5;white-space:nowrap">${E(r.when)} · ${E(r.km)} km</span></div>`).join('');
     const clock = s => { const m = Math.floor(s / 60), sec = s % 60; return m + ':' + String(sec).padStart(2, '0'); };
-    const segs = (strava.segments || []).map(s => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:6px 0;border-top:1px solid rgba(255,255,255,.06)"><span>${E(s.name)} <span style="color:#8b95a5">${E(s.km)} km</span></span><span style="font-variant-numeric:tabular-nums;font-weight:700">${s.prSeconds != null ? E(clock(s.prSeconds)) : '—'}</span></div>`).join('');
+    const segs = (strava.segments || []).map(s => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:6px 0;border-top:1px solid rgba(255,255,255,.06)"><span>${sLink('segments', s.id, s.name)} <span style="color:#8b95a5">${E(s.km)} km</span></span><span style="font-variant-numeric:tabular-nums;font-weight:700">${s.prSeconds != null ? E(clock(s.prSeconds)) : '—'}</span></div>`).join('');
     const scopeNote = strava.segmentAccess === false ? '<div style="font-size:13px;color:#FBBF24;margin-top:8px">Segment records need the extra Strava permission. Use the button above and leave every box ticked.</div>' : '';
     return shell(`${stravaHead(pill)}${note}
       ${strava.inClub === false && strava.clubUrl ? `<div style="margin-top:6px"><a href="${E(strava.clubUrl)}" target="_blank" rel="noopener" style="font-size:12px;color:#FC4C02;font-weight:700">Open the club on Strava</a></div>` : ''}
