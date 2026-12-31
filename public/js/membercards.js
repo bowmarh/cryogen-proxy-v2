@@ -110,6 +110,7 @@
   }
   async function loadStrava() {
     const el = document.getElementById('strava-card'); if (!el) return;
+    if (sessionStorage.getItem('assoc') === '1') { el.innerHTML = ''; return; }   // Strava is for full members: Associates see no card at all (the request would only be refused)
     try {
       const n = sessionStorage.getItem('cg:strava:note');
       if (n) { sessionStorage.removeItem('cg:strava:note'); stravaNote = { ok: 'Strava connected. Your rides and your own segment records stay on your page.', denied: 'No problem, nothing was connected.', expired: 'That Strava link timed out. Please try again.', not_configured: 'Strava is not configured yet, so nothing was connected.', failed: 'Strava did not confirm that connection. Please try again.' }[n] || ''; }
