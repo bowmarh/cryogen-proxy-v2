@@ -110,7 +110,10 @@
   }
   async function loadStrava() {
     const el = document.getElementById('strava-card'); if (!el) return;
-    if (sessionStorage.getItem('assoc') === '1') { el.innerHTML = ''; return; }   // Strava is for full members: Associates see no card at all (the request would only be refused)
+    let associate = false;
+    try { associate = sessionStorage.getItem('assoc') === '1'; } catch (e) { associate = false; }
+    if (associate) { el.innerHTML = ''; return; }   // Strava is for full members: Associates see no card at all
+    if (!el.querySelector('.card')) el.innerHTML = `<div class="card" style="padding:16px;margin:0;height:100%;border-left:3px solid #FC4C02">${stravaHead()}<div style="font-size:13px;color:#8b95a5;margin-top:10px">Loading your rides…</div></div>`;
     try {
       const n = sessionStorage.getItem('cg:strava:note');
       if (n) { sessionStorage.removeItem('cg:strava:note'); stravaNote = { ok: 'Strava connected. Your rides and your own segment records stay on your page.', denied: 'No problem, nothing was connected.', expired: 'That Strava link timed out. Please try again.', not_configured: 'Strava is not configured yet, so nothing was connected.', failed: 'Strava did not confirm that connection. Please try again.' }[n] || ''; }
@@ -267,4 +270,5 @@
   window.addEventListener('offline', offlineNote); window.addEventListener('online', offlineNote);
   if (document.readyState !== 'loading') offlineNote(); else document.addEventListener('DOMContentLoaded', offlineNote);
   window.MemberCards = { loadMyData, load: () => { [loadClubStreak, loadReach, showInstall, loadOnboard, loadRecap, loadStrava, loadBadges, loadWrapped, loadCockpit].forEach(fn => { try { fn(); } catch (e) { /* one card must not hide the others */ } }); } };
+  try { if ((window.role || sessionStorage.getItem('role')) === 'member') MemberCards.load(); } catch (e) { /* sign-in calls load itself */ }
 })();
