@@ -5,7 +5,7 @@
 // in public/index.html and public/cadence-coach.html to the same number (test/pwa.test.js enforces that they match). The Hostinger CDN serves
 // .js files with Cache-Control: public, max-age=604800 whatever the app sends, so an unversioned script URL can stay stale on a device for
 // seven days; a new ?v= is a new URL, which no cache has seen. Forgetting the bump is how a wearable card once stayed stale after its deploy.
-const SHELL_VERSION = '108';
+const SHELL_VERSION = '109';
 const CACHE = 'cryogen-shell-v' + SHELL_VERSION;
 const SHELL = ['/', '/manifest.json', '/icon-192.png', '/icon-512.png', '/logo.png', '/js/app.js', '/js/staff.js', '/js/errors.js', '/js/ui.js', '/js/viewmode.js',
   '/js/navbuttons.js', '/js/undotoast.js', '/js/polls.js', '/js/pacematch.js', '/js/rideideas.js', '/js/slots.js', '/js/mentoring.js', '/js/partners.js', '/js/ridegoal.js', '/js/ridecheckin.js',
@@ -14,7 +14,7 @@ const SHELL = ['/', '/manifest.json', '/icon-192.png', '/icon-512.png', '/logo.p
   '/js/investigate.js', '/js/whatsnew.js', '/js/tabbar.js', '/js/pagehelp.js', '/js/tour.js', '/js/zrllinks.js', '/js/bell.js', '/js/streamsui.js', '/js/myplace.js',
   '/js/milestones.js', '/js/today.js', '/js/shortcuts.js', '/js/pulltorefresh.js', '/js/pairfit.js', '/js/pairui.js', '/js/caselogui.js', '/js/privacyui.js', '/js/membercards.js',
   '/js/clubstatsui.js', '/js/calendar-settings.js', '/js/authui.js', '/js/staysignedin.js', '/js/tablefilter.js', '/js/quickfind.js', '/js/people.js', '/js/zrlpast.js',
-  '/js/myseason.js', '/js/teamchange.js', '/js/cevents.js', '/js/welcome.js', '/js/navhelp.js', '/js/simplehome.js', '/js/needsyou.js', '/js/ukdates.js', '/js/challenges.js', '/js/records.js', '/js/discordrolesui.js', '/js/community.js'].map(u => u.endsWith('.js') ? u + '?v=' + SHELL_VERSION : u);
+  '/js/myseason.js', '/js/teamchange.js', '/js/cevents.js', '/js/welcome.js', '/js/navhelp.js', '/js/simplehome.js', '/js/needsyou.js', '/js/spotlight.js', '/js/ukdates.js', '/js/challenges.js', '/js/records.js', '/js/discordrolesui.js', '/js/community.js'].map(u => u.endsWith('.js') ? u + '?v=' + SHELL_VERSION : u);
 
 // Network first must mean the real network, not the browser's 7-day HTTP cache: 'reload' bypasses that cache (and refreshes it) for the page
 // and scripts. Pictures and the manifest only revalidate ('no-cache'), so they are not re-downloaded whole on every visit.
@@ -36,10 +36,18 @@ self.addEventListener('activate', e => e.waitUntil(
 // A message from the club: shown as a notification; tapping it opens the dashboard.
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(String(d.title || 'CRYO-GEN').slice(0, 80), { body: String(d.body || '').slice(0, 300), icon: '/icon-192.png', badge: '/icon-192.png', data: { url: d.url || '/' } }));
+  const acts = Array.isArray(d.actions) && d.reply ? d.actions.slice(0, 2).map(a => ({ action: String(a.action), title: String(a.title) })) : [];
+  e.waitUntil(self.registration.showNotification(String(d.title || 'CRYO-GEN').slice(0, 80), { body: String(d.body || '').slice(0, 300), icon: '/icon-192.png', badge: '/icon-192.png', data: { url: d.url || '/', reply: acts.length ? d.reply : '' }, actions: acts }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
+  // A button on the notification (Yes / Can't): send the answer straight from here, then say it was saved. Tapping the body just opens the app.
+  if ((e.action === 'yes' || e.action === 'no') && e.notification.data && e.notification.data.reply) {
+    e.waitUntil(fetch('/api/push/reply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: e.notification.data.reply, status: e.action }) })
+      .then(r => r.json().catch(() => ({})).then(d => self.registration.showNotification('CRYO-GEN', { body: r.ok ? (e.action === 'yes' ? '✅ Saved: you are racing.' : "✅ Saved: you can't make it.") : (d.error || 'Could not save that. Open the app to answer.'), icon: '/icon-192.png', tag: 'cg-reply' })))
+      .catch(() => self.registration.showNotification('CRYO-GEN', { body: 'No connection. Open the app to answer.', icon: '/icon-192.png', tag: 'cg-reply' })));
+    return;
+  }
   const url = (e.notification.data && e.notification.data.url) || '/';
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => { const w = list.find(c => c.url.startsWith(self.location.origin)); return w ? w.focus() : self.clients.openWindow(url); }))
 });

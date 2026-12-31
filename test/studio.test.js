@@ -161,15 +161,16 @@ test('"Test the connection": says exactly what is missing or wrong in plain word
 test('rider milestones for riders who opted in, a tip of the week (only with the AI) and a month in review', async () => {
   const create = require('../lib/studio');
   const store = {}, redis = async cmds => cmds.map(([c, k, ...a]) => { const hh = store[k] = store[k] || {}; if (c === 'GET') return null; if (c === 'HGETALL') return Object.entries(hh).flat(); if (c === 'HSETNX') { if (a[0] in hh) return 0; hh[a[0]] = a[1]; return 1; } if (c === 'HSET') { hh[a[0]] = a[1]; return 1; } if (c === 'HDEL') { delete hh[a[0]]; return 1; } return null; });
-  let riders = [{ riderId: 9, name: 'Ann Able', race: { finishes: 9, wins: 0, podiums: 0 } }, { riderId: 8, name: 'Not Featured', race: { finishes: 9, wins: 0, podiums: 0 } }], aiOn = true;
+  let riders = [{ riderId: 9, name: 'Ann Able', race: { finishes: 9, wins: 0, podiums: 0 } }, { riderId: 8, name: 'Not Featured', race: { finishes: 9, wins: 0, podiums: 0 } }], aiOn = true, totals = new Map([['ann able', 9]]);
   await redis([['HSET', 'cg:studio:feature', '9', '{}']]);
-  const studio = create({ redis, HttpError: Error, requireRole() {}, memberFromRequest: () => null, ai: { available: async () => aiOn, enabled: () => aiOn, json: () => null }, fetchRoster: async () => ({ riders }), zrl: { load: async () => ({ round: null }) }, ladder: { allMatches: async () => [] }, drs: { allStages: async () => [] }, adminReq: () => ({}), discord: async () => true, siteUrl: 'https://club.test',
+  const studio = create({ rideTotals: async () => totals, redis, HttpError: Error, requireRole() {}, memberFromRequest: () => null, ai: { available: async () => aiOn, enabled: () => aiOn, json: () => null }, fetchRoster: async () => ({ riders }), zrl: { load: async () => ({ round: null }) }, ladder: { allMatches: async () => [] }, drs: { allStages: async () => [] }, adminReq: () => ({}), discord: async () => true, siteUrl: 'https://club.test',
     publicClub: async () => ({ ladder: [{ team: 'CRYO-GEN', won: 5, lost: 2 }], podium: [{ division: 'Division 1', top: [{ rank: 1, team: 'Alpha', points: 30 }] }], drs: [{ team: 'CRYO-GEN', teamPoints: 120 }] }), weekInfo: async () => ({}) });
   const sat = Date.parse('2026-11-07T09:00:00Z');
   assert.deepEqual((await studio.findEvents(sat)).map(e => e.kind), [], 'the first sight of a rider is only the starting point');
+  totals = new Map([['ann able', 10]]);
   riders = [{ riderId: 9, name: 'Ann Able', race: { finishes: 10, wins: 1, podiums: 1 } }, { riderId: 8, name: 'Not Featured', race: { finishes: 10, wins: 1, podiums: 1 } }];
   const ms = (await studio.findEvents(sat)).filter(e => e.kind === 'milestone');
-  assert.deepEqual(ms.map(e => e.key).sort(), ['milestone:9:podium:1', 'milestone:9:races:10', 'milestone:9:win:1'], 'only the rider who opted in');
+  assert.deepEqual(ms.map(e => e.key).sort(), ['milestone:9:podium:1', 'milestone:9:races:10', 'milestone:9:rides:10', 'milestone:9:win:1'], 'only the rider who opted in');
   assert.ok(ms.every(e => e.zwids[0] === '9' && /\{R1\}/.test(e.facts.milestone)) && !JSON.stringify(ms).includes('Ann Able'), 'the name is not in the facts');
   assert.deepEqual((await studio.findEvents(sat)).filter(e => e.kind === 'milestone'), [], 'the same milestone is not found twice');
   const thu = Date.parse('2026-11-05T09:00:00Z'), tip = (await studio.findEvents(thu)).find(e => e.kind === 'weekly_tip');
