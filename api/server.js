@@ -2069,6 +2069,11 @@ async function handleWpStreaks(req, res){
   const club = await rideOn.clubMonth().catch(() => null);   // this month's social rides, for the website's club challenge
   sendJSON(res, 200, { at: new Date().toISOString(), streaks, club });
 }
+// cryogen.team Hub asks only whether a rider has connected Strava here (signed like the other WordPress calls). Nothing else about them is returned.
+async function handleWpStrava(req, res, zwid){
+  wpSignedRequest(req, `/api/wp/strava/${zwid}`);
+  sendJSON(res, 200, await strava.linked(zwid).catch(() => ({ configured: false, connected: false })));
+}
 async function handleWpMemberSummary(req, res, zwid){
   wpSignedRequest(req, `/api/wp/member-summary/${zwid}`);
   let rider = null;
@@ -3608,6 +3613,8 @@ async function route(req, res){
   if (pathname === '/api/wp/admin-summary' && req.method === 'GET') return handleWpAdminSummary(req, res);
   if (pathname === '/api/wp/zwift-profiles' && req.method === 'GET') return handleWpZwiftProfiles(req, res);
   if (pathname === '/api/wp/streaks' && req.method === 'GET') return handleWpStreaks(req, res);
+  const wpStrava = /^\/api\/wp\/strava\/(\d{1,12})$/.exec(pathname);
+  if (wpStrava && req.method === 'GET') return handleWpStrava(req, res, wpStrava[1]);
   const wpMember = /^\/api\/wp\/member-summary\/(\d{1,12})$/.exec(pathname);
   if (wpMember && req.method === 'GET') return handleWpMemberSummary(req, res, wpMember[1]);
   if (pathname === '/api/roster' && req.method === 'GET') return handleRoster(req, res);

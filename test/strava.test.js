@@ -251,3 +251,13 @@ test('connecting registers the Strava webhook once, and a revoke on Strava delet
   assert.equal(gone.connected, false);
   assert.equal(k.db[k.strava.STORE]['1'], undefined);
 });
+
+test('linked() tells the cryogen.team Hub only whether a rider connected, nothing else', async () => {
+  const k = kit();
+  assert.deepEqual(await k.strava.linked('1'), { configured: true, connected: false, connectedAt: null });
+  const { authorizeUrl } = await k.strava.routes['POST /api/me/strava/connect'](req('1'), { consent: true });
+  await k.strava.callback({ code: 'auth-code', state: new URL(authorizeUrl).searchParams.get('state') });
+  const l = await k.strava.linked('1');
+  assert.equal(l.connected, true); assert.deepEqual(Object.keys(l).sort(), ['configured', 'connected', 'connectedAt']);
+  assert.equal((await k.strava.linked('2')).connected, false);
+});
