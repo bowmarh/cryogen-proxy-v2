@@ -47,6 +47,55 @@
     const m = document.getElementById('recap-msg'); m.textContent = 'Sharing…';
     try { await api('/api/me/recap/share', true); m.textContent = 'Shared. Nice one!'; } catch (e) { m.textContent = e.message; }
   };
+
+  // ── The member's own Strava. Never anyone else's. ──
+  let strava = null, stravaNote = '';
+  try {
+    const m = /#strava=(\w+)/.exec(location.hash || '');
+    if (m) { sessionStorage.setItem('cg:strava:note', m[1]); history.replaceState(null, '', location.pathname + location.search); }
+  } catch (e) { /* the card still loads */ }
+  function stravaHtml() {
+    const note = stravaNote ? `<div role="status" style="font-size:13px;margin:6px 0">${E(stravaNote)}</div>` : '';
+    if (!strava) return '';
+    if (!strava.configured) return `<div class="card" style="padding:14px 16px;margin-bottom:16px"><div style="font-weight:800">Your Strava</div>${note}<div style="font-size:12px;color:#8b95a5;margin-top:4px">${E(strava.detail || 'Strava is not configured yet.')}</div></div>`;
+    if (!strava.connected) return `<div class="card" style="padding:14px 16px;margin-bottom:16px"><div style="font-weight:800">Your Strava</div>${note}
+      <div style="font-size:12px;color:#8b95a5;margin:4px 0 8px">Optional. Your recent rides and your own personal records on starred climbs show on this page only. Other riders and public leaderboards are not loaded.</div>
+      <label style="display:block;font-size:13px"><input id="strava-consent" type="checkbox"/> ${E(strava.consentText || '')}</label>
+      <button type="button" style="${btn};margin-top:8px" onclick="stravaConnect()">Connect Strava</button>
+      <div id="strava-msg" role="status" style="font-size:12px;color:#8b95a5;margin-top:6px"></div></div>`;
+    const club = strava.inClub === true ? 'You are in the CRYO-GEN Strava club.' : strava.inClub === false ? 'Connected, but this Strava account is not in the CRYO-GEN club yet.' : 'Connected. The club check did not answer just now.';
+    const rides = (strava.rides || []).map(r => `<div style="font-size:13px;padding:3px 0">${E(r.when)} · ${E(r.name)} · ${E(r.km)} km${r.minutes != null ? ` · ${E(r.minutes)} min` : ''}</div>`).join('') || '<div style="font-size:13px;color:#8b95a5">No recent activities on this account.</div>';
+    const clock = s => { const m = Math.floor(s / 60), sec = s % 60; return m + ':' + String(sec).padStart(2, '0'); };
+    const segs = (strava.segments || []).map(s => `<div style="font-size:13px;padding:3px 0">${E(s.name)} · ${E(s.km)} km · ${s.prSeconds != null ? E(clock(s.prSeconds)) + (s.prDate ? ' on ' + E(s.prDate) : '') : 'no PR yet'}</div>`).join('');
+    return `<div class="card" style="padding:14px 16px;margin-bottom:16px"><div style="font-weight:800">Your Strava</div>${note}
+      <div style="font-size:13px;margin:6px 0">${E(club)} ${strava.inClub === false && strava.clubUrl ? `<a href="${E(strava.clubUrl)}" target="_blank" rel="noopener">Open the club</a>` : ''}</div>
+      ${rides}
+      <div style="font-size:12px;font-weight:700;margin:10px 0 2px">Your starred climbs</div>
+      ${segs || '<div style="font-size:13px;color:#8b95a5">Star a cycling segment on Strava and your own PR will show here.</div>'}
+      <div style="font-size:11px;color:#8b95a5;margin-top:6px">Only you see this. Other riders, maps and the public leaderboard are not loaded.</div>
+      <button type="button" style="${btn};margin-top:8px" onclick="stravaDisconnect()">Disconnect Strava</button></div>`;
+  }
+  async function loadStrava() {
+    const el = document.getElementById('strava-card'); if (!el) return;
+    try {
+      const n = sessionStorage.getItem('cg:strava:note');
+      if (n) { sessionStorage.removeItem('cg:strava:note'); stravaNote = { ok: 'Strava connected. Your rides and your own segment records stay on your page.', denied: 'No problem, nothing was connected.', expired: 'That Strava link timed out. Please try again.', not_configured: 'Strava is not configured yet, so nothing was connected.', failed: 'Strava did not confirm that connection. Please try again.' }[n] || ''; }
+    } catch (e) { /* no note */ }
+    try { strava = await api('/api/me/strava'); el.innerHTML = stravaHtml(); } catch (e) { el.innerHTML = ''; }
+  }
+  window.stravaConnect = async () => {
+    const msg = document.getElementById('strava-msg');
+    try {
+      msg.textContent = 'Taking you to Strava…';
+      const box = document.getElementById('strava-consent');
+      const r = await fetch('/api/me/strava/connect', { method: 'POST', headers: hdr(), body: JSON.stringify({ consent: !!(box && box.checked), version: strava && strava.consentVersion }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Could not start Strava.');
+      if (!d.authorizeUrl) throw new Error('Strava is not configured yet.');
+      location.href = d.authorizeUrl;
+    } catch (e) { if (msg) msg.textContent = e.message; }
+  };
+  window.stravaDisconnect = async () => { try { strava = await api('/api/me/strava/disconnect', true); stravaNote = 'Strava disconnected. The stored tokens were deleted.'; const el = document.getElementById('strava-card'); if (el) el.innerHTML = stravaHtml(); } catch (e) { alert(e.message); } };
   // ── Badges ──
   async function loadBadges() {
     const el = document.getElementById('badges-card'); if (!el) return;
@@ -174,5 +223,5 @@
   };
   window.addEventListener('offline', offlineNote); window.addEventListener('online', offlineNote);
   if (document.readyState !== 'loading') offlineNote(); else document.addEventListener('DOMContentLoaded', offlineNote);
-  window.MemberCards = { loadMyData, load: () => { loadClubStreak(); loadReach(); showInstall(); loadOnboard(); loadRecap(); loadBadges(); loadWrapped(); loadCockpit(); } };
+  window.MemberCards = { loadMyData, load: () => { loadClubStreak(); loadReach(); showInstall(); loadOnboard(); loadRecap(); loadStrava(); loadBadges(); loadWrapped(); loadCockpit(); } };
 })();

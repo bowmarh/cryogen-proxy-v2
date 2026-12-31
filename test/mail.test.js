@@ -10,9 +10,10 @@ h.setEnv({ HOSTINGER_MAIL_TOKEN: 'mail-token', HOSTINGER_MAIL_MAILBOX_ID: 'mbx_1
 const MEMBERS = [['1', 'Ann Lee'], ['2', 'Bo Dunn'], ['3', 'Cy Ray'], ['4', 'Di Fox'], ['5', 'Ed Pike'], ['6', 'Flo Gray'], ['7', 'Gus Hill (CRYO-GEN)'], ['8', 'Hal Roe']].map(([z, n]) => ({ zwift_id: z, name: n, status: 'active' }));
 const USERS = [['Ann Lee', 'ann@x.test'], ['Bo Dunn', 'bo@x.test'], ['Cy Ray', 'cy@x.test'], ['Di Fox', 'di@x.test'], ['Ed Pike', 'ed@x.test'], ['Flo Gray', 'flo@x.test'], ['Gus Hill', 'gus@x.test'], ['Hal Roe', 'hal1@x.test'], ['Hal Roe', 'hal2@x.test']].map(([name, email], id) => ({ id, name, email }));
 function kit({ ai = null, segments = {}, onboarding = null, lifecycle = null, configured = true, links = undefined, users = USERS, members = MEMBERS, pace = 0 } = {}) {
-  const db = {}, sent = [], posts = [], state = { fail: null, failFor: new Set(), slept: [], limit: 0 };
+  const db = {}, sent = [], posts = [], state = { fail: null, failFor: new Set(), slept: [], limit: 0, quota: false };
   const redis = async cmds => cmds.map(c => h.redisRun(db, c));
   const mailer = { status: () => ({ configured, provider: 'hostinger' }), send: async m => {
+    if (state.quota) throw Object.assign(new Error('The email service refused it (HTTP 429): Sending limit reached for this mailbox, try again later'), { status: 429, retryable: true });
     if (state.limit > 0) { state.limit--; throw Object.assign(new Error('The email service refused it (HTTP 429)'), { status: 429, retryable: true, retryAfter: 2 }); }
     if (state.fail) throw Object.assign(new Error('The email service refused it (HTTP 503)'), { status: 503, retryable: true });
     if (state.failFor.has(m.to)) throw Object.assign(new Error('invalid recipient'), { status: 422, retryable: false });
@@ -267,6 +268,32 @@ test('pacing: one run sends at most PUMP_BATCH messages, however many are waitin
   await k.m.runSchedule(NOW + 60000);
   assert.equal(k.sent.length, 20); assert.equal((await run(k.m, 'GET /api/mail/campaign', {}, { id: c.id })).campaign.status, 'sent');
   assert.equal(new Set(k.sent.map(x => x.to)).size, 20, 'nobody got it twice');
+});
+
+test('club news stops 25 short of the daily allowance so a service message still has room', async () => {
+  const k = kit({ members: MANY, users: MANY_USERS });
+  await enable(k, { perHour: 500, perDay: 100 });
+  const c = await approved(k);
+  k.db['cg:mail:n:d:' + new Date(NOW).toISOString().slice(0, 10)] = '75';
+  await k.m.runSchedule(NOW);
+  assert.equal(k.sent.length, 0, 'news does not spend the last 25');
+  assert.equal((await run(k.m, 'GET /api/mail/campaign', {}, { id: c.id })).campaign.status, 'sending');
+  await k.m.sendTo({ zwid: '101', subject: 'Your race', body: 'Hi {first}, you are in.', category: 'service' });
+  assert.equal(k.sent.length, 1);
+});
+
+test('a mailbox sending-limit answer waits until tomorrow instead of pausing the campaign', async () => {
+  const k = kit(); await enable(k, { perHour: 50, perDay: 100 });
+  const c = await approved(k); k.state.quota = true;
+  await k.m.runSchedule(NOW);
+  assert.equal((await run(k.m, 'GET /api/mail/campaign', {}, { id: c.id })).campaign.status, 'sending');
+  assert.equal(k.sent.length, 0);
+  assert.ok(k.posts.some(x => /Mailbox daily limit/.test(x[1])));
+  k.state.quota = false;
+  await k.m.runSchedule(NOW + 1000);
+  assert.equal(k.sent.length, 0, 'the same day does not ask the mailbox again');
+  await k.m.runSchedule(NOW + 86400000);
+  assert.ok(k.sent.length > 0, 'the next day it carries on');
 });
 
 test('pacing: sends are spaced by the pace gap, and the shipped defaults are the paced ones', async () => {

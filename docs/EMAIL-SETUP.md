@@ -54,7 +54,7 @@ Hostinger's mail section shows each record to copy and a "verified" tick.
 
 ## 4. Limits, honestly
 
-A mailbox is not a bulk-mail service. The app therefore sends **a few per hour and a day (default 30 an hour, 200 a day)** and spreads a big send over days. Set the limits to what Hostinger allows for your plan. For a full-club newsletter every week, a bulk service (Resend, Brevo) is the better fit; switching is only the variables above.
+A mailbox is not a bulk-mail service. The app therefore sends **a few per hour and a day (default 30 an hour, 200 a day)** and spreads a big send over days. Club news stops 25 short of that daily number, so a welcome note, a race reminder or a one-to-one message still has room. If the mailbox itself says its sending limit is reached, news waits until the next day instead of being paused. Set the limits to what Hostinger allows for your plan. For a full-club newsletter every week, a bulk service (Resend, Brevo) is the better fit; switching is only the variables above.
 
 If the service keeps refusing, the send **pauses**, the admin Discord channel is told, and an administrator presses Resume.
 
