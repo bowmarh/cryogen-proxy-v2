@@ -54,6 +54,10 @@ function kit(env = { AUTH_ENC_KEY: 'test-enc-key', STRAVA_CLIENT_ID: 'cid', STRA
       return { ok: true, status: 200, json: async () => ({ access_token: 'access-1', refresh_token: 'refresh-1', expires_at: 1893456000, scope: 'read,activity:read', athlete: { id: 99, firstname: 'Secret' } }) };
     }
     if (u.startsWith('https://www.strava.com/oauth/deauthorize')) return { ok: true, status: 200, json: async () => ({}) };
+    if (u.includes('/push_subscriptions')) {
+      if ((opts.method || 'GET') === 'POST') return { ok: true, status: 201, json: async () => ({ id: 7 }) };
+      return { ok: true, status: 200, json: async () => [] };
+    }
     if (u.includes('/api/v3') && hooks.api) return hooks.api(u);
     if (u.includes('/athlete/activities')) return { ok: true, status: 200, json: async () => activities };
     if (u.includes('/athlete/clubs')) return { ok: true, status: 200, json: async () => clubs };
@@ -164,7 +168,7 @@ test('a 429 waits, then doubles the wait, and does not call Strava again during 
   const ok = u => ({ ok: true, status: 200, json: async () => (u.includes('activities') ? activities : u.includes('clubs') ? clubs : starred) });
   const k = kit(undefined, { api: u => (fail ? limited(null) : ok(u)) });
   await connectRider(k);
-  const reads = () => k.calls.filter(c => c.url.includes('/api/v3')).length;
+  const reads = () => k.calls.filter(c => c.url.includes('/api/v3') && !c.url.includes('push_subscriptions')).length;
   const first = await k.strava.routes['GET /api/me/strava'](req('1'));
   assert.equal(first.connected, true);
   assert.match(first.detail, /slow down/);
@@ -201,7 +205,7 @@ test('a 429 waits, then doubles the wait, and does not call Strava again during 
 test('Retry-After is waited out, and never longer than 15 minutes', async () => {
   const k = kit(undefined, { api: () => limited('120') });
   await connectRider(k);
-  const reads = () => k.calls.filter(c => c.url.includes('/api/v3')).length;
+  const reads = () => k.calls.filter(c => c.url.includes('/api/v3') && !c.url.includes('push_subscriptions')).length;
   await k.strava.routes['GET /api/me/strava'](req('1'));
   k.at(119_000);
   await k.strava.routes['GET /api/me/strava'](req('1'));
@@ -214,8 +218,31 @@ test('Retry-After is waited out, and never longer than 15 minutes', async () => 
   await huge.strava.routes['GET /api/me/strava'](req('1'));
   huge.at(15 * 60 * 1000 - 1000);
   await huge.strava.routes['GET /api/me/strava'](req('1'));
-  assert.equal(huge.calls.filter(c => c.url.includes('/api/v3')).length, 2);
+  assert.equal(huge.calls.filter(c => c.url.includes('/api/v3') && !c.url.includes('push_subscriptions')).length, 2);
   huge.at(15 * 60 * 1000);
   await huge.strava.routes['GET /api/me/strava'](req('1'));
-  assert.equal(huge.calls.filter(c => c.url.includes('/api/v3')).length, 4);
+  assert.equal(huge.calls.filter(c => c.url.includes('/api/v3') && !c.url.includes('push_subscriptions')).length, 4);
+});
+
+test('connecting registers the Strava webhook once, and a revoke on Strava deletes the tokens', async () => {
+  const k = kit();
+  await connectRider(k);
+  const posts = k.calls.filter(c => c.url.includes('/push_subscriptions') && c.method === 'POST');
+  assert.equal(posts.length, 1);
+  assert.match(posts[0].body, /callback_url=https%3A%2F%2Fclub\.cryogen\.team%2Fapi%2Fstrava%2Fwebhook/);
+  assert.equal(posts[0].body.includes('csecret'), true);
+  const token = new URLSearchParams(posts[0].body).get('verify_token');
+  assert.equal(k.strava.webhookHandshake({ 'hub.mode': 'subscribe', 'hub.challenge': 'abc', 'hub.verify_token': 'nope' }), null);
+  assert.deepEqual(k.strava.webhookHandshake({ 'hub.mode': 'subscribe', 'hub.challenge': 'abc', 'hub.verify_token': token }), { 'hub.challenge': 'abc' });
+  const mine = await k.strava.routes['GET /api/me/strava'](req('1'));
+  assert.equal(mine.rides.length, 1);
+  assert.equal(mine.segmentAccess, false);
+  const before = k.calls.filter(c => c.url.includes('/athlete/activities')).length;
+  await k.strava.webhookEvent({ object_type: 'activity', aspect_type: 'create', owner_id: 99, updates: {} });
+  await k.strava.routes['GET /api/me/strava'](req('1'));
+  assert.equal(k.calls.filter(c => c.url.includes('/athlete/activities')).length, before + 1);
+  await k.strava.webhookEvent({ object_type: 'athlete', aspect_type: 'update', owner_id: 99, updates: { authorized: 'false' } });
+  const gone = await k.strava.routes['GET /api/me/strava'](req('1'));
+  assert.equal(gone.connected, false);
+  assert.equal(k.db[k.strava.STORE]['1'], undefined);
 });

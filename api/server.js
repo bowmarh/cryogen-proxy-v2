@@ -3761,6 +3761,16 @@ async function route(req, res){
     const outcome = await strava.callback(parsed.query).catch(() => 'failed');
     res.writeHead(302, { Location: `/#strava=${outcome}`, 'Cache-Control': 'no-store' }); return res.end();
   }
+  if (pathname === '/api/strava/webhook' && req.method === 'GET'){   // Strava's one-time check when the push subscription is created
+    const challenge = strava.webhookHandshake(parsed.query);
+    if (!challenge) return sendJSON(res, 403, { error: 'That Strava check was not accepted.' });
+    return sendJSON(res, 200, challenge);
+  }
+  if (pathname === '/api/strava/webhook' && req.method === 'POST'){   // a ride changed, or the member revoked the app on Strava
+    let body = {}; try { body = JSON.parse(await readRawBody(req)); } catch (e) { /* not JSON: ignored */ }
+    await strava.webhookEvent(body).catch(() => {});
+    return sendJSON(res, 200, { ok: true });
+  }
   if (pathname === '/api/zwiftlink/webhook' && req.method === 'POST'){   // from Zwift's servers; always answers fast
     let j = {}; try { j = JSON.parse(await readRawBody(req)); } catch (e) { /* not JSON: ignored below */ }
     const out = await zwiftLink.webhook(j, parsed.query.k).catch(() => ({ status: 500 }));
