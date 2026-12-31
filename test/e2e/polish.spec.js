@@ -75,6 +75,7 @@ test('My week says what changed since the last visit', async ({ page, baseURL })
 
 test('customise: accent, spacing, text size and which dashboard cards show are kept in the browser', async ({ page, baseURL }) => {
   await signInAsRider(page, baseURL);
+  await page.locator('#club-stats-toggle').click();   // the club's numbers start folded away for riders
   const accent = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim().toLowerCase());
   expect(await accent()).toBe('#00d4ff');
   await tapTool(page, '#ui-btn');
@@ -94,15 +95,18 @@ test('customise: accent, spacing, text size and which dashboard cards show are k
   await expect(page.locator('#ui-modal')).toHaveCount(0);
   await page.reload(); await expect(page.locator('#app')).toBeVisible({ timeout: 15000 });
   expect(await accent()).toBe('#ff8a1f');
+  await page.locator('#club-stats-toggle').click();
   await expect(page.locator('[data-card="results"]')).toBeHidden();
   // Back to the defaults.
   await tapTool(page, '#ui-btn'); await page.getByRole('button', { name: 'Back to the defaults' }).click();
   expect(await accent()).toBe('#00d4ff');
+  if (await page.locator('#page-dashboard.stats-folded').count()) await page.locator('#club-stats-toggle').click();
   await expect(page.locator('[data-card="results"]')).toBeVisible();
 });
 
 test('the dashboard shows the three charts and the club welcome line when the club sets one', async ({ page, baseURL }) => {
   await signInAsRider(page, baseURL);
+  await page.locator('#club-stats-toggle').click();
   await expect(page.locator('[data-card="charts"] svg').first()).toBeVisible();
   await expect(page.locator('[data-card="charts"]')).toContainText('Who rides what');
   await expect(page.locator('[data-card="charts"]')).toContainText('Ride sign-ups per week');

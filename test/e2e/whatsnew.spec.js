@@ -27,9 +27,9 @@ test('a brand-new device is not shown a change list; staff see nothing, a rider 
   expect(await page.evaluate(() => localStorage.getItem('cg:whatsnew:seen'))).toBe(await page.evaluate(() => window.WhatsNew.NOTES[0].id));
 });
 
-test('a rider on a brand-new device gets the quick tips, not the change list', async ({ page, baseURL }) => {
+test('a rider on a brand-new device gets no pop-up over the page (it covered the sign-up form), and it is not shown later either', async ({ page, baseURL }) => {
   await open(page, baseURL, '', 'member');
-  const card = page.locator('#whatsnew'); await expect(card).toBeVisible({ timeout: 15000 });
-  await expect(card).toContainText('Quick tips'); await expect(card).not.toContainText('column heading');
-  await page.locator('#whatsnew-x').click(); await expect(card).toHaveCount(0);
+  await page.waitForFunction(() => localStorage.getItem('cg:whatsnew:seen'), null, { timeout: 20000 });
+  await expect(page.locator('#whatsnew')).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('cg:whatsnew:seen'))).toBe(await page.evaluate(() => window.WhatsNew.NOTES[0].id));
 });
