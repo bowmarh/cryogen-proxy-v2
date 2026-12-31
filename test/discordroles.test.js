@@ -126,3 +126,19 @@ test('a failed member list is only cached briefly, so the next run retries the s
   } finally { Date.now = realNow; }
   world.membersFail = 0;
 });
+
+test('status() reports set-up and last run for the cryogen.team Launch board without names or tokens', async () => {
+  const createDiscordRoles = require('../lib/discordroles');
+  const db = {};
+  const redis = async cmds => cmds.map(([c, k, v]) => { if (c === 'GET') return db[k] === undefined ? null : db[k]; if (c === 'SET') { db[k] = v; return 'OK'; } return null; });
+  const mk = () => createDiscordRoles({ redis, HttpError: class extends Error {}, requireRole: () => {}, fetchRoster: async () => ({}), uniqueMembers: x => x, normTier: x => x, comms: {} });
+  const saved = {}; for (const k of ['DISCORD_BOT_TOKEN', 'DISCORD_GUILD_ID', 'DISCORD_ROLE_FULL', 'DISCORD_ROLE_ASSOCIATE']) { saved[k] = process.env[k]; delete process.env[k]; }
+  const none = await mk().status();
+  for (const k of Object.keys(saved)) if (saved[k] !== undefined) process.env[k] = saved[k];
+  assert.equal(none.configured, false); assert.equal(none.auto, false); assert.equal(none.last, null); assert.ok(none.missing.includes('DISCORD_BOT_TOKEN'));
+  db['cg:droles:settings'] = JSON.stringify({ auto: true });
+  db['cg:droles:last'] = JSON.stringify({ at: '2026-12-31T10:00:00Z', by: 'auto', done: 3, failed: [{ name: 'Secret', error: 'x' }], left: 0 });
+  const s = await mk().status();
+  assert.equal(s.auto, true); assert.deepEqual(s.last, { at: '2026-12-31T10:00:00Z', by: 'auto', done: 3, failed: 1, left: 0 });
+  assert.equal(JSON.stringify(s).includes('Secret'), false);
+});
