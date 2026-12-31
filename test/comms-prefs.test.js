@@ -105,3 +105,15 @@ test('with it on, a rider who has not answered a race starting tomorrow gets one
   const health = (await app.get('/api/health', { token: admin })).body.checks.find(c => c.id === 'comms');
   assert.match(health.detail, /automatic reminders on/);
 });
+
+test('notification centre: the rider chooses a channel and kinds; bad choices and signed-out calls are refused', async () => {
+  const t = await rider();
+  let r = await app.get('/api/me/notify', { token: t });
+  assert.equal(r.body.channel, 'auto'); assert.equal(r.body.kinds.race, true); assert.ok(r.body.labels.race);
+  r = await app.post('/api/me/notify', { channel: 'push', kinds: { rides: false } }, { token: t });
+  assert.equal(r.body.channel, 'push'); assert.equal(r.body.kinds.rides, false); assert.equal(r.body.kinds.race, true);
+  assert.equal((await app.get('/api/me/notify', { token: t })).body.kinds.rides, false, 'it is remembered');
+  assert.equal((await app.post('/api/me/notify', { channel: 'carrier-pigeon' }, { token: t })).status, 400);
+  assert.equal((await app.get('/api/me/notify', { token: null })).status, 401);
+  await app.post('/api/me/notify', { channel: 'auto', kinds: { rides: true } }, { token: t });
+});

@@ -5,7 +5,7 @@
 // in public/index.html and public/cadence-coach.html to the same number (test/pwa.test.js enforces that they match). The Hostinger CDN serves
 // .js files with Cache-Control: public, max-age=604800 whatever the app sends, so an unversioned script URL can stay stale on a device for
 // seven days; a new ?v= is a new URL, which no cache has seen. Forgetting the bump is how a wearable card once stayed stale after its deploy.
-const SHELL_VERSION = '103';
+const SHELL_VERSION = '104';
 const CACHE = 'cryogen-shell-v' + SHELL_VERSION;
 const SHELL = ['/', '/manifest.json', '/icon-192.png', '/icon-512.png', '/logo.png', '/js/app.js', '/js/staff.js', '/js/errors.js', '/js/ui.js', '/js/viewmode.js',
   '/js/navbuttons.js', '/js/undotoast.js', '/js/polls.js', '/js/pacematch.js', '/js/rideideas.js', '/js/slots.js', '/js/mentoring.js', '/js/partners.js', '/js/ridegoal.js', '/js/ridecheckin.js',
@@ -14,7 +14,7 @@ const SHELL = ['/', '/manifest.json', '/icon-192.png', '/icon-512.png', '/logo.p
   '/js/investigate.js', '/js/whatsnew.js', '/js/tabbar.js', '/js/pagehelp.js', '/js/tour.js', '/js/zrllinks.js', '/js/bell.js', '/js/streamsui.js', '/js/myplace.js',
   '/js/milestones.js', '/js/today.js', '/js/shortcuts.js', '/js/pulltorefresh.js', '/js/pairfit.js', '/js/pairui.js', '/js/caselogui.js', '/js/privacyui.js', '/js/membercards.js',
   '/js/clubstatsui.js', '/js/calendar-settings.js', '/js/authui.js', '/js/staysignedin.js', '/js/tablefilter.js', '/js/quickfind.js', '/js/people.js', '/js/zrlpast.js',
-  '/js/myseason.js', '/js/teamchange.js', '/js/cevents.js', '/js/welcome.js', '/js/navhelp.js', '/js/simplehome.js', '/js/challenges.js', '/js/records.js', '/js/discordrolesui.js', '/js/community.js'].map(u => u.endsWith('.js') ? u + '?v=' + SHELL_VERSION : u);
+  '/js/myseason.js', '/js/teamchange.js', '/js/cevents.js', '/js/welcome.js', '/js/navhelp.js', '/js/simplehome.js', '/js/needsyou.js', '/js/challenges.js', '/js/records.js', '/js/discordrolesui.js', '/js/community.js'].map(u => u.endsWith('.js') ? u + '?v=' + SHELL_VERSION : u);
 
 // Network first must mean the real network, not the browser's 7-day HTTP cache: 'reload' bypasses that cache (and refreshes it) for the page
 // and scripts. Pictures and the manifest only revalidate ('no-cache'), so they are not re-downloaded whole on every visit.

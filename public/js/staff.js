@@ -160,6 +160,20 @@ async function staffRemove(username){
 }
 
 let waData=null, waMsg='';
+let chData=null, chMsg='';
+async function loadChat(){ if(role!=='admin'&&role!=='mod') return; try{ chData=await syncCall('GET','/api/chat-channels'); }catch(e){ chMsg=e.message; } renderChat(); }
+function renderChat(){
+  const el=document.getElementById('chat-card'); if(!el||!chData) return;
+  const d=chData, btn='padding:6px 12px;font-size:12px;font-weight:700;border-radius:8px;cursor:pointer;background:rgba(var(--accent-rgb),0.1);color:var(--accent);border:1px solid rgba(var(--accent-rgb),0.3)';
+  el.innerHTML=`<div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:14px;margin-top:12px"><div style="font-size:11px;font-weight:700;color:var(--accent);margin-bottom:6px">📣 Slack and Telegram</div>
+    ${d.channels.map(c=>`<div style="margin:8px 0"><b style="font-size:13px">${esc(c.label)}</b> ${c.ready?'<span style="color:#10B981;font-size:12px">connected</span>':'<span style="color:#FBBF24;font-size:12px">not set up (add '+(c.id==='slack'?'SLACK_WEBHOOK_URL':'TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID')+' in hPanel)</span>'}
+      ${d.topics.map(t=>`<label style="display:flex;gap:8px;align-items:center;font-size:12px;margin:3px 0 0 12px;${d.canChange&&c.ready?'cursor:pointer':'opacity:.55'}"><input type="checkbox" ${c.on[t.id]?'checked':''} ${d.canChange&&c.ready?'':'disabled'} onchange="chToggle('${c.id}','${t.id}',this.checked)"/> ${esc(t.label)}</label>`).join('')}
+      ${c.last?`<div style="font-size:11px;color:${c.last.ok?'#8b95a5':'#f87171'};margin:3px 0 0 12px">Last: ${esc(c.last.at.slice(0,16).replace('T',' '))} ${c.last.ok?'sent':'failed: '+esc(c.last.error||'')}</div>`:''}
+      ${d.canChange&&c.ready?`<button type="button" style="${btn};margin:6px 0 0 12px" onclick="chTest('${c.id}')">Send a test</button>`:''}</div>`).join('')}
+    ${chMsg?`<div style="font-size:12px;color:#8b95a5">${esc(chMsg)}</div>`:''}</div>`;
+}
+async function chToggle(channel,topic,on){ chMsg=''; try{ chData=await syncCall('POST','/api/chat-channels/settings',{ channel, topic, on }); }catch(e){ chMsg=e.message; } renderChat(); }
+async function chTest(channel){ chMsg=''; try{ await syncCall('POST','/api/chat-channels/test',{ channel }); chMsg='✓ Test sent.'; }catch(e){ chMsg=e.message; } renderChat(); }
 async function loadWa(){
   if(role!=='admin'&&role!=='mod') return;
   try{ waData=await syncCall('GET','/api/whatsapp'); }catch(e){ waMsg=e.message; }
@@ -175,7 +189,7 @@ async function waTest(){ waMsg=''; try{ await syncCall('POST','/api/whatsapp/tes
 
 async function loadSync(){
   if(role!=='admin'&&role!=='mod') return;
-  loadWa();
+  loadWa(); loadChat();
   try{ syncData=await syncCall('GET','/api/sync'); syncErr=''; }catch(e){ syncErr=e.message; }
   renderSync();
 }

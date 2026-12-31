@@ -103,3 +103,20 @@ test('races ticked at joining come up pre-marked, confirming one clears the mark
   assert.equal((await app.post('/api/me/zrl-details', { captain: true }, { token: rider6 })).status, 409, 'extras need a sign-up first');
   await app.post('/api/me/signups', { series: 'zrl', out: true }, { token: r });
 });
+
+test('bulk: staff mark many names seen, remove them, and undo; riders cannot', async () => {
+  const a = await app.memberSession('2101', { name: 'Bulk A' }), b = await app.memberSession('2102', { name: 'Bulk B' });
+  for (const t of [a, b]) await app.post('/api/me/signups', { series: 'dirt' }, { token: t });
+  assert.ok([401, 403].includes((await app.post('/api/drs/interest/bulk', { zwids: ['2101'], action: 'seen' }, { token: a })).status));
+  assert.equal((await app.post('/api/drs/interest/bulk', { zwids: [], action: 'seen' }, { token: admin })).status, 400);
+  assert.equal((await app.post('/api/drs/interest/bulk', { zwids: ['2101'], action: 'nuke' }, { token: admin })).status, 400);
+  const seen = await app.post('/api/drs/interest/bulk', { zwids: ['2101', '2102', '777'], action: 'seen' }, { token: admin });
+  assert.equal(seen.body.done, 2);
+  const get = async () => (await app.get('/api/drs/interest', { token: admin })).body.riders;
+  assert.equal((await get()).filter(r => ['2101', '2102'].includes(r.zwid) && r.status === 'seen').length, 2);
+  const gone = await app.post('/api/drs/interest/bulk', { zwids: ['2101', '2102'], action: 'remove' }, { token: admin });
+  assert.equal((await get()).filter(r => ['2101', '2102'].includes(r.zwid)).length, 0);
+  const back = await app.post('/api/drs/interest/restore', { undo: gone.body.undo }, { token: admin });
+  assert.equal(back.body.restored, 2); assert.equal((await get()).filter(r => ['2101', '2102'].includes(r.zwid)).length, 2);
+  assert.equal((await app.post('/api/drs/interest/restore', { undo: [{ zwid: 'x', record: {} }] }, { token: admin })).status, 400);
+});
