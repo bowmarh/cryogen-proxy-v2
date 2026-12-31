@@ -1813,8 +1813,15 @@ function trackAffiliations(rArr) {
 }
 
 // ── Events & Sign-Up ───────────────────────────────────────
+// Riders sign up for ZRL, TTT, Ladder and DIRT in one place (the Home card); this page keeps only what that card does not cover. Staff still see every series.
+const HUB_SERIES=['ladder','zrl','dirt'];
+function eventSeries(){ return role==='member'?SERIES.filter(s=>!HUB_SERIES.includes(s.id)):SERIES; }
 function renderEvents(){
-  document.getElementById('series-tabs').innerHTML=SERIES.map(s=>`
+  const rider=role==='member', list=eventSeries();
+  if(!list.some(s=>s.id===activeSeries)&&list.length) activeSeries=list[0].id;
+  const note=document.getElementById('events-signup-note'), moved=document.getElementById('events-ttt-moved');
+  if(note) note.style.display=rider?'flex':'none'; if(moved) moved.style.display=rider?'none':'flex';
+  document.getElementById('series-tabs').innerHTML=list.map(s=>`
     <button class="tab${activeSeries===s.id?' active':''}" onclick="activeSeries='${s.id}';renderEvents()">${s.emoji} ${esc(s.name)}</button>
   `).join('');
 
@@ -1827,6 +1834,7 @@ function renderEvents(){
   }
 
   const s=SERIES.find(x=>x.id===activeSeries);
+  if(!s){ document.getElementById('series-content').innerHTML=''; return; }   // a rider with no other series: the sign-up card above covers everything
   const sups=allSignups[activeSeries]||[];
   const locked=lockedSeries[activeSeries];
   const pct=Math.min(sups.length/s.max*100,100);

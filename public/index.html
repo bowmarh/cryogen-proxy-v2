@@ -402,7 +402,11 @@ main{padding-bottom:88px!important}
       <div><h2 style="font-size:20px;font-weight:900;margin-bottom:4px">Events & Sign-Up</h2><p style="font-size:13px;color:#8b95a5">Race series · team events</p></div>
       <div style="display:flex;gap:8px" id="event-admin-btns"></div>
     </div>
-    <div class="card" style="padding:14px 16px;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-color:rgba(var(--accent-rgb),0.25)">
+    <div id="events-signup-note" class="card" style="display:none;padding:14px 16px;margin-bottom:16px;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-color:rgba(var(--accent-rgb),0.25)">
+      <span style="font-size:13px">🏁 <b>Race sign-ups are all in one place</b> <span style="color:#9ca3af">— ZRL, TTT, Ladder and DIRT are one tap each on your Home screen.</span></span>
+      <button class="btn-cyan" style="width:auto;padding:8px 16px" onclick="pickRaces()">Sign up for races →</button>
+    </div>
+    <div id="events-ttt-moved" class="card" style="padding:14px 16px;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-color:rgba(var(--accent-rgb),0.25)">
       <span style="font-size:13px">🏁 <b>Weekly TTT sign-ups have moved</b> <span style="color:#9ca3af">— pick your preferred teams and see your line-up on the TTT Week page.</span></span>
       <button class="btn-cyan" style="width:auto;padding:8px 16px" onclick="showTab('ttt',[...document.querySelectorAll('#main-nav .navbtn')].find(b=>b.textContent.includes('TTT Week')))">Go to TTT Week →</button>
     </div>
