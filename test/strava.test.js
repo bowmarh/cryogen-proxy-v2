@@ -17,6 +17,7 @@ function mini() {
       case 'HGET': return hash(k)[a[0]] === undefined ? null : hash(k)[a[0]];
       case 'HSET': hash(k)[a[0]] = a[1]; return 1;
       case 'HDEL': delete hash(k)[a[0]]; return 1;
+      case 'HLEN': return Object.keys(db[k] || {}).length;
       default: throw new Error('mini redis: ' + c);
     }
   });
@@ -64,7 +65,7 @@ function kit(env = { AUTH_ENC_KEY: 'test-enc-key', STRAVA_CLIENT_ID: 'cid', STRA
     if (u.includes('/segments/starred')) return { ok: true, status: 200, json: async () => starred };
     return { ok: false, status: 404, json: async () => ({ error: 'no' }) };
   };
-  const strava = createStrava({ redis, HttpError, memberFromRequest: req => req.member || null, signState, readState, fetchImpl, env, now: () => t });
+  const strava = createStrava({ redis, HttpError, memberFromRequest: req => req.member || null, signState, readState, fetchImpl, env, now: () => t, notify: hooks.notify });
   return { db, redis, calls, strava, at: ms => { t = Date.parse('2026-12-30T12:00:00Z') + ms; } };
 }
 const req = zwid => ({ member: { zwid, name: 'Secret Rider' } });
@@ -76,6 +77,7 @@ test('honest not-configured state; connect does not start', async () => {
   assert.equal(pub.configured, false);
   assert.equal(pub.redirectUri, 'https://club.cryogen.team/api/strava/callback');
   assert.equal(pub.clubId, 472078);
+  assert.deepEqual(pub.slots, { used: 0, cap: 10, full: false });
   assert.equal(pub.rides, undefined);
   await assert.rejects(() => k.strava.routes['POST /api/me/strava/connect'](req('1'), { consent: true }), e => e.status === 503);
 });
@@ -132,7 +134,7 @@ test('a refused activity scope stores nothing', async () => {
   const { authorizeUrl } = await k.strava.routes['POST /api/me/strava/connect'](req('1'), { consent: true });
   const state = new URL(authorizeUrl).searchParams.get('state');
   assert.equal(await k.strava.callback({ code: 'narrow', state }), 'failed');
-  assert.equal(k.db[k.strava.STORE], undefined);
+  assert.equal((k.db[k.strava.STORE] || {})['1'], undefined);
 });
 
 test('disconnect deletes the token and deauthorizes at Strava', async () => {
@@ -260,4 +262,36 @@ test('linked() tells the cryogen.team Hub only whether a rider connected, nothin
   const l = await k.strava.linked('1');
   assert.equal(l.connected, true); assert.deepEqual(Object.keys(l).sort(), ['configured', 'connected', 'connectedAt']);
   assert.equal((await k.strava.linked('2')).connected, false);
+});
+
+test('the connection list stops at the plan limit, and a new ride is told only to that rider', async () => {
+  const noted = [];
+  const env = { AUTH_ENC_KEY: 'test-enc-key', STRAVA_CLIENT_ID: 'cid', STRAVA_CLIENT_SECRET: 'csecret', STRAVA_ATHLETE_CAP: '2' };
+  const k = kit(env, {
+    notify: async (z, text, o) => { noted.push({ z, text, o }); return true; },
+    api: u => {
+      if (u.includes('/activities/555')) return { ok: true, status: 200, json: async () => ({ name: 'Lunch spin', distance: 12000, moving_time: 1800, start_date: '2026-12-30T12:00:00Z', sport_type: 'Ride' }) };
+      if (u.includes('/athlete/activities')) return { ok: true, status: 200, json: async () => activities };
+      if (u.includes('/athlete/clubs')) return { ok: true, status: 200, json: async () => clubs };
+      if (u.includes('/segments/starred')) return { ok: true, status: 200, json: async () => starred };
+      return { ok: false, status: 404, json: async () => ({}) };
+    },
+  });
+  await connectRider(k, '1');
+  await k.strava.webhookEvent({ object_type: 'activity', aspect_type: 'create', object_id: 555, owner_id: 99 });
+  assert.equal(noted.length, 1);
+  assert.equal(noted[0].z, '1');
+  assert.match(noted[0].text, /Lunch spin/);
+  assert.equal(noted[0].o.kind, 'strava');
+  assert.equal(noted[0].o.key, 'strava:ride:555');
+  const mine = await k.strava.routes['GET /api/me/strava'](req('1'));
+  assert.equal(mine.arrived.name, 'Lunch spin');
+  assert.equal(mine.activityAccess, false);
+  await connectRider(k, '2');
+  const pub = await k.strava.routes['GET /api/strava/status']({});
+  assert.deepEqual(pub.slots, { used: 2, cap: 2, full: true });
+  await assert.rejects(() => k.strava.routes['POST /api/me/strava/connect'](req('3'), { consent: true }), e => e.status === 403 && /full/.test(e.message));
+  const up = await k.strava.routes['POST /api/me/strava/connect'](req('1'), { consent: true, upgrade: true });
+  assert.equal(new URL(up.authorizeUrl).searchParams.get('approval_prompt'), 'force');
+  assert.equal((await k.strava.routes['GET /api/me/strava'](req('2'))).arrived, null);
 });

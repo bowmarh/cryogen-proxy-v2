@@ -3329,7 +3329,8 @@ const oura = require('../lib/oura')({ redis, HttpError, memberFromRequest,   // 
   readState: token => { const sess = sessionFromRequest({ headers: { authorization: `Bearer ${token}` } }); return sess && sess.role === 'oura-state' ? sess : null; } });
 const strava = require('../lib/strava')({ redis, HttpError, memberFromRequest,   // a member's own Strava rides only; off until STRAVA_CLIENT_ID/STRAVA_CLIENT_SECRET are set
   signState: payload => signToken('strava-state', payload, 10 * 60 * 1000),
-  readState: token => { const sess = sessionFromRequest({ headers: { authorization: `Bearer ${token}` } }); return sess && sess.role === 'strava-state' ? sess : null; } });
+  readState: token => { const sess = sessionFromRequest({ headers: { authorization: `Bearer ${token}` } }); return sess && sess.role === 'strava-state' ? sess : null; },
+  notify: (zwid, text, opts) => comms.notify(zwid, text, opts) });
 const wearables = require('../lib/wearables')({ redis, HttpError, memberFromRequest,   // Garmin (partner-gated) + Whoop/Polar/Huawei OAuth + Apple Health Shortcut + Android Health Connect intake; aggregates only, HRV never stored; off until GARMIN_*/WHOOP_*/POLAR_*/HUAWEI_* (+ CADENCE_* twins) set
   customers: { byToken: t => cadenceCustomers.byToken(t) },
   signState: payload => signToken('garmin-state', payload, 10 * 60 * 1000),

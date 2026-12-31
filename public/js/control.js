@@ -2,7 +2,7 @@
 // Staff: the control room. Race day at a glance (per team: answers, line-up, result), the radio's recent posts, whether every system is healthy,
 // and the queue of join requests. It refreshes itself every minute while it is on screen (not while the tab is hidden).
 (function () {
-  let launch = null, probe = null, reqs = null, web = null, pushSt = null, acc = null, accQ = '', usage = null, fbk = null, auto = null, refs = null, aud = null, pre = null, live = null, eng = null, rw = null, sug = null, data = null, view = 'now', joins = null, busy = false, timer = null, note = '';
+  let launch = null, probe = null, reqs = null, web = null, pushSt = null, stravaSt = null, acc = null, accQ = '', usage = null, fbk = null, auto = null, refs = null, aud = null, pre = null, live = null, eng = null, rw = null, sug = null, data = null, view = 'now', joins = null, busy = false, timer = null, note = '';
   const E = s => (typeof esc === 'function' ? esc(s) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
   const root = () => document.getElementById('control-content');
   const isAdmin = () => typeof role !== 'undefined' && role === 'admin';
@@ -16,7 +16,7 @@
   const dot = l => ({ bad: '🔴', warn: '🟡', ok: '🟢', off: '⚪' }[l] || '⚪');
   async function load(quiet, fresh) {
     const el = root(); if (!el) return;
-    try { data = await api('/api/control' + (fresh ? '?fresh=1' : '')); try { rw = await api('/api/raceweek'); } catch (e) { rw = null; } try { pushSt = await api('/api/push/status'); } catch (e) { pushSt = null; } if (view === 'join') { joins = (await api('/api/join')).requests; refs = (await api('/api/join/referrers')).referrers; } } catch (e) { if (!quiet) el.innerHTML = `<div class="card" style="padding:20px;color:#f87171">${E(e.message)}</div>`; return; }
+    try { data = await api('/api/control' + (fresh ? '?fresh=1' : '')); try { rw = await api('/api/raceweek'); } catch (e) { rw = null; } try { pushSt = await api('/api/push/status'); } catch (e) { pushSt = null; } try { stravaSt = await api('/api/strava/status'); } catch (e) { stravaSt = null; } if (view === 'join') { joins = (await api('/api/join')).requests; refs = (await api('/api/join/referrers')).referrers; } } catch (e) { if (!quiet) el.innerHTML = `<div class="card" style="padding:20px;color:#f87171">${E(e.message)}</div>`; return; }
     render();
   }
   function nowView() {
@@ -26,7 +26,12 @@
       <table style="width:100%;font-size:13px;margin-top:8px"><thead><tr style="text-align:left;color:#8b95a5"><th>Team</th><th>Yes</th><th>Maybe</th><th>No</th><th>Line-up</th><th>Result</th><th><span class="sr-only" style="position:absolute;left:-9999px">Actions</span></th></tr></thead><tbody>${r.teams.map(t => `<tr><td style="padding:4px 0">${E(t.name)}</td><td>${t.yes}</td><td>${t.maybe}</td><td>${t.no}</td><td style="color:${t.short ? '#fcd34d' : '#6ee7b7'}">${t.picked}/${r.racing}${t.short ? ` (${t.short} short)` : ' ✓'}</td><td>${t.result ? `${t.result.pos ? E(t.result.pos) + (['st', 'nd', 'rd'][t.result.pos - 1] || 'th') : 'in'}${t.result.pts !== null ? ` · ${E(t.result.pts)} pts` : ''}` : '<span style="color:#8b95a5">waiting</span>'}</td><td style="white-space:nowrap"><button type="button" style="${btn}" aria-label="Suggest a line-up for ${E(t.name)}" onclick="controlSuggest('${E(t.id)}')">Suggest</button> <button type="button" style="${btn}" onclick="controlSeason('${E(t.id)}')">Whole round</button> <button type="button" style="${btn}" aria-label="Ask ${E(t.name)} on Discord" onclick="controlAsk('${E(t.id)}','discord')">Ask on Discord</button> <button type="button" style="${btn}" aria-label="Draft an availability email for ${E(t.name)}" onclick="controlAsk('${E(t.id)}','email')">Ask by email</button></td></tr>`).join('')}</tbody></table>${sugView()}${seasView()}</div>`;
     const feed = `<div class="card" style="padding:12px 16px;margin-top:10px"><b>📻 Radio</b>${data.feed.length ? data.feed.map(f => `<div style="font-size:13px;margin-top:6px">${E(f.text)}</div>`).join('') : '<div style="font-size:12px;color:#8b95a5;margin-top:4px">Nothing posted yet. Switch the radio on in AI desk → Radio &amp; reports.</div>'}</div>`;
     const sys = `<div class="card" style="padding:12px 16px;margin-top:10px"><b>Systems</b>${data.systems.map(s => `<div style="font-size:13px;margin-top:4px">${dot(s.level)} <b>${E(s.name)}</b> <span style="color:${col(s.level)}">${E(s.detail)}</span></div>`).join('')}</div>`;
-    return attention + pushCard() + autopilot() + teams + feed + sys;
+    return attention + stravaLine() + pushCard() + autopilot() + teams + feed + sys;
+  }
+  function stravaLine() {
+    const s = stravaSt && stravaSt.slots; if (!s || !stravaSt.configured) return '';
+    const warn = s.used >= s.cap - 2;
+    return `<div class="card" style="padding:12px 16px;margin-bottom:10px;border-left:3px solid ${s.full ? '#f87171' : warn ? '#f59e0b' : '#FC4C02'}"><b>Strava connections</b> <span style="font-size:13px">${s.used} of ${s.cap} used.${s.full ? ' The list is full, so the next rider is told to wait. Raise STRAVA_ATHLETE_CAP after upgrading the Strava plan.' : warn ? ' Nearly full. The next riders will be turned away once it reaches ' + s.cap + '.' : ''}</span></div>`;
   }
   function autopilot() {
     if (!rw) return '';
