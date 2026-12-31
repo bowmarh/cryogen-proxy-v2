@@ -22,3 +22,11 @@ test('a different set of failing checks alerts straight away; all-pass never ale
   assert.equal(smokeAlert.shouldAlert(last, [{ name: 'Systems', ok: true }], t0 + 60000), false);
   assert.equal(smokeAlert.signature(fail('Storage', 'Systems')), 'Storage|Systems');
 });
+
+test('a mailbox send-limit pause does not fail a deploy; any other red system does', () => {
+  const quota = { name: 'Email service', level: 'bad', detail: 'A send is paused: "Happy holidays from Team CRYO-GEN" (The email service refused it (HTTP 429): Sending limit reached for this mailbox, try again later).' };
+  assert.equal(smokeAlert.blocksDeploy(quota), false);
+  assert.equal(smokeAlert.blocksDeploy({ name: 'Email service', level: 'bad', detail: 'A send is paused: "News" (The email service refused it (HTTP 503)).' }), true);
+  assert.equal(smokeAlert.blocksDeploy({ name: 'Storage', level: 'bad', detail: 'down' }), true);
+  assert.equal(smokeAlert.blocksDeploy({ name: 'Email service', level: 'warn', detail: 'The mailbox reached its daily sending limit.' }), false);
+});
