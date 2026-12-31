@@ -88,7 +88,10 @@ test('connect asks for read, read_all and activity:read, and never puts the secr
   const u = new URL(authorizeUrl);
   assert.equal(u.searchParams.get('client_id'), 'cid');
   assert.equal(u.searchParams.get('redirect_uri'), k.strava.REDIRECT_URI);
-  assert.equal(u.searchParams.get('scope'), 'read,read_all,activity:read');
+  assert.equal(u.searchParams.get('scope'), 'read,read_all,activity:read_all');
+  assert.equal(u.searchParams.get('approval_prompt'), 'auto');
+  const again = await k.strava.routes['POST /api/me/strava/connect'](req('1'), { consent: true, upgrade: true });
+  assert.equal(new URL(again.authorizeUrl).searchParams.get('approval_prompt'), 'force');
   assert.equal(u.searchParams.get('response_type'), 'code');
   assert.equal(u.searchParams.has('client_secret'), false);
   assert.equal(authorizeUrl.includes('csecret'), false);
