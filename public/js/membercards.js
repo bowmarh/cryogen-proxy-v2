@@ -54,9 +54,9 @@
     const m = /#strava=(\w+)/.exec(location.hash || '');
     if (m) { sessionStorage.setItem('cg:strava:note', m[1]); history.replaceState(null, '', location.pathname + location.search); }
   } catch (e) { /* the card still loads */ }
-  const STRAVA_MARK = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" style="display:block"><path fill="#FC4C02" d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169"/></svg>';
+  const STRAVA_MARK = '<span class="brand-mark" style="width:36px;height:36px;border-radius:10px;background:#fff;display:flex;align-items:center;justify-content:center;flex:none;overflow:hidden"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FC4C02" d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169"/></svg></span>';
   function stravaHead(pill) {
-    return `<div style="display:flex;align-items:center;gap:10px"><span style="width:36px;height:36px;border-radius:10px;background:rgba(252,76,2,.14);display:flex;align-items:center;justify-content:center;flex:none">${STRAVA_MARK}</span><div style="font-weight:800;font-size:16px;letter-spacing:-.02em;flex:1">Strava</div>${pill || ''}</div>`;
+    return `<div style="display:flex;align-items:center;gap:10px">${STRAVA_MARK}<div style="font-weight:800;font-size:16px;letter-spacing:-.02em;flex:1">Strava</div>${pill || ''}</div>`;
   }
   function stravaHtml() {
     const note = stravaNote ? `<div role="status" style="font-size:13px;margin:8px 0 0;color:#d1d5db">${E(stravaNote)}</div>` : '';
@@ -102,7 +102,7 @@
       const n = sessionStorage.getItem('cg:strava:note');
       if (n) { sessionStorage.removeItem('cg:strava:note'); stravaNote = { ok: 'Strava connected. Your rides and your own segment records stay on your page.', denied: 'No problem, nothing was connected.', expired: 'That Strava link timed out. Please try again.', not_configured: 'Strava is not configured yet, so nothing was connected.', failed: 'Strava did not confirm that connection. Please try again.' }[n] || ''; }
     } catch (e) { /* no note */ }
-    try { strava = await api('/api/me/strava'); el.innerHTML = stravaHtml(); } catch (e) { el.innerHTML = `<div class="card" style="padding:16px;margin-bottom:16px;border-left:3px solid #FC4C02"><div style="display:flex;align-items:center;gap:10px"><span style="width:36px;height:36px;border-radius:10px;background:rgba(252,76,2,.14);display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FC4C02" d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169"/></svg></span><div style="font-weight:800;font-size:16px">Strava</div></div><div style="font-size:13px;color:#8b95a5;margin-top:10px">${E(e.message || 'Strava did not load. Your connection is still saved.')}</div></div>`; }
+    try { strava = await api('/api/me/strava'); el.innerHTML = stravaHtml(); } catch (e) { el.innerHTML = `<div class="card" style="padding:16px;margin-bottom:16px;border-left:3px solid #FC4C02">${stravaHead()}<div style="font-size:13px;color:#8b95a5;margin-top:10px">${E(e.message || 'Strava did not load. Your connection is still saved.')}</div></div>`; }
   }
   window.stravaConnect = async () => {
     const msg = document.getElementById('strava-msg');
@@ -253,5 +253,5 @@
   };
   window.addEventListener('offline', offlineNote); window.addEventListener('online', offlineNote);
   if (document.readyState !== 'loading') offlineNote(); else document.addEventListener('DOMContentLoaded', offlineNote);
-  window.MemberCards = { loadMyData, load: () => { loadClubStreak(); loadReach(); showInstall(); loadOnboard(); loadRecap(); loadStrava(); loadBadges(); loadWrapped(); loadCockpit(); } };
+  window.MemberCards = { loadMyData, load: () => { [loadClubStreak, loadReach, showInstall, loadOnboard, loadRecap, loadStrava, loadBadges, loadWrapped, loadCockpit].forEach(fn => { try { fn(); } catch (e) { /* one card must not hide the others */ } }); } };
 })();

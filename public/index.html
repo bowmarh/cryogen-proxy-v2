@@ -132,7 +132,7 @@ html[data-density="compact"] th{padding:6px 10px!important}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 /* Light mode: the whole page is inverted and hue-rotated back, pictures are put right again. */
 html[data-theme="light"]{filter:invert(.93) hue-rotate(180deg);background:#fff}
-html[data-theme="light"] img,html[data-theme="light"] video,html[data-theme="light"] canvas{filter:invert(1) hue-rotate(180deg)}
+html[data-theme="light"] img,html[data-theme="light"] video,html[data-theme="light"] canvas,html[data-theme="light"] .brand-mark{filter:invert(1) hue-rotate(180deg)}
 html[data-theme="light"] input,html[data-theme="light"] select{color-scheme:light}
 /* ── Interface refresh, stage 1: header and side menu. Appearance only: every id, class and handler is unchanged. (The light theme inverts the page, so this is written for the dark look.) ── */
 :root{--bar-h:62px}
