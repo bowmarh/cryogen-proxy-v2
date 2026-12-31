@@ -37,6 +37,10 @@ const activities = [{
   map: { summary_polyline: 'secret' }, athlete: { firstname: 'Hidden' },
 }, { name: '', distance: 10, start_date: 'nope' }];
 const clubs = [{ id: 1, name: 'Other', member_count: 40 }, { id: 472078, name: 'Team CRYO-GEN', member_count: 900, private: true }];
+const starred = [
+  { name: 'Hawk Hill', activity_type: 'Ride', distance: 2684.82, start_latlng: [37.83, -122.48], athlete_count: 30623, effort_count: 309974, map: { polyline: 'secretline' }, athlete_segment_stats: { pr_elapsed_time: 553, pr_date: '2026-04-03', effort_count: 2 } },
+  { name: 'Parkrun', activity_type: 'Run', distance: 5000, athlete_segment_stats: { pr_elapsed_time: 1200, pr_date: '2026-01-01', effort_count: 4 } },
+];
 
 function kit(env = { AUTH_ENC_KEY: 'test-enc-key', STRAVA_CLIENT_ID: 'cid', STRAVA_CLIENT_SECRET: 'csecret' }) {
   const { db, redis } = mini(), calls = [];
@@ -51,6 +55,7 @@ function kit(env = { AUTH_ENC_KEY: 'test-enc-key', STRAVA_CLIENT_ID: 'cid', STRA
     if (u.startsWith('https://www.strava.com/oauth/deauthorize')) return { ok: true, status: 200, json: async () => ({}) };
     if (u.includes('/athlete/activities')) return { ok: true, status: 200, json: async () => activities };
     if (u.includes('/athlete/clubs')) return { ok: true, status: 200, json: async () => clubs };
+    if (u.includes('/segments/starred')) return { ok: true, status: 200, json: async () => starred };
     return { ok: false, status: 404, json: async () => ({ error: 'no' }) };
   };
   const strava = createStrava({ redis, HttpError, memberFromRequest: req => req.member || null, signState, readState, fetchImpl, env, now: () => Date.parse('2026-12-30T12:00:00Z') });
@@ -69,7 +74,7 @@ test('honest not-configured state; connect does not start', async () => {
   await assert.rejects(() => k.strava.routes['POST /api/me/strava/connect'](req('1'), { consent: true }), e => e.status === 503);
 });
 
-test('connect asks only for read and activity:read, and never puts the secret in the url', async () => {
+test('connect asks for read, read_all and activity:read, and never puts the secret in the url', async () => {
   const k = kit();
   await assert.rejects(() => k.strava.routes['GET /api/me/strava']({}), e => e.status === 401);
   await assert.rejects(() => k.strava.routes['POST /api/me/strava/connect'](req('1'), {}), /Tick the Strava consent/);
@@ -77,7 +82,7 @@ test('connect asks only for read and activity:read, and never puts the secret in
   const u = new URL(authorizeUrl);
   assert.equal(u.searchParams.get('client_id'), 'cid');
   assert.equal(u.searchParams.get('redirect_uri'), k.strava.REDIRECT_URI);
-  assert.equal(u.searchParams.get('scope'), 'read,activity:read');
+  assert.equal(u.searchParams.get('scope'), 'read,read_all,activity:read');
   assert.equal(u.searchParams.get('response_type'), 'code');
   assert.equal(u.searchParams.has('client_secret'), false);
   assert.equal(authorizeUrl.includes('csecret'), false);
@@ -97,13 +102,19 @@ test('callback keeps tokens sealed and returns only that member’s own rides', 
   assert.equal(mine.clubName, 'Team CRYO-GEN');
   assert.equal(mine.shared, false);
   assert.deepEqual(mine.rides, [{ name: 'Dawn spin', sport: 'VirtualRide', km: 25.4, minutes: 48, when: '2026-12-29' }]);
-  assert.equal(JSON.stringify(mine).includes('151'), false);
-  assert.equal(JSON.stringify(mine).includes('secret'), false);
-  assert.equal(JSON.stringify(mine).includes('Hidden'), false);
-  assert.equal(JSON.stringify(mine).includes('member_count'), false);
+  assert.deepEqual(mine.segments, [{ name: 'Hawk Hill', km: 2.7, prSeconds: 553, prDate: '2026-04-03', efforts: 2 }]);
+  const packed = JSON.stringify(mine);
+  assert.equal(packed.includes('151'), false);
+  assert.equal(packed.includes('secret'), false);
+  assert.equal(packed.includes('Hidden'), false);
+  assert.equal(packed.includes('member_count'), false);
+  assert.equal(packed.includes('30623'), false);
+  assert.equal(packed.includes('37.83'), false);
+  assert.equal(packed.includes('Parkrun'), false);
   const other = await k.strava.routes['GET /api/me/strava'](req('2'));
   assert.equal(other.connected, false);
   assert.deepEqual(other.rides, []);
+  assert.deepEqual(other.segments, []);
   assert.equal(await k.strava.callback({ code: 'auth-code', state }), 'expired');
 });
 
