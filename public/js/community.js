@@ -86,17 +86,25 @@
         const [rd, tr, bd] = await Promise.all([api('/api/me/rides'), api('/api/me/rides/trends').catch(() => null), api('/api/rides/board?by=km').catch(() => null)]);
         const st = rd.streaks || {}, t = x => `${x.rides} rides · ${x.km} km · ${x.hours} h · ${x.climb} m up`;
         const chg = tr && tr.change || {}, ch = (k, n) => chg[k] == null ? '' : `<span style="margin-right:10px">${n} <b>${chg[k] > 0 ? '+' : ''}${chg[k]}</b></span>`;
-        zwiftParts.push(`<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#8b95a5;margin:12px 0 4px">Your rides</div>
-          ${rd.hasData ? `<div style="font-size:13px;margin-bottom:4px">This week: <b>${E(t(rd.week))}</b></div><div style="font-size:13px;margin-bottom:4px">This month: <b>${E(t(rd.month))}</b></div>
-          <div style="font-size:13px;margin-bottom:6px">Weekly streak <b>${st.weeks ? st.weeks.current : 0}</b> (best ${st.weeks ? st.weeks.best : 0}) · Daily streak <b>${st.days ? st.days.current : 0}</b> (best ${st.days ? st.days.best : 0})</div>
-          ${rd.recent.slice(0, 5).map(r => `<div style="font-size:12px;padding:2px 0">${E(r.start.slice(0, 10))} · <b>${E(r.name)}</b> · ${r.km} km · ${r.minutes} min${r.watts ? ` · ${r.watts} W` : ''}${r.race ? ' · race' : ''}</div>`).join('')}` : '<div style="font-size:13px">Your rides will appear here after your next Zwift ride.</div>'}
-          ${tr && tr.points && tr.points.length > 1 ? `<div style="font-size:12px;margin-top:6px;color:#8b95a5">Since ${E(String(tr.points[0].at).slice(0, 10))}: ${ch('zftp', 'zFTP')}${ch('zmap', 'zMAP')}${ch('vo2max', 'VO2max')}${ch('racingScore', 'Racing score')}</div>` : ''}
-          <div style="margin-top:8px"><label style="font-size:12px"><input type="checkbox" ${rd.board ? 'checked' : ''} onchange="communityBoard(this.checked)"/> Show me on the club monthly leaderboard (name and totals only)</label></div>
-          ${bd && bd.rows.length ? `<div style="font-size:12px;margin-top:6px"><b>Club leaderboard, ${E(bd.month)} (km)</b>${bd.rows.map(r => `<div>${r.rank}. ${E(r.name)} · ${r.km} km · ${r.rides} rides</div>`).join('')}</div>` : ''}`);
+        const stat = (k, v) => `<div><div style="font-size:15px;font-weight:800">${E(v)}</div><div style="font-size:11px;color:#8b95a5;text-transform:uppercase;letter-spacing:.04em">${k}</div></div>`;
+        const row = r => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:6px 0;border-top:1px solid rgba(255,255,255,.06)"><span style="min-width:0">${E(r.name)}${r.race ? ' · race' : ''}</span><span style="color:#8b95a5;white-space:nowrap">${E(r.start.slice(0, 10))} · ${r.km} km${r.watts ? ` · ${r.watts} W` : ''}</span></div>`;
+        const a = x => x ? `<a href="${E(x.u)}" target="_blank" rel="noopener" style="font-size:12px;font-weight:700;color:#FB6418;text-decoration:underline;text-underline-offset:2px">${x.t}</a>` : '';
+        const lk = rd.links ? [a({ u: rd.links.zwiftpower, t: 'My ZwiftPower profile' }), a({ u: rd.links.zwiftracing, t: 'My ZwiftRacing profile' })].join('<span style="color:#8b95a5"> · </span>') : '';
+        const first = rd.hasData && rd.recent[0];
+        zwiftParts.push(rd.hasData ? `<div style="margin-top:12px;padding:12px 14px;border-radius:12px;background:rgba(251,100,24,.08);border:1px solid rgba(251,100,24,.22)">
+            <div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#FB6418">Latest ride</div>
+            <div style="font-size:17px;font-weight:800;line-height:1.25;margin-top:2px">${E(first.name)}</div>
+            <div style="display:flex;gap:18px;margin-top:8px">${stat('Date', first.start.slice(0, 10))}${stat('Distance', first.km + ' km')}${first.minutes != null ? stat('Time', first.minutes + ' min') : ''}</div>
+          </div>
+          <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:12px">${stat('This week', rd.week.rides + ' rides · ' + rd.week.km + ' km')}${stat('This month', rd.month.rides + ' rides · ' + rd.month.km + ' km')}${stat('Streak (weeks)', (st.weeks ? st.weeks.current : 0) + ' · best ' + (st.weeks ? st.weeks.best : 0))}${stat('Streak (days)', (st.days ? st.days.current : 0) + ' · best ' + (st.days ? st.days.best : 0))}</div>
+          <div style="margin-top:10px">${rd.recent.slice(1, 5).map(row).join('')}</div>` : '<div style="font-size:13px;color:#8b95a5;margin-top:10px">Your rides will appear here after your next Zwift ride.</div>');
+        zwiftParts.push(`${tr && tr.points && tr.points.length > 1 ? `<div style="font-size:12px;margin-top:8px;color:#8b95a5">Since ${E(String(tr.points[0].at).slice(0, 10))}: ${ch('zftp', 'zFTP')}${ch('zmap', 'zMAP')}${ch('vo2max', 'VO2max')}${ch('racingScore', 'Racing score')}</div>` : ''}
+          ${bd && bd.rows.length ? `<div style="font-size:12px;margin-top:8px"><b>Club leaderboard, ${E(bd.month)} (km)</b>${bd.rows.slice(0, 3).map(r => `<div>${r.rank}. ${E(r.name)} · ${r.km} km · ${r.rides} rides</div>`).join('')}</div>` : ''}
+          <div style="margin-top:auto;padding-top:10px">${lk ? `<div style="margin-bottom:6px">${lk}</div>` : ''}<label style="font-size:12px"><input type="checkbox" ${rd.board ? 'checked' : ''} onchange="communityBoard(this.checked)"/> Show me on the club monthly leaderboard (name and totals only)</label></div>`);
       }
     } catch (e) { /* ride data is optional */ }
     const zel = document.getElementById('zwift-card');
-    if (zel) zel.innerHTML = zwiftParts.length ? `<div class="card" style="padding:16px;margin:0;height:100%;border-left:3px solid #FB6418">${zwiftParts.join('')}</div>` : '';
+    if (zel) zel.innerHTML = zwiftParts.length ? `<div class="card" style="padding:16px;margin:0;height:100%;border-left:3px solid #FB6418;display:flex;flex-direction:column">${zwiftParts.join('')}</div>` : '';
     try {
       const so = await api('/api/me/shoutouts');
       if (so.mine.length) parts.push(`<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#8b95a5;margin-bottom:4px">💛 Thanks for you</div>${so.mine.map(x => `<div style="font-size:13px;padding:2px 0"><b>${E(x.fromName)}</b>: ${E(x.msg)}</div>`).join('')}`);

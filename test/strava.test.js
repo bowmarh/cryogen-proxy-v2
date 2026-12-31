@@ -295,3 +295,13 @@ test('the connection list stops at the plan limit, and a new ride is told only t
   assert.equal(new URL(up.authorizeUrl).searchParams.get('approval_prompt'), 'force');
   assert.equal((await k.strava.routes['GET /api/me/strava'](req('2'))).arrived, null);
 });
+
+test('rides and segments carry a Strava link only when the id is a plain number', () => {
+  const st = require('../lib/strava')({ env: {}, redis: async () => [], HttpError: Error, fetchImpl: async () => ({}) });
+  const r = st.rideOf({ id: 123456789, name: 'Spin', distance: 20000, moving_time: 3600, start_date: '2026-12-30T08:00:00Z' });
+  assert.equal(r.url, 'https://www.strava.com/activities/123456789');
+  assert.equal('url' in st.rideOf({ id: '1/../evil', name: 'Spin', distance: 20000, start_date: '2026-12-30T08:00:00Z' }), false);
+  assert.equal('url' in st.rideOf({ name: 'Spin', distance: 20000, start_date: '2026-12-30T08:00:00Z' }), false);
+  const g = st.segmentOf({ id: 987, name: 'Hill', activity_type: 'Ride', distance: 2700 });
+  assert.equal(g.url, 'https://www.strava.com/segments/987');
+});
