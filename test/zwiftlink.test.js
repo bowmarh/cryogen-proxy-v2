@@ -84,6 +84,10 @@ test('activities: connecting subscribes, an ActivitySaved is fetched and kept as
   assert.equal((await z.webhook({ notificationType: 'RacingScoreUpdated', userId: UID, notificationId: NID(6) })).status, 204);
   assert.equal((await z.routes['GET /api/zwiftlink/events']({})).profiles.length, 1);
   assert.ok(!JSON.stringify(db).includes('secret/fit'), 'the FIT link is not kept');
+  // Only field NAMES are recorded for staff to see what Zwift sends: never values.
+  const fields = (await z.routes['GET /api/zwiftlink/events']({})).fields;
+  assert.ok(fields.activity.keys.includes('avgWatts') && fields['power-profile'].keys.includes('vo2max') && fields['racing-profile'].keys.includes('competitionMetrics.racingScore'));
+  assert.ok(!JSON.stringify(fields).includes('72500') && !JSON.stringify(fields).includes('Zwift - Race'));
 });
 
 
