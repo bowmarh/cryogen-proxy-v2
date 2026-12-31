@@ -13,3 +13,10 @@ test('the real app: staff get the list, riders and visitors do not, and a source
   assert.notEqual((await app.get('/api/needs-you', { token: await app.memberSession('3050', { name: 'A Rider' }) })).status, 200);
   assert.equal((await app.post('/api/needs-you/snooze', { key: 'nope:1' }, { token: admin })).status, 400);
 });
+
+test('Associates can turn phone alerts on and off (it is their only channel besides Discord)', async () => {
+  const t = await app.memberSession('3061', { name: 'New Nia', associate: true });
+  assert.equal((await app.get('/api/push/status', { token: t })).status, 200);
+  assert.notEqual((await app.post('/api/push/unsubscribe', {}, { token: t })).status, 403);
+  assert.equal((await app.get('/api/me/notify', { token: t })).status, 200);
+});
