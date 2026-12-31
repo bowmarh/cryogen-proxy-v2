@@ -1755,7 +1755,7 @@ async function runCronJobs(req){
   // and shown in the health panel; the backup is otherwise quiet: not an event anyone needs to be told about.
   const ran = [], failed = [], timings = {};
   const tickStarted = Date.now();
-  const jobs = [['Results', () => clubResults.runSchedule()], ['Your week', () => weekPush.runSchedule()], ['Discord roles', () => discordRoles.autoRun('schedule')], ['TTT', runTttSchedule], ['ZRL', () => zrl.runSchedule()], ['Rides', runRidesSchedule], ['Ride cover', () => cover.runSchedule()], ['Mentoring', () => mentoring.runSchedule(Date.now())], ['Ladder', () => ladder.runSchedule()], ['DIRT series', () => drs.runSchedule()], ['Associates', () => assoc.runSchedule()], ['Comms', () => comms.runSchedule()], ['Race day', () => live.runSchedule()], ['Onboarding', () => onboarding.runSchedule()], ['Win-back', () => lifecycle.runSchedule()], ['Ride partners', () => partners.runSchedule()], ['First ride', () => firstRide.runSchedule()], ['Digest', () => runDigest()], ['Club news', () => clubDigest.runSchedule()], ['Outbox', () => flushOutbox()], ['Usage', () => flushUsage()], ['Trend', () => trend.runSchedule()], ['Fair play', () => fairplay.runSchedule()], ['Reach summary', () => reach.runSchedule(Date.now())], ['Email', () => mail.runSchedule(Date.now())], ['Auto results', () => autoResults.tick(Date.now())], ['Race radio', () => aiops.radioTick()], ['Usage alerts', () => costs.check(Date.now())], ['Housekeeping', () => housekeeping.runSchedule(Date.now())], ['Season plans', () => seasonPlan.run(Date.now())], ['Site feed', () => siteFeed.tick()], ['Weekly fix list', () => launch.runSchedule(Date.now())], ['Watchdog', () => controlRoom.watchdog()], ['Weekly health email', () => healthDigest.runSchedule(Date.now())], ['Captain weekly', () => captainWeekly.run(Date.now())], ['First-race nudge', () => welcome.runSchedule(Date.now())], ['Progress cards', () => progress.run(Date.now())], ['Race week', () => raceWeek.tick(Date.now())], ['Engagement snapshot', () => engagement.runSchedule(Date.now())], ['Case log purge', () => caselog.runSchedule(Date.now())], ['AI plans and briefings', () => aiplans.runSchedule(Date.now())], ['AI weekly report', () => aiStaff.runSchedule(Date.now())], ['Comms Studio', () => studio.runSchedule(Date.now())], ['Special events', () => customEvents.runSchedule(Date.now())], ['Sheet sync', () => sheetSync.runSchedule()], ['Backup', async () => { await backup.runBackup(); await backup.verify(); await backup.restoreTest(); return []; }]];
+  const jobs = [['Results', () => clubResults.runSchedule()], ['Your week', () => weekPush.runSchedule()], ['Discord roles', () => discordRoles.autoRun('schedule')], ['TTT', runTttSchedule], ['ZRL', () => zrl.runSchedule()], ['Rides', runRidesSchedule], ['Ride cover', () => cover.runSchedule()], ['Needs you', async () => { const r = await needsYou.runSchedule(); return [...(r.instant ? [`${r.instant} urgent alert(s)`] : []), ...(r.daily ? ['daily summary'] : [])]; }], ['Mentoring', () => mentoring.runSchedule(Date.now())], ['Ladder', () => ladder.runSchedule()], ['DIRT series', () => drs.runSchedule()], ['Associates', () => assoc.runSchedule()], ['Comms', () => comms.runSchedule()], ['Race day', () => live.runSchedule()], ['Onboarding', () => onboarding.runSchedule()], ['Win-back', () => lifecycle.runSchedule()], ['Ride partners', () => partners.runSchedule()], ['First ride', () => firstRide.runSchedule()], ['Digest', () => runDigest()], ['Club news', () => clubDigest.runSchedule()], ['Outbox', () => flushOutbox()], ['Usage', () => flushUsage()], ['Trend', () => trend.runSchedule()], ['Fair play', () => fairplay.runSchedule()], ['Reach summary', () => reach.runSchedule(Date.now())], ['Email', () => mail.runSchedule(Date.now())], ['Auto results', () => autoResults.tick(Date.now())], ['Race radio', () => aiops.radioTick()], ['Usage alerts', () => costs.check(Date.now())], ['Housekeeping', () => housekeeping.runSchedule(Date.now())], ['Season plans', () => seasonPlan.run(Date.now())], ['Site feed', () => siteFeed.tick()], ['Weekly fix list', () => launch.runSchedule(Date.now())], ['Watchdog', () => controlRoom.watchdog()], ['Weekly health email', () => healthDigest.runSchedule(Date.now())], ['Captain weekly', () => captainWeekly.run(Date.now())], ['First-race nudge', () => welcome.runSchedule(Date.now())], ['Progress cards', () => progress.run(Date.now())], ['Race week', () => raceWeek.tick(Date.now())], ['Engagement snapshot', () => engagement.runSchedule(Date.now())], ['Case log purge', () => caselog.runSchedule(Date.now())], ['AI plans and briefings', () => aiplans.runSchedule(Date.now())], ['AI weekly report', () => aiStaff.runSchedule(Date.now())], ['Comms Studio', () => studio.runSchedule(Date.now())], ['Special events', () => customEvents.runSchedule(Date.now())], ['Sheet sync', () => sheetSync.runSchedule()], ['Backup', async () => { await backup.runBackup(); await backup.verify(); await backup.restoreTest(); return []; }]];
   
   // A job that fails is tried once more at the end of the same run (most failures are a service having a bad moment). The jobs that were
   // failing on earlier runs are remembered, so the admin channel hears once when one has fixed itself.
@@ -2068,6 +2068,11 @@ async function handleWpStreaks(req, res){
   if (!streaks) return sendJSON(res, 503, { error: 'Streaks are not available right now.' });
   const club = await rideOn.clubMonth().catch(() => null);   // this month's social rides, for the website's club challenge
   sendJSON(res, 200, { at: new Date().toISOString(), streaks, club });
+}
+// cryogen.team Hub asks only whether a rider has connected Strava here (signed like the other WordPress calls). Nothing else about them is returned.
+async function handleWpStrava(req, res, zwid){
+  wpSignedRequest(req, `/api/wp/strava/${zwid}`);
+  sendJSON(res, 200, await strava.linked(zwid).catch(() => ({ configured: false, connected: false })));
 }
 async function handleWpMemberSummary(req, res, zwid){
   wpSignedRequest(req, `/api/wp/member-summary/${zwid}`);
@@ -2787,8 +2792,9 @@ const zrl = require('../lib/zrl')({
 
 // Ride cover (lib/cover.js): leaders and sweepers for the weekly social rides.
 const whatsapp = require('../lib/whatsapp')({ redis, HttpError, requireRole, roleFromRequest });
+const chatChannels = require('../lib/chatchannels')({ redis, HttpError, requireRole, roleFromRequest });
 const cover = require('../lib/cover')({
-  whatsapp,
+  whatsapp: { send: async (t, x) => (await Promise.all([whatsapp.send(t, x), chatChannels.send(t, x)])).some(Boolean) },   // WhatsApp, Slack and Telegram, each only if switched on
   redis, HttpError, text, requireRole, roleFromRequest, memberFromRequest, discord, discordEscape, teamId, siteUrl: SITE_URL,
   dm: (...a) => comms.notify(...a),
 });
@@ -2902,7 +2908,7 @@ const ASSOCIATE_ALLOWED = new Set(['GET /api/cevents', 'POST /api/cevents/signup
   'GET /api/ttt', 'GET /api/ttt/mine', 'GET /api/ttt/season', 'GET /api/ttt/archive', 'POST /api/ttt/signup', 'POST /api/ttt/withdraw', 'POST /api/ttt/repeat',
   'GET /api/zrl', 'GET /api/zrl/mine', 'GET /api/zrl/standings', 'GET /api/zrl/links', 'GET /api/feed', 'GET /api/streams', 'POST /api/zrl/signup', 'POST /api/zrl/withdraw', 'POST /api/zrl/availability',
   'POST /api/signups', 'POST /api/rsvps', 'POST /api/rsvps/cancel', 'POST /api/rsvps/guest', 'POST /api/rsvps/guest/remove', 'GET /api/polls', 'POST /api/polls/vote', 'GET /api/people/card', 'GET /api/me/pace', 'GET /api/me/checkin', 'POST /api/me/checkin', 'GET /api/me/ridegoal', 'POST /api/me/ridegoal', 'GET /api/rideideas', 'POST /api/rideideas', 'POST /api/rideideas/vote', 'POST /api/rideideas/remove', 'GET /api/notices', 'POST /api/notices/ack', 'GET /api/rides/rideon', 'GET /api/rides/club-streak', 'POST /api/rides/rideon', 'GET /api/rides/photos', 'POST /api/rides/photos', 'POST /api/rides/photos/remove',
-  'GET /api/me/week', 'GET /api/club-calendar', 'POST /api/club-calendar/going', 'GET /api/me/tz', 'POST /api/me/tz', 'GET /api/me/calendar', 'POST /api/me/calendar', 'POST /api/me/calendar/remove', 'GET /api/me/quiet', 'POST /api/me/quiet', 'GET /api/me/away', 'POST /api/me/away', 'GET /api/me/discord', 'GET /api/me/discord/start', 'POST /api/me/discord', 'POST /api/me/discord/verify', 'POST /api/me/discord/prefs', 'POST /api/me/discord/remove', 'POST /api/me/discord/test', 'GET /api/assoc/status', 'POST /api/assoc/discord', 'POST /api/assoc/request', 'GET /api/me/signups', 'POST /api/me/signups', 'POST /api/me/zrl-details']);
+  'GET /api/me/week', 'GET /api/club-calendar', 'POST /api/club-calendar/going', 'GET /api/me/tz', 'POST /api/me/tz', 'GET /api/me/calendar', 'POST /api/me/calendar', 'POST /api/me/calendar/remove', 'GET /api/me/quiet', 'GET /api/me/notify', 'POST /api/me/notify', 'POST /api/me/quiet', 'GET /api/me/away', 'POST /api/me/away', 'GET /api/me/discord', 'GET /api/me/discord/start', 'POST /api/me/discord', 'POST /api/me/discord/verify', 'POST /api/me/discord/prefs', 'POST /api/me/discord/remove', 'POST /api/me/discord/test', 'GET /api/assoc/status', 'POST /api/assoc/discord', 'POST /api/assoc/request', 'GET /api/me/signups', 'POST /api/me/signups', 'POST /api/me/zrl-details']);
 async function handleAssoc(assocRoute, req, res){
   const body = req.method === 'POST' ? await readJSONBody(req) : {};
   const result = await assocRoute(req, body, parseRequestUrl(req).query);
@@ -3098,6 +3104,22 @@ const sheetSync = require('../lib/sheetsync')({
     ladder: { label: 'Ladder', mirrorTab: 'CRYO-GEN App Ladder', pullTab: 'TEAM LIST', sheetId: () => process.env.LADDER_SHEET_ID || LADDER_SHEET_DEFAULT, rows: () => ladder.mirrorRows(), register: REGISTER.ladder, pull: sheetId => boardSync.ladderPull(sheetId) },
     drs: { label: 'DIRT Series', mirrorTab: 'CRYO-GEN App DIRT', pullTab: 'Team List', sheetId: () => process.env.DRS_SHEET_ID || DRS_SHEET_DEFAULT, rows: () => drs.mirrorRows(), register: REGISTER.drs, pull: sheetId => boardSync.drsPull(sheetId) },
   },
+});
+// "Needs you": everything waiting on a person, gathered from the parts of the app that already know (lib/needsyou.js).
+const needsYou = require('../lib/needsyou')({
+  redis, HttpError, requireRole, roleFromRequest, siteUrl: SITE_URL, discord: async (ch, m) => { chatChannels.send('staff', m.content).catch(() => false); return discord(ch, m); }, pushStaff: p => push.sendStaff(p),
+  sources: [
+    { id: 'sync', label: 'Google Sheet sync', tab: 'control', urgent: true, list: async () => {
+      const v = await sheetSync.routes['GET /api/sync'](syncReq()), out = [];
+      for (const [id, s] of Object.entries(v.series || {})) for (const k of ['pull', 'push', 'register']) { const x = (s.state || {})[k]; if (x && x.ok === false) out.push({ id: `${id}-${k}`, text: `${s.label}: ${k === 'register' ? 'sign-up' : k} sync failed (${x.error || 'unknown'})` }); }
+      return out; } },
+    { id: 'bugs', label: 'Reports from riders', tab: 'control', urgent: true, list: async () => (await feedback.routes['GET /api/feedback'](syncReq())).items.filter(x => x.status === 'open' && x.kind === 'bug' && x.priority === 'high').map(x => ({ id: x.id, text: `Bug: ${x.summary}` })) },
+    { id: 'feedback', label: 'Questions and requests', tab: 'control', list: async () => (await feedback.routes['GET /api/feedback'](syncReq())).items.filter(x => x.status === 'open' && !(x.kind === 'bug' && x.priority === 'high')).map(x => ({ id: x.id, text: `${x.kind === 'request' ? 'Request' : x.kind === 'question' ? 'Question' : 'Bug'}: ${x.summary}` })) },
+    { id: 'teamchange', label: 'Team change requests', tab: 'zrl', list: async () => ((await teamChange.routes['GET /api/team-changes'](syncReq())).requests || []).map(r => ({ id: r.id, text: r.text || r.summary || `${r.name || 'A rider'} asked to change team` })) },
+    { id: 'onboarding', label: 'New riders stuck on set-up', tab: 'members', list: async () => ((await onboarding.routes['GET /api/onboarding'](syncReq())).members || []).filter(m => !m.complete && m.days >= 3).map(m => ({ id: String(m.zwid), text: `${m.name} (${m.days} days in)` })) },
+    { id: 'triage', label: 'Replies to look at', tab: 'aidesk', list: async () => (await aiops.routes['GET /api/aiops/triage'](syncReq())).items.filter(x => x.status !== 'done').map(x => ({ id: x.id, text: x.summary || x.subject || x.text || 'A reply to read' })) },
+    { id: 'systems', label: 'Systems', tab: 'control', list: async () => ((await controlRoom.routes['GET /api/control'](syncReq(), null, {})).systems || []).filter(x => x.level === 'bad' || x.level === 'warn').map(x => ({ id: x.name, text: `${x.name}: ${x.detail}` })) },
+  ],
 });
 async function handleSync(route, req, res){
   const body = req.method === 'POST' ? await readJSONBody(req) : {};
@@ -3591,6 +3613,8 @@ async function route(req, res){
   if (pathname === '/api/wp/admin-summary' && req.method === 'GET') return handleWpAdminSummary(req, res);
   if (pathname === '/api/wp/zwift-profiles' && req.method === 'GET') return handleWpZwiftProfiles(req, res);
   if (pathname === '/api/wp/streaks' && req.method === 'GET') return handleWpStreaks(req, res);
+  const wpStrava = /^\/api\/wp\/strava\/(\d{1,12})$/.exec(pathname);
+  if (wpStrava && req.method === 'GET') return handleWpStrava(req, res, wpStrava[1]);
   const wpMember = /^\/api\/wp\/member-summary\/(\d{1,12})$/.exec(pathname);
   if (wpMember && req.method === 'GET') return handleWpMemberSummary(req, res, wpMember[1]);
   if (pathname === '/api/roster' && req.method === 'GET') return handleRoster(req, res);
@@ -3832,8 +3856,12 @@ async function route(req, res){
   const calRoute = calendar.routes[`${req.method} ${pathname}`];
   if (calRoute) return handleCalendar(calRoute, req, res);
 
+  const chatRoute = chatChannels.routes[`${req.method} ${pathname}`];
+  if (chatRoute) return handleSync(chatRoute, req, res);
   const waRoute = whatsapp.routes[`${req.method} ${pathname}`];
   if (waRoute) return handleSync(waRoute, req, res);
+  const needsRoute = needsYou[`${req.method} ${pathname}`];
+  if (needsRoute) return handleSync(needsRoute, req, res);
   const syncRoute = sheetSync.routes[`${req.method} ${pathname}`];
   if (syncRoute) return handleSync(syncRoute, req, res);
   const profileRoute = profile.routes[`${req.method} ${pathname}`];

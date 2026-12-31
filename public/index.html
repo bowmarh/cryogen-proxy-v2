@@ -338,6 +338,7 @@ main{padding-bottom:88px!important}
   <div style="max-width:980px;margin:0 auto">
 
   <div id="page-dashboard" class="page active">
+    <div id="needs-card"></div>
     <div id="club-welcome" style="display:none;margin-bottom:12px;padding:10px 14px;border-radius:10px;background:rgba(var(--accent-rgb),0.1);border:1px solid rgba(var(--accent-rgb),0.25);font-size:14px;font-weight:600"></div>
     <div id="reach-card"></div>
     <div id="install-card"></div>
@@ -402,7 +403,11 @@ main{padding-bottom:88px!important}
       <div><h2 style="font-size:20px;font-weight:900;margin-bottom:4px">Events & Sign-Up</h2><p style="font-size:13px;color:#8b95a5">Race series · team events</p></div>
       <div style="display:flex;gap:8px" id="event-admin-btns"></div>
     </div>
-    <div class="card" style="padding:14px 16px;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-color:rgba(var(--accent-rgb),0.25)">
+    <div id="events-signup-note" class="card" style="display:none;padding:14px 16px;margin-bottom:16px;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-color:rgba(var(--accent-rgb),0.25)">
+      <span style="font-size:13px">🏁 <b>Race sign-ups are all in one place</b> <span style="color:#9ca3af">— ZRL, TTT, Ladder and DIRT are one tap each on your Home screen.</span></span>
+      <button class="btn-cyan" style="width:auto;padding:8px 16px" onclick="pickRaces()">Sign up for races →</button>
+    </div>
+    <div id="events-ttt-moved" class="card" style="padding:14px 16px;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-color:rgba(var(--accent-rgb),0.25)">
       <span style="font-size:13px">🏁 <b>Weekly TTT sign-ups have moved</b> <span style="color:#9ca3af">— pick your preferred teams and see your line-up on the TTT Week page.</span></span>
       <button class="btn-cyan" style="width:auto;padding:8px 16px" onclick="showTab('ttt',[...document.querySelectorAll('#main-nav .navbtn')].find(b=>b.textContent.includes('TTT Week')))">Go to TTT Week →</button>
     </div>
@@ -538,6 +543,7 @@ main{padding-bottom:88px!important}
       <button onclick="loadLive()" style="padding:10px;background:rgba(var(--accent-rgb),0.1);color:var(--accent);border:1px solid rgba(var(--accent-rgb),0.2);border-radius:8px;font-size:13px;font-weight:700">↻ Refresh Live Data</button>
       <div id="sync-card"></div>
       <div id="wa-card"></div>
+      <div id="chat-card"></div>
       <div id="staff-card"></div>
       <div style="display:flex;gap:8px">
         <a href="https://docs.google.com/spreadsheets/d/1HvE7eyOYaWYdJL8zj1GoZIxVa5Qhlx1UTdSHcC0VIbw/edit?gid=1775447185" target="_blank" style="flex:1;display:block;padding:10px;background:rgba(16,185,129,0.1);color:#10B981;border:1px solid rgba(16,185,129,0.2);border-radius:8px;font-size:13px;font-weight:700;text-align:center;text-decoration:none">📊 Open Sheet →</a>
@@ -639,7 +645,7 @@ main{padding-bottom:88px!important}
 <script src="/js/teamchange.js?v=106"></script>
 <script src="/js/cevents.js?v=106"></script>
 <script src="/js/welcome.js?v=106"></script>
-<script src="/js/control.js?v=106"></script><script src="/js/community.js?v=106"></script><script src="/js/simplehome.js?v=106"></script>
+<script src="/js/control.js?v=106"></script><script src="/js/community.js?v=106"></script><script src="/js/simplehome.js?v=106"></script><script src="/js/needsyou.js?v=106"></script>
 <script src="/js/captain.js?v=106"></script>
 <script src="/js/mydetails.js?v=106"></script>
 <script src="/js/planui.js?v=106"></script>

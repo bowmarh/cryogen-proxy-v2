@@ -62,6 +62,7 @@
     const note = stravaNote ? `<div role="status" style="font-size:13px;margin:8px 0 0;color:#d1d5db">${E(stravaNote)}</div>` : '';
     const shell = inner => `<div class="card" style="padding:16px 16px 14px;margin-bottom:16px;border-left:3px solid #FC4C02">${inner}</div>`;
     if (!strava) return '';
+    if (sessionStorage.getItem('assoc') === '1') return '';   // Strava is for full members: Associates see nothing rather than a dead end
     if (!strava.configured) return shell(`${stravaHead()}<div style="font-size:13px;color:#8b95a5;margin-top:10px">${E(strava.detail || 'Strava is not configured yet.')}</div>${note}`);
     if (!strava.connected) return shell(`${stravaHead()}
       <div style="font-size:13px;color:#9ca3af;margin:10px 0 8px">Optional. Your recent rides and your own records on starred climbs stay on this page. Other riders are not loaded.</div>${note}
