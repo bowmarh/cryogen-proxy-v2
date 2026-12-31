@@ -54,37 +54,47 @@
     const m = /#strava=(\w+)/.exec(location.hash || '');
     if (m) { sessionStorage.setItem('cg:strava:note', m[1]); history.replaceState(null, '', location.pathname + location.search); }
   } catch (e) { /* the card still loads */ }
+  const STRAVA_MARK = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" style="display:block"><path fill="#FC4C02" d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169"/></svg>';
+  function stravaHead(pill) {
+    return `<div style="display:flex;align-items:center;gap:10px"><span style="width:36px;height:36px;border-radius:10px;background:rgba(252,76,2,.14);display:flex;align-items:center;justify-content:center;flex:none">${STRAVA_MARK}</span><div style="font-weight:800;font-size:16px;letter-spacing:-.02em;flex:1">Strava</div>${pill || ''}</div>`;
+  }
   function stravaHtml() {
-    const note = stravaNote ? `<div role="status" style="font-size:13px;margin:6px 0">${E(stravaNote)}</div>` : '';
+    const note = stravaNote ? `<div role="status" style="font-size:13px;margin:8px 0 0;color:#d1d5db">${E(stravaNote)}</div>` : '';
+    const shell = inner => `<div class="card" style="padding:16px 16px 14px;margin-bottom:16px;border-left:3px solid #FC4C02">${inner}</div>`;
     if (!strava) return '';
     if (sessionStorage.getItem('assoc') === '1') return '';   // Strava is for full members: Associates see nothing rather than a dead end
-    if (!strava.configured) return `<div class="card" style="padding:14px 16px;margin-bottom:16px"><div style="font-weight:800">Your Strava</div>${note}<div style="font-size:12px;color:#8b95a5;margin-top:4px">${E(strava.detail || 'Strava is not configured yet.')}</div></div>`;
-    if (!strava.connected) return `<div class="card" style="padding:14px 16px;margin-bottom:16px"><div style="font-weight:800">Your Strava</div>${note}
-      <div style="font-size:12px;color:#8b95a5;margin:4px 0 8px">Optional. Your recent rides and your own personal records on starred climbs show on this page only. Other riders and public leaderboards are not loaded.</div>
-      <label style="display:block;font-size:13px"><input id="strava-consent" type="checkbox"/> ${E(strava.consentText || '')}</label>
-      <button type="button" style="${btn};margin-top:8px" onclick="stravaConnect()">Connect Strava</button>
-      <div id="strava-msg" role="status" style="font-size:12px;color:#8b95a5;margin-top:6px"></div></div>`;
-    const club = strava.inClub === true ? 'You are in the CRYO-GEN Strava club.' : strava.inClub === false ? 'Connected, but this Strava account is not in the CRYO-GEN club yet.' : 'Connected. The club check did not answer just now.';
+    if (!strava.configured) return shell(`${stravaHead()}<div style="font-size:13px;color:#8b95a5;margin-top:10px">${E(strava.detail || 'Strava is not configured yet.')}</div>${note}`);
+    if (!strava.connected) return shell(`${stravaHead()}
+      <div style="font-size:13px;color:#9ca3af;margin:10px 0 8px">Optional. Your recent rides and your own records on starred climbs stay on this page. Other riders are not loaded.</div>${note}
+      <label style="display:block;font-size:13px;line-height:1.4"><input id="strava-consent" type="checkbox"/> ${E(strava.consentText || '')}</label>
+      <button type="button" style="margin-top:10px;padding:8px 14px;font-size:13px;font-weight:800;border:0;border-radius:8px;background:#FC4C02;color:#fff;cursor:pointer" onclick="stravaConnect()">Connect with Strava</button>
+      <div id="strava-msg" role="status" style="font-size:12px;color:#8b95a5;margin-top:6px"></div>`);
+    const club = strava.inClub === true ? 'In the CRYO-GEN club' : strava.inClub === false ? 'Not in the club yet' : 'Club check unavailable';
+    const pill = `<span style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:99px;background:rgba(16,185,129,.15);color:#34d399">${E(club)}</span>`;
     const latest = (strava.rides || [])[0];
     const failed = strava.detail && /did not|slow down/.test(strava.detail);
+    const stat = (k, v) => `<div><div style="font-size:15px;font-weight:800">${E(v)}</div><div style="font-size:11px;color:#8b95a5;text-transform:uppercase;letter-spacing:.04em">${k}</div></div>`;
     const head = latest
-      ? `<div style="font-size:18px;font-weight:800;line-height:1.25;margin-top:4px">${E(latest.name)}</div><div style="font-size:13px;color:#9ca3af">${E(latest.when)} · ${E(latest.km)} km${latest.minutes != null ? ' · ' + E(latest.minutes) + ' min' : ''}</div>`
-      : `<div style="font-size:13px;color:#8b95a5;margin-top:6px">${failed ? E(strava.detail) : (strava.activityAccess === false ? 'Strava did not share your private rides, so this list is empty.' : 'No recent activities on this account.')}</div>`;
-    const older = (strava.rides || []).slice(1).map(r => `<div style="font-size:13px;padding:3px 0;color:#9ca3af">${E(r.when)} · ${E(r.name)} · ${E(r.km)} km${r.minutes != null ? ` · ${E(r.minutes)} min` : ''}</div>`).join('');
+      ? `<div style="margin-top:12px;padding:12px 14px;border-radius:12px;background:rgba(252,76,2,.08);border:1px solid rgba(252,76,2,.22)">
+          <div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#FC4C02">Latest ride</div>
+          <div style="font-size:17px;font-weight:800;line-height:1.25;margin-top:2px">${E(latest.name)}</div>
+          <div style="display:flex;gap:18px;margin-top:8px">${stat('Date', latest.when)}${stat('Distance', latest.km + ' km')}${latest.minutes != null ? stat('Time', latest.minutes + ' min') : ''}</div>
+        </div>`
+      : `<div style="font-size:13px;color:#8b95a5;margin-top:10px">${failed ? E(strava.detail) : (strava.activityAccess === false ? 'Strava did not share your private rides, so this list is empty.' : 'No recent activities on this account.')}</div>`;
+    const older = (strava.rides || []).slice(1).map(r => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:6px 0;border-top:1px solid rgba(255,255,255,.06)"><span style="min-width:0">${E(r.name)}</span><span style="color:#8b95a5;white-space:nowrap">${E(r.when)} · ${E(r.km)} km</span></div>`).join('');
     const clock = s => { const m = Math.floor(s / 60), sec = s % 60; return m + ':' + String(sec).padStart(2, '0'); };
-    const segs = (strava.segments || []).map(s => `<div style="font-size:13px;padding:3px 0">${E(s.name)} · ${E(s.km)} km · ${s.prSeconds != null ? E(clock(s.prSeconds)) + (s.prDate ? ' on ' + E(s.prDate) : '') : 'no PR yet'}</div>`).join('');
+    const segs = (strava.segments || []).map(s => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:6px 0;border-top:1px solid rgba(255,255,255,.06)"><span>${E(s.name)} <span style="color:#8b95a5">${E(s.km)} km</span></span><span style="font-variant-numeric:tabular-nums;font-weight:700">${s.prSeconds != null ? E(clock(s.prSeconds)) : '—'}</span></div>`).join('');
     const scopeNote = strava.segmentAccess === false ? '<div style="font-size:13px;color:#FBBF24;margin-top:8px">Segment records need the extra Strava permission.</div>' : '';
-    const upgrade = strava.activityAccess === false ? `<button type="button" style="${btn};margin-top:8px" onclick="stravaUpgrade()">Include rides set to Only You</button>` : '';
-    return `<div class="card" style="padding:14px 16px;margin-bottom:16px"><div style="font-weight:800">Your Strava</div>${note}
-      <div style="font-size:13px;margin:6px 0">${E(club)} ${strava.inClub === false && strava.clubUrl ? `<a href="${E(strava.clubUrl)}" target="_blank" rel="noopener">Open the club</a>` : ''}</div>
+    const upgrade = strava.activityAccess === false ? '<button type="button" style="' + btn + ';margin-top:8px" onclick="stravaUpgrade()">Include rides set to Only You</button>' : '';
+    return shell(`${stravaHead(pill)}${note}
+      ${strava.inClub === false && strava.clubUrl ? `<div style="margin-top:6px"><a href="${E(strava.clubUrl)}" target="_blank" rel="noopener" style="font-size:12px;color:#FC4C02;font-weight:700">Open the club on Strava</a></div>` : ''}
       ${head}
-      ${older}
-      <div style="font-size:12px;font-weight:700;margin:10px 0 2px">Your starred climbs</div>
-      ${segs || '<div style="font-size:13px;color:#8b95a5">Star a cycling segment on Strava and your own PR will show here.</div>'}
+      ${older ? `<div style="margin-top:8px">${older}</div>` : ''}
+      <div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#8b95a5;margin:14px 0 2px">Starred climbs</div>
+      ${segs || '<div style="font-size:13px;color:#8b95a5;padding-top:4px">Star a cycling segment on Strava and your own PR will show here.</div>'}
       ${scopeNote}
-      ${upgrade}
-      <div style="font-size:11px;color:#8b95a5;margin-top:6px">Only you see this. A new ride shows the next time you open the app. Other riders, maps and the public leaderboard are not loaded.</div>
-      <button type="button" style="${btn};margin-top:8px" onclick="stravaDisconnect()">Disconnect Strava</button></div>`;
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">${upgrade}<button type="button" style="${btn}" onclick="stravaDisconnect()">Disconnect</button></div>
+      <div style="font-size:11px;color:#8b95a5;margin-top:8px">Only you see this. A new ride shows the next time you open the app.</div>`);
   }
   async function loadStrava() {
     const el = document.getElementById('strava-card'); if (!el) return;
@@ -92,7 +102,7 @@
       const n = sessionStorage.getItem('cg:strava:note');
       if (n) { sessionStorage.removeItem('cg:strava:note'); stravaNote = { ok: 'Strava connected. Your rides and your own segment records stay on your page.', denied: 'No problem, nothing was connected.', expired: 'That Strava link timed out. Please try again.', not_configured: 'Strava is not configured yet, so nothing was connected.', failed: 'Strava did not confirm that connection. Please try again.' }[n] || ''; }
     } catch (e) { /* no note */ }
-    try { strava = await api('/api/me/strava'); el.innerHTML = stravaHtml(); } catch (e) { el.innerHTML = `<div class="card" style="padding:14px 16px;margin-bottom:16px"><div style="font-weight:800">Your Strava</div><div style="font-size:13px;color:#8b95a5;margin-top:6px">${E(e.message || 'Strava did not load. Your connection is still saved.')}</div></div>`; }
+    try { strava = await api('/api/me/strava'); el.innerHTML = stravaHtml(); } catch (e) { el.innerHTML = `<div class="card" style="padding:16px;margin-bottom:16px;border-left:3px solid #FC4C02"><div style="display:flex;align-items:center;gap:10px"><span style="width:36px;height:36px;border-radius:10px;background:rgba(252,76,2,.14);display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FC4C02" d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169"/></svg></span><div style="font-weight:800;font-size:16px">Strava</div></div><div style="font-size:13px;color:#8b95a5;margin-top:10px">${E(e.message || 'Strava did not load. Your connection is still saved.')}</div></div>`; }
   }
   window.stravaConnect = async () => {
     const msg = document.getElementById('strava-msg');
