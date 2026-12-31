@@ -25,7 +25,7 @@ const WELLNESS = [
 function make(env = {}, fetchImpl) {
   const db = {}, redis = async cmds => cmds.map(c => h.redisRun(db, c)), calls = [];
   const states = {};
-  const iv = require('../lib/intervals')({ redis, HttpError,
+  const iv = require('../lib/intervals')({ redis, HttpError, isStaff: req => !!req && req.role === 'admin',
     signState: p => { const k = `s${Object.keys(states).length}`; states[k] = p; return k; },
     readState: t => states[t] || null,
     siteUrl: 'https://club.cryogen.team',
@@ -68,7 +68,8 @@ test('callback: the code is exchanged and the token is sealed server-side, never
   assert.equal(db['cg:intervals:last'], 'i114320');
   assert.equal(await iv.callback({ code: 'auth-code', state }), 'expired', 'a connect link works once');
   const status = await iv.routes['GET /api/intervals/status']();
-  assert.deepEqual(status, { configured: true, connected: true, athleteId: 'i114320', athleteName: 'Rick Bowman' });
+  assert.deepEqual(status, { configured: true, connected: true }, 'the public sees only that it is connected');
+  assert.deepEqual(await iv.routes['GET /api/intervals/status']({ role: 'admin' }), { configured: true, connected: true, athleteId: 'i114320', athleteName: 'Rick Bowman' });
 });
 
 test('callback: a denied authorisation, a bad state and a failing token endpoint are all reported, not stored', async () => {
@@ -147,7 +148,7 @@ test('through the app: connect redirects to Intervals.icu, a bad callback state 
     const denied = await app.get('/api/intervals/callback?error=access_denied&state=nonsense');
     assert.deepEqual([denied.status, denied.location], [302, '/#intervals=denied']);
     assert.deepEqual((await app.get('/api/intervals/verify')).body, { connected: false, hasData: false, days: 0, latest: null, fields: { ctl: false, atl: false, spo2: false } });
-    assert.deepEqual((await app.get('/api/intervals/status')).body, { configured: true, connected: false, athleteId: null, athleteName: '' });
+    assert.deepEqual((await app.get('/api/intervals/status')).body, { configured: true, connected: false });
   } finally {
     await app.close();
   }

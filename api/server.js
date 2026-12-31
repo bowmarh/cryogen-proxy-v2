@@ -336,7 +336,8 @@ function linkOrEmpty(value){
 // ── Shared-data routes ─────────────────────────────────────
 // Every write returns the full, fresh state so the page can re-render from it.
 const DATA_ROUTES = {
-  'GET /api/state': async () => loadState(),
+  // The sign-up lists carry names and Zwift IDs, so with member login on (the live setting) they are for signed-in people only.
+  'GET /api/state': async req => { if (memberLoginRequired() && !roleFromRequest(req) && !memberFromRequest(req)) throw new HttpError(401, 'Please sign in with your cryogen.team account.'); return loadState(); },
 
   'POST /api/signups': async (req, body) => {
     const s = series(body.series);
@@ -2150,6 +2151,8 @@ function uniqueMembers(list){
 }
 
 async function handleRoster(req, res){
+  // Signed out (login screen) there is nothing to show: the roster and member list are for signed-in people only.
+  if (memberLoginRequired() && !roleFromRequest(req) && !memberFromRequest(req)) return sendJSON(res, 200, { riders: [], members: undefined, membersAvailable: false, locked: true, roster: null });
   const { riders, ridersUpdatedAt, ridersStale, members: allMembers, membersError } = await fetchRoster();
   const members = allMembers && uniqueMembers(allMembers);
   const staff = ['admin', 'mod'].includes(roleFromRequest(req));
@@ -3436,7 +3439,7 @@ const zwiftLink = require('../lib/zwiftlink')({ redis, HttpError, requireRole, m
   readState: token => { const sess = sessionFromRequest({ headers: { authorization: `Bearer ${token}` } }); return sess && sess.role === 'zwiftlink-state' ? sess : null; } });
 const rides = require('../lib/rides')({ redis, HttpError, memberFromRequest });   // recent rides, ride streaks, power trends and the opt-in club board, all from Zwift Link data
 const people = require('../lib/people')({ redis, HttpError, requireRole, memberFromRequest, roleFromRequest, roster: fetchRoster, wpUsers: fetchWpUsers, loadLinks: () => comms.loadLinks(), siteUrl: SITE_URL });   // 👥 people directory, search and cards
-const intervals = require('../lib/intervals')({ redis, HttpError, siteUrl: SITE_URL,   // Cadence customers connect their Intervals.icu account (OAuth); the app reads their training and wellness
+const intervals = require('../lib/intervals')({ redis, HttpError, siteUrl: SITE_URL, isStaff: req => ['admin', 'mod'].includes(roleFromRequest(req)),   // Cadence customers connect their Intervals.icu account (OAuth); the app reads their training and wellness
   onConnect: (email, athleteId) => cadenceCustomers.setAthlete(email, athleteId),
   signState: payload => signToken('intervals-state', payload),
   readState: token => { const sess = sessionFromRequest({ headers: { authorization: `Bearer ${token}` } }); return sess && sess.role === 'intervals-state' ? sess : null; } });
