@@ -45,3 +45,23 @@ test('the real app: rider of the month is visible to riders and Associates, sugg
   assert.equal((await app.get('/api/spotlight', { token: rider })).body.pick.name, 'Test Rider');
   await app.post('/api/spotlight/clear', { month }, { token: admin });
 });
+
+test('the real app: Race Ready path is for signed-in riders and Associates, ticks stick, practice races are flagged by staff', async () => {
+  const assoc = await app.memberSession('3081', { name: 'Path Pat', associate: true });
+  assert.equal((await app.get('/api/racepath', { token: null })).status, 401);
+  let v = await app.get('/api/racepath', { token: assoc }); assert.equal(v.status, 200); assert.ok(v.body.stage >= 1 && v.body.items.length === 6);
+  v = await app.post('/api/racepath/tick', { id: 'kit', done: true }, { token: assoc }); assert.equal(v.body.items.find(i => i.id === 'kit').done, true);
+  const e = await app.post('/api/cevents/save', { title: 'Practice crit', start: '2020-01-01', status: 'open', practice: true }, { token: admin });
+  assert.equal(e.status, 200); assert.equal(e.body.event.practice, true);
+  const future = await app.post('/api/cevents/save', { title: 'Practice later', start: '2099-01-01', status: 'open', practice: true }, { token: admin });
+  const sign = (id, status) => { app.world.db[`cg:cev:in:${id}`] = { '3081': JSON.stringify({ key: '3081', zwid: '3081', name: 'Path Pat', status, at: '2019-12-01T00:00:00Z' }) }; };   // answers given before it closed
+  sign(e.body.event.id, 'in'); sign(future.body.event.id, 'in');
+  v = await app.get('/api/racepath', { token: assoc }); assert.equal(v.body.practice.done, 1, 'only the practice race that has happened counts');
+});
+
+test('the real app: staff see the Race Ready counts, riders do not, and the hourly job runs', async () => {
+  const rider = await app.memberSession('3091', { name: 'Just A Rider' });
+  const s = await app.get('/api/racepath/staff', { token: admin }); assert.equal(s.status, 200); assert.equal(s.body.counts.length, 4);
+  assert.ok([401, 403].includes((await app.get('/api/racepath/staff', { token: rider })).status));
+  const t = await app.call('GET', '/api/cron/tick', { headers: { Authorization: 'Bearer cron-secret' } }); assert.equal(t.status, 200);
+});
