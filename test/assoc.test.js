@@ -142,6 +142,21 @@ test('approving follows the website rule: a rider the website holds as Associate
   assert.equal((await app.get('/api/assoc/status', { token: t })).body.associate, false);
 });
 
+test('staff can move riders who are Full in the app but Associate on the website back to waiting', async () => {
+  world.members.push({ id: 71, zwift_id: '5571', name: 'Drift Dan', status: 'active', tier: 'associate', offboard_discord: '0', offboard_fb: '0', offboard_zp: '0' });
+  (app.world.db['cg:assoc:full'] = app.world.db['cg:assoc:full'] || {})['5571'] = JSON.stringify({ at: new Date().toISOString(), by: 'admin' });
+  await app.post('/api/members/5571', { tier: 'associate' }, { token: admin });   // marks the member list as changed so it is read fresh
+  const l = (await app.get('/api/assoc/list', A())).body;
+  assert.deepEqual(l.outOfSync.map(x => x.zwid), ['5571']);
+  const t = await app.memberSession('1001', { name: 'Plain Member' });
+  assert.ok([401, 403].includes((await app.post('/api/assoc/resync', {}, { token: t })).status), 'staff only');
+  const r = await post('/api/assoc/resync', {});
+  assert.deepEqual(r.body.moved.map(x => x.zwid), ['5571']);
+  const l2 = (await app.get('/api/assoc/list', A())).body;
+  assert.deepEqual(l2.outOfSync, []);
+  assert.equal(l2.rows.find(x => x.zwid === '5571').request.status, 'waiting');
+});
+
 test('a declined request keeps the note, and the weekly digest nudges staff about waiting and ready associates', async () => {
   const t = await nora();
   await status(t);
