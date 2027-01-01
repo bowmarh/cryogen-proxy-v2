@@ -163,7 +163,8 @@ test('rider milestones for riders who opted in, a tip of the week (only with the
   const store = {}, redis = async cmds => cmds.map(([c, k, ...a]) => { const hh = store[k] = store[k] || {}; if (c === 'GET') return null; if (c === 'HGETALL') return Object.entries(hh).flat(); if (c === 'HSETNX') { if (a[0] in hh) return 0; hh[a[0]] = a[1]; return 1; } if (c === 'HSET') { hh[a[0]] = a[1]; return 1; } if (c === 'HDEL') { delete hh[a[0]]; return 1; } return null; });
   let riders = [{ riderId: 9, name: 'Ann Able', race: { finishes: 9, wins: 0, podiums: 0 } }, { riderId: 8, name: 'Not Featured', race: { finishes: 9, wins: 0, podiums: 0 } }], aiOn = true, totals = new Map([['ann able', 9]]);
   await redis([['HSET', 'cg:studio:feature', '9', '{}']]);
-  const studio = create({ rideTotals: async () => totals, redis, HttpError: Error, requireRole() {}, memberFromRequest: () => null, ai: { available: async () => aiOn, enabled: () => aiOn, json: () => null }, fetchRoster: async () => ({ riders }), zrl: { load: async () => ({ round: null }) }, ladder: { allMatches: async () => [] }, drs: { allStages: async () => [] }, adminReq: () => ({}), discord: async () => true, siteUrl: 'https://club.test',
+  let promoted = new Map();
+  const studio = create({ rideTotals: async () => totals, promotedRacers: async () => promoted, redis, HttpError: Error, requireRole() {}, memberFromRequest: () => null, ai: { available: async () => aiOn, enabled: () => aiOn, json: () => null }, fetchRoster: async () => ({ riders }), zrl: { load: async () => ({ round: null }) }, ladder: { allMatches: async () => [] }, drs: { allStages: async () => [] }, adminReq: () => ({}), discord: async () => true, siteUrl: 'https://club.test',
     publicClub: async () => ({ ladder: [{ team: 'CRYO-GEN', won: 5, lost: 2 }], podium: [{ division: 'Division 1', top: [{ rank: 1, team: 'Alpha', points: 30 }] }], drs: [{ team: 'CRYO-GEN', teamPoints: 120 }] }), weekInfo: async () => ({}) });
   const sat = Date.parse('2026-11-07T09:00:00Z');
   assert.deepEqual((await studio.findEvents(sat)).map(e => e.kind), [], 'the first sight of a rider is only the starting point');
@@ -173,6 +174,8 @@ test('rider milestones for riders who opted in, a tip of the week (only with the
   assert.deepEqual(ms.map(e => e.key).sort(), ['milestone:9:podium:1', 'milestone:9:races:10', 'milestone:9:rides:10', 'milestone:9:win:1'], 'only the rider who opted in');
   assert.ok(ms.every(e => e.zwids[0] === '9' && /\{R1\}/.test(e.facts.milestone)) && !JSON.stringify(ms).includes('Ann Able'), 'the name is not in the facts');
   assert.deepEqual((await studio.findEvents(sat)).filter(e => e.kind === 'milestone'), [], 'the same milestone is not found twice');
+  promoted = new Map([['9', 'x'], ['8', 'x']]);
+  assert.deepEqual((await studio.findEvents(sat)).filter(e => e.kind === 'milestone').map(e => e.key), ['milestone:9:racer:1'], 'a promoted racer who opted in gets a draft (deduped by key later)');
   const thu = Date.parse('2026-11-05T09:00:00Z'), tip = (await studio.findEvents(thu)).find(e => e.kind === 'weekly_tip');
   assert.ok(tip && tip.needsAi && tip.key === 'tip:2026-11-02' && tip.facts.theme);
   const first = new Date('2026-12-01T09:00:00Z').getTime(), rec = (await studio.findEvents(first)).find(e => e.kind === 'month_recap');

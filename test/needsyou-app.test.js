@@ -58,3 +58,10 @@ test('the real app: Race Ready path is for signed-in riders and Associates, tick
   sign(e.body.event.id, 'in'); sign(future.body.event.id, 'in');
   v = await app.get('/api/racepath', { token: assoc }); assert.equal(v.body.practice.done, 1, 'only the practice race that has happened counts');
 });
+
+test('the real app: staff see the Race Ready counts, riders do not, and the hourly job runs', async () => {
+  const rider = await app.memberSession('3091', { name: 'Just A Rider' });
+  const s = await app.get('/api/racepath/staff', { token: admin }); assert.equal(s.status, 200); assert.equal(s.body.counts.length, 4);
+  assert.ok([401, 403].includes((await app.get('/api/racepath/staff', { token: rider })).status));
+  const t = await app.call('GET', '/api/cron/tick', { headers: { Authorization: 'Bearer cron-secret' } }); assert.equal(t.status, 200);
+});
