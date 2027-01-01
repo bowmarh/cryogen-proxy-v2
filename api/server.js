@@ -2915,7 +2915,7 @@ const ASSOCIATE_ALLOWED = new Set(['GET /api/cevents', 'POST /api/cevents/signup
   'GET /api/ttt', 'GET /api/ttt/mine', 'GET /api/ttt/season', 'GET /api/ttt/archive', 'POST /api/ttt/signup', 'POST /api/ttt/withdraw', 'POST /api/ttt/repeat',
   'GET /api/zrl', 'GET /api/zrl/mine', 'GET /api/zrl/standings', 'GET /api/zrl/links', 'GET /api/feed', 'GET /api/streams', 'POST /api/zrl/signup', 'POST /api/zrl/withdraw', 'POST /api/zrl/availability',
   'POST /api/signups', 'POST /api/rsvps', 'POST /api/rsvps/cancel', 'POST /api/rsvps/guest', 'POST /api/rsvps/guest/remove', 'GET /api/polls', 'POST /api/polls/vote', 'GET /api/people/card', 'GET /api/me/pace', 'GET /api/me/checkin', 'POST /api/me/checkin', 'GET /api/me/ridegoal', 'POST /api/me/ridegoal', 'GET /api/rideideas', 'POST /api/rideideas', 'POST /api/rideideas/vote', 'POST /api/rideideas/remove', 'GET /api/notices', 'POST /api/notices/ack', 'GET /api/rides/rideon', 'GET /api/rides/club-streak', 'POST /api/rides/rideon', 'GET /api/rides/photos', 'POST /api/rides/photos', 'POST /api/rides/photos/remove',
-  'GET /api/me/week', 'GET /api/club-calendar', 'POST /api/club-calendar/going', 'GET /api/me/tz', 'POST /api/me/tz', 'GET /api/me/calendar', 'POST /api/me/calendar', 'POST /api/me/calendar/remove', 'GET /api/spotlight', 'GET /api/push/status', 'POST /api/push/subscribe', 'POST /api/push/unsubscribe', 'GET /api/me/quiet', 'GET /api/me/notify', 'POST /api/me/notify', 'POST /api/me/quiet', 'GET /api/me/away', 'POST /api/me/away', 'GET /api/me/discord', 'GET /api/me/discord/start', 'POST /api/me/discord', 'POST /api/me/discord/verify', 'POST /api/me/discord/prefs', 'POST /api/me/discord/remove', 'POST /api/me/discord/test', 'GET /api/assoc/status', 'POST /api/assoc/discord', 'POST /api/assoc/request', 'GET /api/me/signups', 'POST /api/me/signups', 'POST /api/me/zrl-details']);
+  'GET /api/me/week', 'GET /api/club-calendar', 'POST /api/club-calendar/going', 'GET /api/me/tz', 'POST /api/me/tz', 'GET /api/me/calendar', 'POST /api/me/calendar', 'POST /api/me/calendar/remove', 'GET /api/spotlight', 'GET /api/racepath', 'POST /api/racepath/tick', 'GET /api/push/status', 'POST /api/push/subscribe', 'POST /api/push/unsubscribe', 'GET /api/me/quiet', 'GET /api/me/notify', 'POST /api/me/notify', 'POST /api/me/quiet', 'GET /api/me/away', 'POST /api/me/away', 'GET /api/me/discord', 'GET /api/me/discord/start', 'POST /api/me/discord', 'POST /api/me/discord/verify', 'POST /api/me/discord/prefs', 'POST /api/me/discord/remove', 'POST /api/me/discord/test', 'GET /api/assoc/status', 'POST /api/assoc/discord', 'POST /api/assoc/request', 'GET /api/me/signups', 'POST /api/me/signups', 'POST /api/me/zrl-details']);
 async function handleAssoc(assocRoute, req, res){
   const body = req.method === 'POST' ? await readJSONBody(req) : {};
   const result = await assocRoute(req, body, parseRequestUrl(req).query);
@@ -3114,6 +3114,12 @@ const sheetSync = require('../lib/sheetsync')({
   },
 });
 // Member of the month (lib/spotlight.js): suggestions for staff, one pick, a Home card and one Discord post.
+// Race Ready path (lib/racepath.js): the step between social riding and racing, worked out from rides, the checklist and practice races.
+const racePath = require('../lib/racepath')({ redis, HttpError, memberFromRequest,
+  rideCount: async name => (await rideOn.rideTotals()).get(String(name || '').replace(/\s+/g, ' ').trim().toLowerCase()) || 0,
+  raceFacts: async z => { const [{ riders }, teams] = await Promise.all([fetchRoster(), onboarding.teamSets()]), r = (riders || []).find(x => String(x.riderId) === String(z));
+    return { raced: !!(r && r.race && Number(r.race.finishes) > 0), onTeam: teams.has(String(z)), cat: !!(r && ((r.race && r.race.current && r.race.current.mixed && r.race.current.mixed.category) || r.zpCategory)) }; },
+  practiceDone: z => customEvents.practiceDone(z) });
 const spotlight = require('../lib/spotlight')({ redis, HttpError, requireRole, memberFromRequest, siteUrl: SITE_URL, discord, discordEscape, monthFacts: (ym, now) => rideOn.monthFacts(ym, now), dutiesIn: (ym, now) => cover.dutiesIn(ym, now) });
 // "Needs you": everything waiting on a person, gathered from the parts of the app that already know (lib/needsyou.js).
 const needsYou = require('../lib/needsyou')({
@@ -3872,6 +3878,8 @@ async function route(req, res){
   if (chatRoute) return handleSync(chatRoute, req, res);
   const waRoute = whatsapp.routes[`${req.method} ${pathname}`];
   if (waRoute) return handleSync(waRoute, req, res);
+  const pathRoute = racePath.routes[`${req.method} ${pathname}`];
+  if (pathRoute) return handleSync(pathRoute, req, res);
   const spotRoute = spotlight.routes[`${req.method} ${pathname}`];
   if (spotRoute) return handleSync(spotRoute, req, res);
   const needsRoute = needsYou[`${req.method} ${pathname}`];
