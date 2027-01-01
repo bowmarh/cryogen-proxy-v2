@@ -1201,10 +1201,12 @@ async function applyAccessBadge(){
 // ── Navigation ─────────────────────────────────────────────
 function showTab(id,btn){
   try{ if(window.QuickFind&&QuickFind.note) QuickFind.note(id); }catch(e){}
+  const pg=document.getElementById('page-'+id); if(!pg) return;   // an unknown page: stay where we are
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.navbtn').forEach(b=>b.classList.remove('active'));
-  document.getElementById('page-'+id).classList.add('active');
-  btn.classList.add('active');
+  pg.classList.add('active');
+  btn=btn||document.getElementById('nav-'+id);   // some callers pass no button, or one this sign-in does not show
+  if(btn) btn.classList.add('active');
   if(id==='dashboard')loadResults();
   if(id==='events'){renderEvents();if(window.CEvents)CEvents.load();}
   if(id==='profile')renderProfile(); if(id==='profile'&&role==='member'&&window.MemberCards) MemberCards.loadMyData();
