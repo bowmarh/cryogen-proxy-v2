@@ -2906,6 +2906,8 @@ const assoc = require('../lib/assoc')({
   },
   inClub: async zwid => { try { return (await fetchRoster()).riders.some(r => String(r.riderId) === String(zwid)); } catch (e) { return false; } },
   setWpTier: zwid => wpSaveMember(zwid, { tier: 'full' }),
+  // The website's view of a rider: 'full', 'associate', or null when it holds no record. Throws when the member list is not available, so nothing is approved blind.
+  wpTierOf: async zwid => { const { members } = await fetchRoster(); if (!Array.isArray(members)) throw new HttpError(503, 'The website member list is not reachable right now. Try again in a minute.'); const m = uniqueMembers(members).find(x => String(x.zwift_id) === String(zwid)); return m ? (normTier(m.tier) === 'full' ? 'full' : 'associate') : null; },
   discordLinked: zwid => comms.linkedVerified(zwid),
   rosterMembers: async () => (await fetchRoster()).members,
 });

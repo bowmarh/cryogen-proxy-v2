@@ -121,13 +121,25 @@ test('staff see the pipeline, approve (which unlocks the rider at once) or decli
   assert.equal((await app.get('/api/me', { token: await app.memberSession('5551', { name: 'Newbie Nora', associate: true }) })).body.associate, false, 'and stays full at the next sign-in');
 });
 
-test('approving also sets the tier to full in WordPress when the rider has a record', async () => {
+test('approving follows the website rule: a rider the website holds as Associate waits for ZwiftPower, nothing is forced, and they are welcomed once the website says Full', async () => {
   world.members.push({ id: 61, zwift_id: '5561', name: 'Record Rhea', status: 'active', tier: 'associate', offboard_discord: '0', offboard_fb: '0', offboard_zp: '0' });
   const t = await app.memberSession('5561', { name: 'Record Rhea' });
   assert.equal((await app.get('/api/me', { token: t })).body.associate, true);
+  app.world.patches.length = 0; app.world.discord.length = 0;
   const ap = await post('/api/assoc/approve', { zwid: '5561' });
-  assert.equal(ap.body.wordpress, 'saved');
-  assert.deepEqual(app.world.patches.map(p => [p.id, p.body]), [['61', { tier: 'full' }]]);
+  assert.deepEqual([ap.status, ap.body.waiting, ap.body.wordpress], [200, true, 'waiting']);
+  assert.equal(app.world.patches.length, 0, 'the website is never asked to break its own rule');
+  assert.equal(app.world.discord.some(p => /Welcome Record Rhea/.test(p.body.content)), false, 'no welcome yet');
+  assert.equal((await app.get('/api/me', { token: t })).body.associate, true, 'still an associate in the app too');
+  assert.equal((await app.get('/api/assoc/status', { token: t })).body.request.status, 'waiting');
+  assert.equal((await app.get('/api/assoc/list', A())).body.rows.find(r => r.zwid === '5561').request.status, 'waiting');
+  // the website now says Full (ZwiftPower synced): the next hourly check welcomes them
+  await app.post('/api/members/5561', { tier: 'associate' }, { token: admin });   // any staff save marks the member list as changed, so the next read is fresh
+  world.members.find(m => m.zwift_id === '5561').tier = 'full';
+  process.env.CRON_CLOCK_MS = String(Date.now() + 3 * 3600000);
+  await app.call('GET', '/api/cron/tick', { headers: { Authorization: 'Bearer cron-secret' } }); delete process.env.CRON_CLOCK_MS;
+  assert.ok(app.world.discord.some(p => p.channel === 'public' && /Welcome Record Rhea/.test(p.body.content)), 'welcomed once the website says Full');
+  assert.equal((await app.get('/api/assoc/status', { token: t })).body.associate, false);
 });
 
 test('a declined request keeps the note, and the weekly digest nudges staff about waiting and ready associates', async () => {

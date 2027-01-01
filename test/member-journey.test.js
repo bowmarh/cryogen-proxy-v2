@@ -53,17 +53,16 @@ test('a Zwift ID that is not a number can never be a sign-in', async () => {
   }
 });
 
-test('staff approve: full at once, and the tier is saved in WordPress as full', async () => {
+test('staff approve: the website rule wins, so the rider waits for ZwiftPower and nothing is forced on WordPress', async () => {
   signup('8800105', 'Approve Ann');
   await ping({ event: 'member_updated', ts: now() });
   const { token } = await sso('8800105', 'Approve Ann');
   assert.equal((await app.get('/api/cover', { token })).status, 403, 'an associate is held back from full-member pages');
   const ap = await app.post('/api/assoc/approve', { zwid: '8800105' }, { token: admin });
   assert.equal(ap.status, 200, JSON.stringify(ap.body));
-  assert.notEqual((await app.get('/api/cover', { token })).status, 403, 'unlocked in the same session');
-  assert.ok(world.patches.some(p => p.body && p.body.tier === 'full'), 'WordPress was told: ' + JSON.stringify(world.patches));
-  const again = await sso('8800105', 'Approve Ann');
-  assert.equal((await app.get('/api/me', { token: again.token })).body.associate, false, 'and stays full at the next sign-in');
+  assert.equal(ap.body.waiting, true);
+  assert.equal((await app.get('/api/cover', { token })).status, 403, 'still held back until the website says Full');
+  assert.equal(world.patches.some(p => p.body && p.body.tier === 'full'), false, 'WordPress is never told to break its own rule');
 });
 
 test('a member who left cannot get in; if they come back (status active again) the next ping lets them in', async () => {
