@@ -109,3 +109,15 @@ test('a refused WordPress call says who WordPress thinks the app is', async () =
   await assert.rejects(() => mk({ name: 'Helper', roles: ['subscriber'] }).routes['POST /api/wpsync/plan']({ role: 'admin' }, { id: '1' }), /sees the app as "Helper".*not an Administrator/);
   await assert.rejects(() => mk(null).routes['POST /api/wpsync/plan']({ role: 'admin' }, { id: '1' }), /did not recognise the app login/);
 });
+
+test('when the host blocks the WordPress users list, the preview falls back to the site email list', async () => {
+  const fetchImpl = async url => {
+    if (/user-emails/.test(url)) return { ok: true, status: 200, json: async () => [{ id: 7, name: 'Ann Able', email: 'ann@x.test' }] };
+    return { ok: false, status: 401, json: async () => ({ code: 'rest_user_cannot_view', message: 'not allowed to access users without authentication' }) };
+  };
+  const mk = list => createWpSync({ redis: async () => [], HttpError, requireRole: () => {}, join: { list: async () => list }, wpSite: () => 'https://wp.test', wpAuth: () => 'u:p', discord: async () => true, fetchImpl });
+  const known = await mk([{ id: '1', name: 'Ann Able', email: 'ANN@x.test' }]).routes['POST /api/wpsync/plan']({ role: 'admin' }, { id: '1' });
+  assert.deepEqual([known.exists, known.existingId], [true, 7], 'an account with that email is found');
+  const fresh = await mk([{ id: '2', name: 'New Person', email: 'new@x.test' }]).routes['POST /api/wpsync/plan']({ role: 'admin' }, { id: '2' });
+  assert.deepEqual([fresh.exists, fresh.username], [false, 'new.person']);
+});
