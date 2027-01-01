@@ -6,6 +6,16 @@ const h = require('./helpers');
 
 const UID = '11111111-2222-4333-8444-555555555555', NID = n => `aaaaaaaa-bbbb-4ccc-8ddd-${String(n).padStart(12, '0')}`;
 const jwt = sub => `x.${Buffer.from(JSON.stringify({ sub })).toString('base64url')}.y`;
+// Connect and webhooks kick off profile pulls without awaiting them. Wait for the stored result instead of a fixed sleep.
+async function waitFor(check, label) {
+  const start = Date.now();
+  for (;;) {
+    const value = await check();
+    if (value) return value;
+    if (Date.now() - start > 2000) throw new Error(`timed out waiting for ${label}`);
+    await new Promise(r => setTimeout(r, 5));
+  }
+}
 function make(env = {}, fetchImpl, customers) {
   const db = {}, redis = async cmds => cmds.map(c => h.redisRun(db, c)), calls = [];
   const states = {};
@@ -70,10 +80,10 @@ test('activities: connecting subscribes, an ActivitySaved is fetched and kept as
   const { z, db } = make({ ZWIFT_LINK_API_BASE: 'https://api.test/' }, f);
   const q = new URL((await z.routes['GET /api/me/zwiftlink/start']({})).url).searchParams;
   assert.equal(await z.callback({ code: 'abc', state: q.get('state') }), 'ok');
-  await new Promise(r => setTimeout(r, 20));
+  await waitFor(() => seen.includes('POST https://api.test/api/thirdparty/activity/subscribe'), 'activity subscribe');
   assert.ok(seen.includes('POST https://api.test/api/thirdparty/activity/subscribe'));
   await z.webhook({ notificationType: 'ActivitySaved', userId: UID, activityId: '123456', notificationId: NID(5) });
-  await new Promise(r => setTimeout(r, 50));
+  await waitFor(() => db['cg:zwiftlink:acts'] && db['cg:zwiftlink:acts']['1002:123456'] && db['cg:zwiftlink:profiles'] && db['cg:zwiftlink:profiles']['1002'], 'activity and profile');
   const a = (await z.routes['GET /api/me/zwiftlink/activities']({})).activities;
   assert.deepEqual([a.length, a[0].name, a[0].w], [1, 'Zwift - Race', 250]);
   const pr = (await z.routes['GET /api/me/zwiftlink/profile']({})).profile;
@@ -118,7 +128,7 @@ test('coach: Zwift connected for racing is not fed to the coach until separate c
   db['cg:coach:consent'] = { 1002: 'yes' };
   const q = new URL((await z.routes['GET /api/me/zwiftlink/start']({})).url).searchParams;
   assert.equal(await z.callback({ code: 'abc', state: q.get('state') }), 'ok');
-  await new Promise(r => setTimeout(r, 30));   // let the connect-time profile pull settle
+  await waitFor(() => db['cg:zwiftlink:profiles'] && db['cg:zwiftlink:profiles']['1002'], 'club profile');
   const seed = () => { db['cg:zwiftlink:profiles'] = { 1002: JSON.stringify({ zwid: '1002', zftp: 260.4, zmap: 330, vo2max: 55.14, racingScore: 601.6, category: 'B', kg: 72.5, at: 'now' }) }; };
   seed(); db['cg:zwiftlink:profiles'] = { 1002: JSON.stringify({ zwid: '1002', zftp: 260.4, zmap: 330, vo2max: 55.14, racingScore: 601.6, category: 'B', kg: 72.5, at: 'now' }) };
   assert.equal(await z.aggregates('club', '1002'), null, 'no coach consent yet, no feed');
@@ -127,7 +137,8 @@ test('coach: Zwift connected for racing is not fed to the coach until separate c
   await assert.rejects(() => z.routes['POST /api/coach/zwiftlink/connect']({}, { consent: false }), /separate Zwift consent/);
   st = await z.routes['POST /api/coach/zwiftlink/connect']({}, { consent: true });
   assert.equal(st.authorizeUrl, null, 'already connected: consent only, no second OAuth');
-  await new Promise(r => setTimeout(r, 30)); seed();
+  await waitFor(() => JSON.parse(db['cg:zwiftlink:profiles']['1002']).at !== 'now', 'coach profile refresh');
+  seed();
   const agg = await z.aggregates('club', '1002');
   assert.deepEqual(agg, { zftpW: 260, zmapW: 330, vo2max: 55.1, racingScore: 602, category: 'B', updatedAt: 'now' });
   assert.equal(JSON.stringify(agg).includes('72.5'), false, 'weight never reaches the coach');
@@ -176,21 +187,28 @@ test('cadence: honest not-configured, then separate app connects, aggregates onl
   const q = new URL(out.authorizeUrl).searchParams;
   assert.deepEqual([q.get('client_id'), q.get('redirect_uri')], ['cad-cid', 'https://cadenceclub.coach/api/zwift/callback']);
   assert.equal(await z.callback({ code: 'abc', state: q.get('state') }), 'ok');
-  await new Promise(r => setTimeout(r, 30));
+  const owner = z.cadenceOwner('rider@example.com');
+  await waitFor(() => db['cg:cadence:zwiftlink:profiles'] && db['cg:cadence:zwiftlink:profiles'][owner], 'cadence profile');
   st = await z.routes['GET /api/cadence/zwiftlink/status']({}, null, { token: 'tok' });
   assert.deepEqual([st.configured, st.connected, st.coachConsent], [true, true, true]);
   assert.deepEqual(st.aggregates.zftpW, 240);
   const agg = await z.aggregatesForCadence('rider@example.com');
   assert.equal(agg.racingScore, 450);
   assert.equal(JSON.stringify(db).includes('cad-r'), false, 'cadence refresh token sealed');
-  const saved = JSON.parse(Object.values(db['cg:cadence:zwiftlink:profiles'])[0]);
+  const saved = JSON.parse(db['cg:cadence:zwiftlink:profiles'][owner]);
+  // Check the stored fields. A substring search of the JSON can match digits in `at` (for example .980Z).
   assert.equal(saved.kg, undefined, 'no weight stored for Cadence');
   assert.equal(saved.weightInGrams, undefined);
+  assert.equal(Object.hasOwn(saved, 'kg'), false);
   assert.match(db['cg:zwiftlink:byuser'][UID], /^cadence:/);
   // ActivitySaved for a Cadence subscriber refreshes aggregates, stores no activity.
+  const pullsBefore = seen.filter(x => x.includes('power-profile')).length;
   await z.webhook({ notificationType: 'ActivitySaved', userId: UID, activityId: '999', notificationId: NID(9) });
-  await new Promise(r => setTimeout(r, 30));
+  await waitFor(() => seen.filter(x => x.includes('power-profile')).length > pullsBefore, 'cadence profile refresh');
   assert.equal(db['cg:zwiftlink:acts'], undefined);
+  const refreshed = JSON.parse(db['cg:cadence:zwiftlink:profiles'][owner]);
+  assert.equal(refreshed.kg, undefined, 'no weight stored for Cadence');
+  assert.equal(refreshed.weightInGrams, undefined);
   st = await z.routes['GET /api/cadence/zwift/status']({}, null, { token: 'tok' });   // merged dashboard slug alias
   assert.equal(st.connected, true);
   st = await z.routes['POST /api/cadence/zwiftlink/disconnect']({}, { token: 'tok' });
