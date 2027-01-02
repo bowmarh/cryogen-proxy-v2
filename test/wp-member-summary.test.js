@@ -67,3 +67,15 @@ test('an unknown Zwift ID gets a quiet "not known", and a malformed one is not s
   assert.ok(bad.status === 404 || bad.status === 401 || bad.status === 400, `got ${bad.status}`);
   assert.notEqual(bad.status, 200);
 });
+
+test('ride-cover card: signed, and only an approved leader or sweeper sees anything', async () => {
+  const path = z => `/api/wp/ride-cover/${z}`, ts = now();
+  const call = (z, secret = 'sync-secret') => app.call('GET', path(z), { headers: { 'X-Cryogen-Ts': String(ts), 'X-Cryogen-Signature': crypto.createHmac('sha256', secret).update(`GET ${path(z)} ${ts}`).digest('hex') } });
+  assert.equal((await call('1002', 'wrong')).status, 401);
+  assert.deepEqual((await call('1002')).body, { approved: null });
+  app.world.db['cg:cover:approved'] = { 1002: JSON.stringify({ zwid: '1002', name: 'Rider 2', lead: true, sweep: false }) };
+  const r = await call('1002');
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.approved, { lead: true, sweep: false });
+  assert.deepEqual((await call('1003')).body, { approved: null });
+});
