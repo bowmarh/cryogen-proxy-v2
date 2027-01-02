@@ -2079,6 +2079,10 @@ async function handleWpStrava(req, res, zwid){
   wpSignedRequest(req, `/api/wp/strava/${zwid}`);
   sendJSON(res, 200, await strava.linked(zwid).catch(() => ({ configured: false, connected: false })));
 }
+async function handleWpRideCover(req, res, zwid){
+  wpSignedRequest(req, `/api/wp/ride-cover/${zwid}`);
+  sendJSON(res, 200, await cover.wpCard(zwid).catch(() => ({ approved: null })));
+}
 async function handleWpMemberSummary(req, res, zwid){
   wpSignedRequest(req, `/api/wp/member-summary/${zwid}`);
   let rider = null;
@@ -3642,6 +3646,8 @@ async function route(req, res){
   if (pathname === '/api/wp/discord-roles' && req.method === 'GET') return handleWpDiscordRoles(req, res);
   const wpStrava = /^\/api\/wp\/strava\/(\d{1,12})$/.exec(pathname);
   if (wpStrava && req.method === 'GET') return handleWpStrava(req, res, wpStrava[1]);
+  const wpCover = /^\/api\/wp\/ride-cover\/(\d{1,12})$/.exec(pathname);
+  if (wpCover && req.method === 'GET') return handleWpRideCover(req, res, wpCover[1]);
   const wpMember = /^\/api\/wp\/member-summary\/(\d{1,12})$/.exec(pathname);
   if (wpMember && req.method === 'GET') return handleWpMemberSummary(req, res, wpMember[1]);
   if (pathname === '/api/roster' && req.method === 'GET') return handleRoster(req, res);
