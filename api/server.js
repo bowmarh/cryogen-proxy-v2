@@ -2162,7 +2162,8 @@ async function handleRoster(req, res){
   const staff = ['admin', 'mod'].includes(roleFromRequest(req));
   const stale = ridersStale || Date.now() - ridersUpdatedAt >= RIDERS_FRESH_MS;
   // Everyone sees name/status/tier; off-boarding progress is staff-only.
-  const memberView = members && members.map(m => ({
+  // Riders who have left are staff business: their names go only to staff.
+  const memberView = members && members.filter(m => staff || m.status !== 'left').map(m => ({
     zwift_id: m.zwift_id, name: m.name, status: m.status, tier: normTier(m.tier),
     ...(staff ? { offboard_discord: m.offboard_discord, offboard_fb: m.offboard_fb, offboard_zp: m.offboard_zp } : {}),
   }));

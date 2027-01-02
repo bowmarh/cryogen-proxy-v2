@@ -28,12 +28,13 @@ test('the public roster is slimmed: no age, gender, height or weight', async () 
 
 test('member records: one per Zwift ID (last wins), placeholders dropped, public sees only name/status/tier', async () => {
   const list = await members();
-  assert.deepEqual(list.map(m => m.zwift_id).sort(), ['1000', '1001', '1002']);
+  assert.deepEqual(list.map(m => m.zwift_id).sort(), ['1000', '1002'], 'a rider who has left is not listed to the public');
   const two = list.find(m => m.zwift_id === '1002');
   assert.deepEqual(two, { zwift_id: '1002', name: 'Rider Two', status: 'active', tier: 'full' });
   assert.deepEqual(Object.keys(list[0]).sort(), ['name', 'status', 'tier', 'zwift_id']);
   const staff = await members(admin);
   assert.ok('offboard_discord' in staff[0], 'staff also see off-boarding progress');
+  assert.deepEqual(staff.map(m => m.zwift_id).sort(), ['1000', '1001', '1002'], 'staff still see everyone, including riders who have left');
 });
 
 test('only staff can change member records', async () => {
@@ -73,7 +74,7 @@ test('status and off-boarding steps save too', async () => {
   const staff = (await members(admin)).find(m => m.zwift_id === '1001');
   assert.equal(staff.offboard_discord, '1');
   assert.equal(staff.offboard_fb, '1');
-  assert.equal((await members()).find(m => m.zwift_id === '1001').offboard_discord, undefined, 'hidden from the public');
+  assert.equal((await members()).find(m => m.zwift_id === '1001'), undefined, 'a departed rider and their off-boarding steps are hidden from the public');
 });
 
 test('a field WordPress quietly ignores is reported as not saved', async () => {
