@@ -1348,6 +1348,7 @@ function updateStatus(id, action, days) {
 function renderOffboarding() {
   const el = document.getElementById('offboarding-panel');
   if (!el) return;
+  if (role!=='admin'&&role!=='mod') { el.innerHTML = ''; return; }   // staff only: members never see who has left or what is still to tidy up
   const pendingOffboard = [...riders, ...wpOnly].filter(r => r.status === 'left');
   if (pendingOffboard.length === 0) { el.innerHTML = ''; return; }
   const incomplete = pendingOffboard.filter(r => !(r.ob_discord && r.ob_fb && r.ob_zp));
