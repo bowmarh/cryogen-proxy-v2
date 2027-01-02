@@ -149,6 +149,7 @@ async function sharedWrite(path,payload){
 
 // ── Login ──────────────────────────────────────────────────
 function loginStep(type){
+  if(type==='member'&&document.getElementById('guest-btn').style.display==='none') return;   // finding yourself by name is off when sign-in is required
   document.getElementById('login-step1').style.display='none';
   document.getElementById('login-step2').style.display='block';
   ['owner','admin','mod','user','member','auth'].forEach(t=>document.getElementById('login-form-'+t).style.display='none');
@@ -407,8 +408,8 @@ async function loginScreenSetup(err){
   try{
     const d=await (await fetch('/api/auth/status')).json();
     if(d.sso){const b=document.getElementById('sso-btn');b.href=d.url;b.style.display='flex';}
-    if(d.requireLogin) document.getElementById('guest-btn').style.display='none';
-  }catch(e){ /* guest login still works */ }
+    if(!d.requireLogin) document.getElementById('guest-btn').style.display='flex';   // hidden until we know the club lets people in by name: a slow load must never offer it
+  }catch(e){ /* the cryogen.team sign-in stays */ }
 }
 async function ssoLogin(token,resumed){
   sessionStorage.setItem('token',token); if(!resumed) sessionStorage.setItem('justSignedIn','1');
